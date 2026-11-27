@@ -95,9 +95,17 @@ function handleAuthError(err: ApiError): void {
     });
     return;
   }
+  if (err.code === 'ORIGIN_NOT_ALLOWED') {
+    resetAppState({
+      status: 'unauthenticated',
+      notice:
+        '接続元のURLがサーバー設定（ALLOWED_ORIGINS）で許可されていません。管理者に設定を確認してください。',
+    });
+    return;
+  }
   resetAppState({
     status: 'unauthenticated',
-    notice: 'セッションの有効期限が切れました。もう一度ログインしてください。',
+    notice: `ログイン処理に失敗しました（${err.code}）。もう一度ログインしてください。`,
   });
 }
 
@@ -364,15 +372,84 @@ async function bootstrap(): Promise<void> {
     return;
   }
 
-  const supabase = getSupabaseClient();
-  const { data } = await supabase.auth.getSession();
+  // OAuthエラー付きで戻ってきた場合は理由を表示
+  const searchParams = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const oauthError =
+    searchParams.get('error_description') ||
+    hashParams.get('error_description') ||
+    searchParams.get('error') ||
+    hashParams.get('error');
 
-  if (!data.session) {
-    resetAppState({ status: 'unauthenticated' });
+  if (oauthError) {
+    window.history.replaceState({}, '', window.location.pathname);
+    resetAppState({
+      status: 'unauthenticated',
+      notice: `Discord認証エラー: ${oauthError}`,
+    });
     return;
   }
 
-  await loadBoardWithAutoReverify(data.session.provider_token);
+  const hasOAuthCallbackParams =
+    searchParams.has('code') ||
+    hashParams.has('access_token') ||
+    hashParams.has('refresh_token');
+
+  if (hasOAuthCallbackParams) {
+    setState({ auth: { status: 'loading', message: 'Discord ログインを完了しています...' } });
+  }
+
+  const supabase = getSupabaseClient();
+  let bootInFlight = false;
+  let booted = false;
+
+  const startWithSession = async (providerToken?: string | null) => {
+    if (bootInFlight || booted) return;
+    bootInFlight = true;
+    try {
+      if (window.location.search || window.location.hash) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+      await loadBoardWithAutoReverify(providerToken);
+      if (getState().auth.status === 'authenticated') {
+        booted = true;
+      }
+    } finally {
+      bootInFlight = false;
+    }
+  };
+
+  supabase.auth.onAuthStateChange((event, session) => {
+    if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session) {
+      void startWithSession(session.provider_token);
+    } else if (event === 'INITIAL_SESSION' && !session && !hasOAuthCallbackParams) {
+      resetAppState({ status: 'unauthenticated' });
+    } else if (event === 'SIGNED_OUT') {
+      booted = false;
+    }
+  });
+
+  // 既存セッションまたはコールバック完了を確認
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    await startWithSession(data.session.provider_token);
+  } else if (!hasOAuthCallbackParams) {
+    resetAppState({ status: 'unauthenticated' });
+  } else {
+    // コールバックパラメータがあるのに一定時間経っても確立しない場合のフォールバック
+    window.setTimeout(async () => {
+      if (booted || bootInFlight) return;
+      const retry = await supabase.auth.getSession();
+      if (retry.data.session) {
+        await startWithSession(retry.data.session.provider_token);
+      } else if (getState().auth.status === 'loading') {
+        resetAppState({
+          status: 'unauthenticated',
+          notice: 'ログインセッションの確立に失敗しました。もう一度お試しください。',
+        });
+      }
+    }, 5000);
+  }
 
   // タブ復帰時に署名URL期限切れがあれば安全に再取得
   document.addEventListener('visibilitychange', () => {
