@@ -239,7 +239,7 @@ export function createFooterBar(callbacks: {
         }`;
         normalHintEl.textContent = disabled
           ? `クールタイム中：あと ${cooldownRemaining} 秒`
-          : '投稿は決定後に移動・削除できません（ずっと重ね貼りされます）';
+          : '投稿は決定後に移動・削除できません ／ 投稿内容の責任は投稿者本人に帰属し、運営は一切の責任を負いません';
       }
       return;
     }

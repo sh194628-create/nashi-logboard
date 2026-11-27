@@ -1,15 +1,15 @@
 // supabase/functions/_shared/fileValidation.ts
-// サイズ上限・Content-Type・先頭バイト列（マジックバイト）による厳密フォーマット検証
-// PNG / JPEG / WebP のみ許可し、SVG・HTML・スクリプト偽装を完全拒否する
+// サイズ上限（静止画5MB / GIF 3MB）・Content-Type・先頭バイト列（マジックバイト）による厳密フォーマット検証
+// PNG / JPEG / WebP / GIF のみ許可し、SVG・HTML・スクリプト偽装を完全拒否する
 
 import { GAME_CONFIG } from './gameConfig.ts';
 
 export type VerifiedImageFormat = {
-  mime: 'image/png' | 'image/jpeg' | 'image/webp';
-  ext: 'png' | 'jpg' | 'webp';
+  mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  ext: 'png' | 'jpg' | 'webp' | 'gif';
 };
 
-const ALLOWED_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const ALLOWED_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 function detectMagicBytes(bytes: Uint8Array): VerifiedImageFormat | null {
   if (bytes.length < 12) return null;
@@ -47,6 +47,18 @@ function detectMagicBytes(bytes: Uint8Array): VerifiedImageFormat | null {
     return { mime: 'image/webp', ext: 'webp' };
   }
 
+  // GIF: GIF87a (47 49 46 38 37 61) or GIF89a (47 49 46 38 39 61)
+  if (
+    bytes[0] === 0x47 && // G
+    bytes[1] === 0x49 && // I
+    bytes[2] === 0x46 && // F
+    bytes[3] === 0x38 && // 8
+    (bytes[4] === 0x37 || bytes[4] === 0x39) && // 7 or 9
+    bytes[5] === 0x61 // a
+  ) {
+    return { mime: 'image/gif', ext: 'gif' };
+  }
+
   return null;
 }
 
@@ -72,6 +84,11 @@ export async function validateUploadedImage(
   const detected = detectMagicBytes(bytes);
   if (!detected) {
     return { ok: false, code: 'INVALID_IMAGE_MAGIC_BYTES' };
+  }
+
+  // GIF は軽さ維持のため 3MB 上限を強制
+  if (detected.mime === 'image/gif' && bytes.length > GAME_CONFIG.limits.maxGifBytes) {
+    return { ok: false, code: 'GIF_TOO_LARGE' };
   }
 
   if (requirePngOnly && detected.mime !== 'image/png') {

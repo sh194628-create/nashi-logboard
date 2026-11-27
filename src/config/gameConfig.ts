@@ -52,6 +52,7 @@ export const GAME_CONFIG = rawConfig as {
     textMaxChars: number;
     captionMaxChars: number;
     maxUploadBytes: number;
+    maxGifBytes: number;
     minRotation: number;
     maxRotation: number;
     minCoord: number;

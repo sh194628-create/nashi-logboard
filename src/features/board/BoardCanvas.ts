@@ -28,31 +28,247 @@ export function createBoardCanvas(callbacks: {
   });
 
   const wrapperEl = el('div', { className: 'board-wrapper' });
+  // 閲覧時ズーム・パン用ビューポート（仮配置時は自動で scale(1) translate(0,0) に固定）
+  const viewportEl = el('div', {
+    className: 'absolute inset-0 origin-top-left will-change-transform',
+  });
   const canvasEl = el('div', { className: 'board-canvas' });
   const committedLayer = el('div', { className: 'board-layer' });
   const draftLayer = el('div', { className: 'board-layer pointer-events-none' });
 
   canvasEl.appendChild(committedLayer);
   canvasEl.appendChild(draftLayer);
-  wrapperEl.appendChild(canvasEl);
+  viewportEl.appendChild(canvasEl);
+  wrapperEl.appendChild(viewportEl);
+
+  // 右下の控えめな拡大・リセットUI（閲覧時のみ表示）
+  const zoomOutBtn = el('button', {
+    className:
+      'hidden rounded-lg bg-beige-50/95 hover:bg-beige-200 border border-beige-300 px-2 py-1 text-xs font-black text-beige-900 shadow-sm',
+    text: '−',
+    attrs: { type: 'button', title: '縮小' },
+  });
+  const zoomPctLabel = el('span', {
+    className: 'hidden text-[11px] font-black text-beige-900 px-1 select-none',
+    text: '100%',
+  });
+  const zoomInBtn = el('button', {
+    className:
+      'rounded-lg bg-beige-50/90 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 text-[11px] font-black text-beige-900 shadow-sm',
+    text: '🔍 拡大',
+    attrs: { type: 'button', title: 'ボードを拡大して見る' },
+  });
+  const zoomResetBtn = el('button', {
+    className:
+      'hidden rounded-lg bg-nashi-700 hover:bg-nashi-600 text-white px-2.5 py-1 text-[11px] font-black shadow-sm',
+    text: '100%に戻す',
+    attrs: { type: 'button' },
+  });
+
+  const zoomControlsEl = el('div', {
+    className:
+      'absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 rounded-xl bg-beige-100/85 backdrop-blur-sm p-1 border border-beige-300 shadow-sm',
+    children: [zoomOutBtn, zoomPctLabel, zoomInBtn, zoomResetBtn],
+  });
+  zoomControlsEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  zoomControlsEl.addEventListener('click', (e) => e.stopPropagation());
+  wrapperEl.appendChild(zoomControlsEl);
+
   stageEl.appendChild(wrapperEl);
 
   let currentScale = 1;
-  // 投稿が何百枚に増えても再生成しないよう ID → DOM要素＆最新投稿データのマップを保持
+  let viewZoom = 1;
+  let viewPanX = 0;
+  let viewPanY = 0;
+
   const nodeMap = new Map<string, { el: HTMLElement; post: BoardPost }>();
   let activeDraftEl: HTMLElement | null = null;
   let currentDraftState: DraftPost | null = null;
   let prevDraftSignature = '';
 
-  // ピンチイン・ピンチアウト・Ctrl+Wheel ズームを完全禁止
-  const blockZoomWheel = (e: WheelEvent) => {
-    if (e.ctrlKey || e.metaKey) e.preventDefault();
+  const clampAndApplyViewport = () => {
+    const w = wrapperEl.clientWidth || 1;
+    if (viewZoom <= 1.001) {
+      viewZoom = 1;
+      viewPanX = 0;
+      viewPanY = 0;
+    } else {
+      const minPan = w * (1 - viewZoom);
+      viewPanX = Math.min(0, Math.max(minPan, viewPanX));
+      viewPanY = Math.min(0, Math.max(minPan, viewPanY));
+    }
+
+    viewportEl.style.transform = `translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom})`;
+    wrapperEl.style.cursor = !currentDraftState && viewZoom > 1 ? 'grab' : '';
+
+    const zoomed = viewZoom > 1;
+    zoomOutBtn.classList.toggle('hidden', !zoomed);
+    zoomPctLabel.classList.toggle('hidden', !zoomed);
+    zoomResetBtn.classList.toggle('hidden', !zoomed);
+    zoomPctLabel.textContent = `${Math.round(viewZoom * 100)}%`;
+    zoomInBtn.textContent = zoomed ? '＋' : '🔍 拡大';
   };
+
+  const resetViewport = () => {
+    viewZoom = 1;
+    viewPanX = 0;
+    viewPanY = 0;
+    clampAndApplyViewport();
+  };
+
+  const setZoomAround = (nextZoomRaw: number, localX: number, localY: number) => {
+    if (currentDraftState) return;
+    const nextZoom = Math.min(3, Math.max(1, Math.round(nextZoomRaw * 100) / 100));
+    if (nextZoom === viewZoom) return;
+    const ratio = nextZoom / viewZoom;
+    viewPanX = localX - (localX - viewPanX) * ratio;
+    viewPanY = localY - (localY - viewPanY) * ratio;
+    viewZoom = nextZoom;
+    clampAndApplyViewport();
+  };
+
+  zoomInBtn.addEventListener('click', () => {
+    const half = (wrapperEl.clientWidth || 300) / 2;
+    setZoomAround(viewZoom + 0.5, half, half);
+  });
+  zoomOutBtn.addEventListener('click', () => {
+    const half = (wrapperEl.clientWidth || 300) / 2;
+    setZoomAround(viewZoom - 0.5, half, half);
+  });
+  zoomResetBtn.addEventListener('click', () => resetViewport());
+
+  // 閲覧モードでのマウスホイール拡大縮小（仮配置中はロック）
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    if (currentDraftState) return;
+    const rect = wrapperEl.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+    const step = e.deltaY < 0 ? 0.22 : -0.22;
+    setZoomAround(viewZoom + step, lx, ly);
+  };
+
   const blockGesture = (e: Event) => e.preventDefault();
-  wrapperEl.addEventListener('wheel', blockZoomWheel, { passive: false });
+  wrapperEl.addEventListener('wheel', onWheel, { passive: false });
   wrapperEl.addEventListener('gesturestart', blockGesture);
   wrapperEl.addEventListener('gesturechange', blockGesture);
   wrapperEl.addEventListener('contextmenu', blockGesture);
+
+  // 閲覧モードでの2本指ピンチズーム＆拡大中1本指ドラッグ移動
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let isPanning = false;
+  let suppressNextClick = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  let panOriginX = 0;
+  let panOriginY = 0;
+  let prevPinchDist = 0;
+  let prevPinchMidX = 0;
+  let prevPinchMidY = 0;
+
+  const getPinchMetrics = () => {
+    const pts = Array.from(activePointers.values());
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    const rect = wrapperEl.getBoundingClientRect();
+    return {
+      dist: Math.hypot(dx, dy) || 1,
+      midX: (pts[0].x + pts[1].x) / 2 - rect.left,
+      midY: (pts[0].y + pts[1].y) / 2 - rect.top,
+    };
+  };
+
+  const onViewPointerDown = (e: PointerEvent) => {
+    if (currentDraftState) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 2) {
+      isPanning = false;
+      suppressNextClick = true;
+      const m = getPinchMetrics();
+      prevPinchDist = m.dist;
+      prevPinchMidX = m.midX;
+      prevPinchMidY = m.midY;
+    } else if (activePointers.size === 1 && viewZoom > 1) {
+      isPanning = false;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      panOriginX = viewPanX;
+      panOriginY = viewPanY;
+    }
+  };
+
+  const onViewPointerMove = (e: PointerEvent) => {
+    if (currentDraftState || !activePointers.has(e.pointerId)) return;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 2) {
+      e.preventDefault();
+      const m = getPinchMetrics();
+      const scaleDelta = m.dist / (prevPinchDist || m.dist);
+      // 中心移動＋ピンチ倍率を同時適用
+      viewPanX += m.midX - prevPinchMidX;
+      viewPanY += m.midY - prevPinchMidY;
+      setZoomAround(viewZoom * scaleDelta, m.midX, m.midY);
+      prevPinchDist = m.dist;
+      prevPinchMidX = m.midX;
+      prevPinchMidY = m.midY;
+      return;
+    }
+
+    if (activePointers.size === 1 && viewZoom > 1) {
+      const dx = e.clientX - panStartX;
+      const dy = e.clientY - panStartY;
+      if (!isPanning && Math.hypot(dx, dy) > 6) {
+        isPanning = true;
+        suppressNextClick = true;
+        wrapperEl.style.cursor = 'grabbing';
+      }
+      if (isPanning) {
+        e.preventDefault();
+        viewPanX = panOriginX + dx;
+        viewPanY = panOriginY + dy;
+        clampAndApplyViewport();
+      }
+    }
+  };
+
+  const onViewPointerUp = (e: PointerEvent) => {
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) {
+      prevPinchDist = 0;
+    }
+    if (activePointers.size === 1 && viewZoom > 1) {
+      const remaining = Array.from(activePointers.values())[0];
+      panStartX = remaining.x;
+      panStartY = remaining.y;
+      panOriginX = viewPanX;
+      panOriginY = viewPanY;
+    }
+    if (activePointers.size === 0) {
+      isPanning = false;
+      if (!currentDraftState && viewZoom > 1) {
+        wrapperEl.style.cursor = 'grab';
+      }
+    }
+  };
+
+  // パン・ピンチ操作直後の指離しで誤って投稿がクリック選択されないよう1回だけ吸収
+  const onCaptureClick = (e: MouseEvent) => {
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
+
+  wrapperEl.addEventListener('pointerdown', onViewPointerDown);
+  window.addEventListener('pointermove', onViewPointerMove, { passive: false });
+  window.addEventListener('pointerup', onViewPointerUp);
+  window.addEventListener('pointercancel', onViewPointerUp);
+  wrapperEl.addEventListener('click', onCaptureClick, true);
 
   canvasEl.addEventListener('click', () => {
     callbacks.onSelectPost(null);
@@ -74,6 +290,7 @@ export function createBoardCanvas(callbacks: {
     if (wrapperWidth > 0) {
       currentScale = wrapperWidth / GAME_CONFIG.limits.canvasSize;
       canvasEl.style.transform = `scale(${currentScale})`;
+      clampAndApplyViewport();
     }
   };
 
@@ -137,7 +354,6 @@ export function createBoardCanvas(callbacks: {
   }) => {
     const incomingIds = new Set(posts.map((p) => p.id));
 
-    // スリム化などで対象外になった古い要素があれば除去
     for (const [id, entry] of nodeMap.entries()) {
       if (!incomingIds.has(id)) {
         entry.el.remove();
@@ -145,7 +361,6 @@ export function createBoardCanvas(callbacks: {
       }
     }
 
-    // 既存要素はそのまま再利用し、新規投稿のみ appendChild する（大量画像でも再デコードゼロ）
     for (const post of posts) {
       const existing = nodeMap.get(post.id);
       if (!existing) {
@@ -165,7 +380,6 @@ export function createBoardCanvas(callbacks: {
         committedLayer.appendChild(node);
         nodeMap.set(post.id, { el: node, post });
       } else {
-        // 署名URL更新時のみ img.src を差し替え
         if (
           post.signed_image_url &&
           existing.post.signed_image_url !== post.signed_image_url
@@ -190,17 +404,24 @@ export function createBoardCanvas(callbacks: {
       }
     }
 
-    // 仮配置レイヤー
+    // 仮配置モード突入時は自動で 100% 固定状態にリセット＆ズームUIを隠す
     currentDraftState = draft;
     if (!draft) {
+      zoomControlsEl.classList.remove('hidden');
       if (activeDraftEl) {
         clearChildren(draftLayer);
         activeDraftEl = null;
         prevDraftSignature = '';
       }
       draftLayer.classList.add('pointer-events-none');
+      clampAndApplyViewport();
       return;
     }
+
+    activePointers.clear();
+    isPanning = false;
+    resetViewport();
+    zoomControlsEl.classList.add('hidden');
 
     draftLayer.classList.remove('pointer-events-none');
     const contentSig = `${draft.post_type}|${draft.size_tier}|${draft.deco_id}|${draft.body_text}|${draft.previewUrl ?? ''}`;
@@ -229,10 +450,15 @@ export function createBoardCanvas(callbacks: {
       nodeMap.clear();
       ro.disconnect();
       window.removeEventListener('resize', syncScale);
-      wrapperEl.removeEventListener('wheel', blockZoomWheel);
+      wrapperEl.removeEventListener('wheel', onWheel);
       wrapperEl.removeEventListener('gesturestart', blockGesture);
       wrapperEl.removeEventListener('gesturechange', blockGesture);
       wrapperEl.removeEventListener('contextmenu', blockGesture);
+      wrapperEl.removeEventListener('pointerdown', onViewPointerDown);
+      window.removeEventListener('pointermove', onViewPointerMove);
+      window.removeEventListener('pointerup', onViewPointerUp);
+      window.removeEventListener('pointercancel', onViewPointerUp);
+      wrapperEl.removeEventListener('click', onCaptureClick, true);
     },
   };
 }

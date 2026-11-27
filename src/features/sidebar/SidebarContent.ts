@@ -223,5 +223,11 @@ export function renderSidebarContent(params: {
   }
 
   root.appendChild(body);
+  root.appendChild(
+    el('p', {
+      className: 'text-[10px] text-beige-700 leading-snug text-center px-1 shrink-0',
+      text: '※投稿内容に関する一切の責任は投稿者本人に帰属し、運営（梨Inc.）は一切の責任を負いません。',
+    }),
+  );
   return root;
 }

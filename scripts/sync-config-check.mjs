@@ -15,6 +15,7 @@ const checks = [
   ['textMaxChars', `textMaxChars: ${jsonConfig.limits.textMaxChars}`],
   ['captionMaxChars', `captionMaxChars: ${jsonConfig.limits.captionMaxChars}`],
   ['maxUploadBytes', `maxUploadBytes: ${jsonConfig.limits.maxUploadBytes}`],
+  ['maxGifBytes', `maxGifBytes: ${jsonConfig.limits.maxGifBytes}`],
 ];
 
 const mismatches = [];

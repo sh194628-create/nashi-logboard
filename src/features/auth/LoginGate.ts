@@ -169,6 +169,10 @@ export function renderLoginGate(auth: AuthScreenState, onThemeChange?: () => voi
             className: 'mt-1',
             text: 'サーバーのメンバー確認のためだけに参加サーバー一覧の読み取り権限（guilds）を使用します。対象サーバー未参加の方はボードを閲覧できません。',
           }),
+          el('p', {
+            className: 'mt-2 pt-2 border-t border-beige-300 text-[11px] text-beige-700',
+            text: '【免責事項】投稿された内容に関する一切の責任は投稿者本人に帰属し、運営（梨Inc.）は一切の責任を負いません。ルールやマナーを守ってご利用ください。',
+          }),
         ],
       }),
     );

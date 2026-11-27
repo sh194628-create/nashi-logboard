@@ -1,8 +1,10 @@
 // src/utils/exifStrip.ts
-// ブラウザ側Canvas再描画により EXIF 位置情報・撮影メタデータを完全削除しつつ、
-// WebP優先の軽量圧縮（ボード最大幅350px＆拡大表示に最適化）でサイトが重くならないようにする
+// 静止画（PNG/JPEG/WebP）は Canvas 再描画で EXIF 完全削除＋WebP軽量圧縮を行い、
+// GIF 画像はアニメーションを維持するためヘッダ＆デコード検証のうえ 3MB 上限でそのまま安全に渡す
 
-const ALLOWED_INPUT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+import { GAME_CONFIG } from '../config/gameConfig';
+
+const ALLOWED_INPUT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 let cachedWebpSupport: boolean | null = null;
 function supportsWebpEncode(): boolean {
@@ -18,12 +20,43 @@ function supportsWebpEncode(): boolean {
   return cachedWebpSupport;
 }
 
+function isValidGifHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 12 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  );
+}
+
 export async function stripExifAndResize(
   file: File,
   maxSide = 880,
-): Promise<{ cleanFile: File; previewUrl: string }> {
+): Promise<{ cleanFile: File; previewUrl: string; isGif: boolean }> {
   if (!ALLOWED_INPUT_TYPES.has(file.type)) {
-    throw new Error('PNG / JPEG / WebP 形式の画像のみアップロードできます。');
+    throw new Error('PNG / JPEG / WebP / GIF 形式の画像のみアップロードできます。');
+  }
+
+  // GIF はアニメーション維持のため再エンコードせず、実体ヘッダ＆画像デコード検証＋3MB制限を行う
+  if (file.type === 'image/gif') {
+    if (file.size > GAME_CONFIG.limits.maxGifBytes) {
+      throw new Error('GIF画像は 3MB 以下のファイルを選択してください。');
+    }
+    const buf = await file.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    if (!isValidGifHeader(bytes)) {
+      throw new Error('有効なGIFファイルではありません。');
+    }
+    // 破損ファイル・偽装チェック
+    const testBitmap = await createImageBitmap(file);
+    testBitmap.close();
+
+    const cleanFile = new File([bytes], 'upload.gif', { type: 'image/gif' });
+    const previewUrl = URL.createObjectURL(cleanFile);
+    return { cleanFile, previewUrl, isGif: true };
   }
 
   const bitmap = await createImageBitmap(file);
@@ -45,7 +78,6 @@ export async function stripExifAndResize(
 
     ctx.drawImage(bitmap, 0, 0, targetW, targetH);
 
-    // WebP対応ブラウザでは透過も含めて高圧縮・高画質な WebP(0.82) に統一して容量を約1/3に削減
     const useWebp = supportsWebpEncode();
     const outMime = useWebp
       ? 'image/webp'
@@ -65,7 +97,7 @@ export async function stripExifAndResize(
 
     const cleanFile = new File([blob], `upload.${outExt}`, { type: outMime });
     const previewUrl = URL.createObjectURL(cleanFile);
-    return { cleanFile, previewUrl };
+    return { cleanFile, previewUrl, isGif: false };
   } finally {
     bitmap.close();
   }

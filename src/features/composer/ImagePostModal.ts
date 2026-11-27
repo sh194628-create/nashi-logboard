@@ -22,7 +22,7 @@ export function openImagePostModal(
 
   const fileInput = el('input', {
     className: 'hidden',
-    attrs: { type: 'file', accept: 'image/png,image/jpeg,image/webp' },
+    attrs: { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' },
   });
 
   const previewImg = el('img', {
@@ -31,8 +31,8 @@ export function openImagePostModal(
   });
 
   const fileStatus = el('p', {
-    className: 'text-xs font-bold text-beige-700',
-    text: 'PNG / JPEG / WebP（5MBまで・EXIF位置情報は自動削除されます）',
+    className: 'text-xs font-bold text-beige-700 text-center',
+    text: 'PNG / JPEG / WebP（5MBまで・EXIF自動削除）・GIFアニメ（3MBまで）',
   });
 
   const pickBtn = el('button', {
@@ -89,19 +89,26 @@ export function openImagePostModal(
   fileInput.addEventListener('change', async () => {
     const raw = fileInput.files?.[0];
     if (!raw) return;
+    if (raw.type === 'image/gif' && raw.size > GAME_CONFIG.limits.maxGifBytes) {
+      showToast('GIF画像は 3MB 以下のファイルを選択してください。', 'error');
+      return;
+    }
     if (raw.size > GAME_CONFIG.limits.maxUploadBytes) {
       showToast('ファイルサイズは 5MB 以下にしてください。', 'error');
       return;
     }
     try {
-      fileStatus.textContent = 'EXIF削除＆最適化中...';
+      fileStatus.textContent =
+        raw.type === 'image/gif' ? 'GIFアニメを確認中...' : 'EXIF削除＆軽量化中...';
       const stripped = await stripExifAndResize(raw);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       cleanFile = stripped.cleanFile;
       previewUrl = stripped.previewUrl;
       previewImg.src = previewUrl;
       previewImg.classList.remove('hidden');
-      fileStatus.textContent = `EXIF削除済み（${Math.round(cleanFile.size / 1024)} KB）`;
+      fileStatus.textContent = stripped.isGif
+        ? `GIFアニメ読み込み完了（${Math.round(cleanFile.size / 1024)} KB）`
+        : `EXIF削除＆軽量化済み（${Math.round(cleanFile.size / 1024)} KB）`;
       syncSubmitDisabled();
     } catch (err) {
       fileStatus.textContent = '画像の読み込みに失敗しました。';

@@ -20,6 +20,7 @@ export const GAME_CONFIG = {
     textMaxChars: 120,
     captionMaxChars: 80,
     maxUploadBytes: 5242880,
+    maxGifBytes: 3145728,
     minRotation: -15,
     maxRotation: 15,
     minCoord: 0,
