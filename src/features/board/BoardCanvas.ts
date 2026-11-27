@@ -51,6 +51,7 @@ export function createBoardCanvas(callbacks: {
   wrapperEl.addEventListener('wheel', blockZoomWheel, { passive: false });
   wrapperEl.addEventListener('gesturestart', blockGesture);
   wrapperEl.addEventListener('gesturechange', blockGesture);
+  wrapperEl.addEventListener('contextmenu', blockGesture);
 
   canvasEl.addEventListener('click', () => {
     callbacks.onSelectPost(null);
@@ -197,6 +198,7 @@ export function createBoardCanvas(callbacks: {
       wrapperEl.removeEventListener('wheel', blockZoomWheel);
       wrapperEl.removeEventListener('gesturestart', blockGesture);
       wrapperEl.removeEventListener('gesturechange', blockGesture);
+      wrapperEl.removeEventListener('contextmenu', blockGesture);
     },
   };
 }

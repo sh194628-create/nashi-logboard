@@ -19,6 +19,15 @@
   display: block;
 }
 
+/* スマホ長押しコピー・コールアウト完全抑止 */
+.no-callout,
+.no-callout * {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* 1200x1200 固定座標系仮想キャンバス */
 .board-wrapper {
   position: relative;
@@ -31,6 +40,8 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (max-width: 899px) {

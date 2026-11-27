@@ -17,7 +17,7 @@ export function openDrawPostModal(
 ): void {
   const overlay = el('div', {
     className:
-      'fixed inset-0 z-50 bg-beige-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
+      'no-callout fixed inset-0 z-50 bg-beige-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
   });
 
   let selectedPen: PenDeco = GAME_CONFIG.decorations.pen[0];
@@ -84,6 +84,14 @@ export function openDrawPostModal(
       y: ((e.clientY - rect.top) / rect.height) * CANVAS_PX,
     };
   };
+
+  // スマホ長押し時の「コピー / 調べる / 画像保存」メニュー・範囲選択を完全ブロック
+  const preventDefaultOnly = (e: Event) => e.preventDefault();
+  canvas.addEventListener('touchstart', preventDefaultOnly, { passive: false });
+  canvas.addEventListener('touchmove', preventDefaultOnly, { passive: false });
+  canvas.addEventListener('contextmenu', preventDefaultOnly);
+  canvas.addEventListener('selectstart', preventDefaultOnly);
+  canvas.addEventListener('dragstart', preventDefaultOnly);
 
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
