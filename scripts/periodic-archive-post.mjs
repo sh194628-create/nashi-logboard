@@ -284,7 +284,59 @@ async function compositeBoardPng(supabase, posts) {
     ctx.restore();
   }
 
-  return canvas.toBuffer('image/png');
+  return {
+    webpBuffer: canvas.toBuffer('image/webp', 84),
+    pngBuffer: canvas.toBuffer('image/png'),
+  };
+}
+
+// 最新400件より下に完全に埋もれた古い投稿の重い画像ファイルのみを Storage から整理する
+// （※ posts 行自体や累計投稿数・獲得XPは一切削除せず、アーカイブ保存完了後にのみ実行）
+async function cleanupBuriedPostMedia(supabase, oldestVisibleZIndex) {
+  if (!Number.isFinite(oldestVisibleZIndex)) return 0;
+
+  const { data: buriedPosts, error } = await supabase
+    .from('posts')
+    .select('id, image_path, meta')
+    .lt('z_index', oldestVisibleZIndex)
+    .not('image_path', 'is', null)
+    .order('z_index', { ascending: true })
+    .limit(100);
+
+  if (error || !buriedPosts || buriedPosts.length === 0) {
+    return 0;
+  }
+
+  const pathsToRemove = buriedPosts
+    .map((p) => p.image_path)
+    .filter((p) => typeof p === 'string' && p.length > 0);
+
+  if (pathsToRemove.length > 0) {
+    const { error: rmErr } = await supabase.storage
+      .from('post-media')
+      .remove(pathsToRemove);
+
+    if (rmErr) {
+      console.warn('古い画像のStorage整理をスキップしました:', rmErr.message);
+      return 0;
+    }
+  }
+
+  const cleanedAt = new Date().toISOString();
+  await Promise.all(
+    buriedPosts.map((p) => {
+      const nextMeta = {
+        ...(p.meta && typeof p.meta === 'object' ? p.meta : {}),
+        media_archived_at: cleanedAt,
+      };
+      return supabase
+        .from('posts')
+        .update({ image_path: null, meta: nextMeta })
+        .eq('id', p.id);
+    }),
+  );
+
+  return pathsToRemove.length;
 }
 
 async function main() {
@@ -292,13 +344,14 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const KEEP_VISIBLE_POSTS = 400;
   const { data: recentDesc, count: totalPostCount, error } = await supabase
     .from('posts')
     .select('id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta', {
       count: 'exact',
     })
     .order('z_index', { ascending: false })
-    .limit(400);
+    .limit(KEEP_VISIBLE_POSTS);
 
   if (error) {
     throw new Error(`投稿データの取得に失敗しました: ${error.message}`);
@@ -307,14 +360,14 @@ async function main() {
   const posts = (recentDesc || []).reverse();
   const jstDate = getJstDateString();
   const stamp = Date.now();
-  const pngBuffer = await compositeBoardPng(supabase, posts);
+  const { webpBuffer, pngBuffer } = await compositeBoardPng(supabase, posts);
 
-  // 1. Private Storage (board-archives) へ保存
-  const storagePath = `snapshots/${jstDate}-${stamp}.png`;
+  // 1. Private Storage (board-archives) へ軽量な WebP 形式で保存（PNG比 約1/4の容量）
+  const storagePath = `snapshots/${jstDate}-${stamp}.webp`;
   const { error: uploadErr } = await supabase.storage
     .from('board-archives')
-    .upload(storagePath, pngBuffer, {
-      contentType: 'image/png',
+    .upload(storagePath, webpBuffer, {
+      contentType: 'image/webp',
       upsert: false,
     });
 
@@ -333,6 +386,15 @@ async function main() {
 
   if (dbErr) {
     throw new Error(`archives テーブルへの登録に失敗しました: ${dbErr.message}`);
+  }
+
+  // 2.5 アーカイブ保存完了後、最新400件より下に埋もれた古い画像バイナリを安全に自動整理
+  if (posts.length >= KEEP_VISIBLE_POSTS) {
+    const oldestVisibleZ = Number(posts[0].z_index);
+    const cleanedCount = await cleanupBuriedPostMedia(supabase, oldestVisibleZ);
+    if (cleanedCount > 0) {
+      console.log(`埋もれた古い画像ファイルを ${cleanedCount} 件整理しました`);
+    }
   }
 
   // 3. Discord Webhook へ multipart/form-data で画像直接添付＋リンクボタン付き投稿（公開URL化しない）
