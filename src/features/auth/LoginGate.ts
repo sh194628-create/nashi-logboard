@@ -2,9 +2,22 @@ import { ENV, isEnvConfigured } from '../../config/env';
 import { signInWithDiscord, signOut } from '../../api/supabaseClient';
 import type { AuthScreenState } from '../../state/store';
 import { el } from '../../utils/dom';
+import { getTheme, toggleTheme } from '../../utils/theme';
 import { showToast } from '../layout/ToastAndConfetti';
 
-export function renderLoginGate(auth: AuthScreenState): HTMLElement {
+export function renderLoginGate(auth: AuthScreenState, onThemeChange?: () => void): HTMLElement {
+  const themeBtn = el('button', {
+    className:
+      'fixed top-4 right-4 rounded-xl bg-beige-50 border border-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900 shadow-sm hover:bg-beige-200 transition',
+    text: getTheme() === 'dark' ? '☀️ ライト' : '🌙 ダーク',
+    attrs: { type: 'button' },
+  });
+  themeBtn.addEventListener('click', () => {
+    const next = toggleTheme();
+    themeBtn.textContent = next === 'dark' ? '☀️ ライト' : '🌙 ダーク';
+    onThemeChange?.();
+  });
+
   const logoImg = el('img', {
     className: 'brand-logo-img w-40 h-40 mx-auto rounded-2xl',
     attrs: {
@@ -163,6 +176,6 @@ export function renderLoginGate(auth: AuthScreenState): HTMLElement {
 
   return el('main', {
     className: 'min-h-dvh w-full flex items-center justify-center p-4 bg-beige-100',
-    children: [card],
+    children: [themeBtn, card],
   });
 }

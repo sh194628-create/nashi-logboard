@@ -8,11 +8,31 @@ const TYPE_LABELS: Record<BoardPost['post_type'], string> = {
   draw: '手書き',
 };
 
-export function renderInspectBar(post: BoardPost | null, onClose: () => void): HTMLElement {
+export function renderInspectBar(
+  post: BoardPost | null,
+  onClose: () => void,
+  onOpenZoom?: (post: BoardPost) => void,
+): HTMLElement {
   const wrap = el('div', { className: 'w-full max-w-2xl mx-auto px-2 pb-1' });
   if (!post) {
     wrap.classList.add('hidden');
     return wrap;
+  }
+
+  const canZoom =
+    (post.post_type === 'image' || post.post_type === 'draw') && Boolean(post.signed_image_url);
+
+  const zoomBtn = canZoom
+    ? el('button', {
+        className:
+          'shrink-0 rounded-lg px-3 py-1 text-xs font-black bg-gradient-to-r from-nashi-700 to-nashi-500 text-white shadow-sm hover:brightness-105 transition',
+        text: '🔍 拡大して見る',
+        attrs: { type: 'button' },
+      })
+    : null;
+
+  if (zoomBtn && onOpenZoom) {
+    zoomBtn.addEventListener('click', () => onOpenZoom(post));
   }
 
   const closeBtn = el('button', {
@@ -30,7 +50,7 @@ export function renderInspectBar(post: BoardPost | null, onClose: () => void): H
         className: 'flex items-center gap-2 flex-wrap',
         children: [
           el('span', {
-            className: 'rounded-full bg-nashi-100 text-nashi-700 px-2.5 py-0.5 text-xs font-black',
+            className: 'rounded-full bg-nashi-100 text-nashi-800 px-2.5 py-0.5 text-xs font-black',
             text: TYPE_LABELS[post.post_type],
           }),
           el('span', {
@@ -43,7 +63,10 @@ export function renderInspectBar(post: BoardPost | null, onClose: () => void): H
           }),
         ],
       }),
-      closeBtn,
+      el('div', {
+        className: 'flex items-center gap-1.5',
+        children: [zoomBtn, closeBtn],
+      }),
     ],
   });
 

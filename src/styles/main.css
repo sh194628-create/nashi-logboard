@@ -2,14 +2,63 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --c-beige-50: 251 247 238;   /* #FBF7EE */
+  --c-beige-100: 244 234 216;  /* #F4EAD8 */
+  --c-beige-150: 246 239 226;  /* #F6EFE2 */
+  --c-beige-200: 236 224 200;  /* #ECE0C8 */
+  --c-beige-300: 220 202 176;  /* #DCCAB0 */
+  --c-beige-400: 199 177 142;  /* #C7B18E */
+  --c-beige-700: 101 90 73;    /* #655A49 */
+  --c-beige-800: 73 64 52;     /* #494034 */
+  --c-beige-900: 45 40 32;     /* #2D2820 */
+
+  --c-nashi-50: 242 250 238;   /* #F2FAEE */
+  --c-nashi-100: 226 243 218;  /* #E2F3DA */
+  --c-nashi-200: 196 230 180;  /* #C4E6B4 */
+  --c-nashi-800: 18 56 32;     /* #123820 */
+}
+
+html.dark {
+  color-scheme: dark;
+  --c-beige-50: 36 32 27;      /* #24201B カード・ヘッダー・モーダル */
+  --c-beige-100: 24 22 19;     /* #181613 ページ全体背景 */
+  --c-beige-150: 30 27 23;     /* #1E1B17 サイドバー・サブ面 */
+  --c-beige-200: 49 44 37;     /* #312C25 ボタン・ピル */
+  --c-beige-300: 72 64 54;     /* #484036 境界線 */
+  --c-beige-400: 104 93 78;    /* #685D4E */
+  --c-beige-700: 186 175 158;  /* #BAAF9E 補助テキスト */
+  --c-beige-800: 222 213 198;  /* #DED5C6 サブテキスト */
+  --c-beige-900: 245 239 228;  /* #F5EFE4 メインテキスト */
+
+  --c-nashi-50: 26 46 31;      /* 選択状態背景 */
+  --c-nashi-100: 33 62 40;     /* バッジ背景 */
+  --c-nashi-200: 54 98 63;
+  --c-nashi-800: 196 236 176;  /* ダーク時バッジ文字 */
+}
+
 @layer base {
   html,
   body {
     overscroll-behavior: none;
     touch-action: manipulation;
-    background-color: #F4EAD8;
-    color: #2D2820;
+    background-color: rgb(var(--c-beige-100));
+    color: rgb(var(--c-beige-900));
+    transition: background-color 180ms ease, color 180ms ease;
   }
+}
+
+/* ダークモード時のフォーム・白背景カードの自然な馴染ませ（ボード上の写真枠や手書きキャンバスは維持） */
+html.dark input:not([type='range']),
+html.dark textarea,
+html.dark select {
+  background-color: #1A1714 !important;
+  color: #F5EFE4 !important;
+  border-color: #484036;
+}
+
+html.dark .bg-white:not(canvas) {
+  background-color: #2C2721 !important;
 }
 
 /* 無加工ロゴの 1:1 object-fit: contain 厳守 */
@@ -42,6 +91,13 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+html.dark .board-wrapper {
+  border-color: #4A4237;
+  background-color: #24201B;
+  box-shadow: 0 16px 44px -8px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 
 @media (max-width: 899px) {
@@ -64,6 +120,16 @@
   background-image:
     radial-gradient(rgba(199, 177, 142, 0.42) 1.5px, transparent 1.5px),
     linear-gradient(135deg, rgba(246, 239, 226, 0.6) 0%, rgba(251, 247, 238, 0.9) 100%);
+  background-size: 32px 32px, 100% 100%;
+  transition: background-color 180ms ease;
+}
+
+/* ダークモード時のボード盤面（落ち着いたダークコルク/ナイトペーパー調） */
+html.dark .board-canvas {
+  background-color: #24201B;
+  background-image:
+    radial-gradient(rgba(186, 175, 158, 0.20) 1.5px, transparent 1.5px),
+    linear-gradient(135deg, rgba(32, 28, 24, 0.85) 0%, rgba(40, 35, 30, 0.95) 100%);
   background-size: 32px 32px, 100% 100%;
 }
 
@@ -91,29 +157,29 @@
 }
 
 .board-item-fixed.is-inspected {
-  outline: 5px solid #2E723C;
+  outline: 5px solid #5DA63E;
   outline-offset: 6px;
   border-radius: 12px;
 }
 
 .board-item-draft {
   cursor: grab;
-  outline: 5px dashed #1B4D2E;
+  outline: 5px dashed #5DA63E;
   outline-offset: 8px;
   border-radius: 14px;
-  box-shadow: 0 18px 36px rgba(27, 77, 46, 0.30);
+  box-shadow: 0 18px 36px rgba(27, 77, 46, 0.35);
 }
 
 .board-item-draft:active {
   cursor: grabbing;
 }
 
-/* 付箋スタイル */
+/* 付箋スタイル（ダーク盤面上でも本物の付箋のように明るく映える色を維持） */
 .sticky-card {
   border-radius: 14px;
   border-width: 3px;
   border-style: solid;
-  box-shadow: 0 8px 20px rgba(45, 40, 32, 0.16);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
   line-height: 1.45;
   font-weight: 700;
   white-space: pre-wrap;
@@ -130,7 +196,7 @@
   background: linear-gradient(145deg, #FFFDF0 0%, #FDF2C9 100%);
   border-color: #C8A24A;
   color: #423310;
-  box-shadow: 0 10px 24px rgba(200, 162, 74, 0.28);
+  box-shadow: 0 10px 24px rgba(200, 162, 74, 0.32);
 }
 
 /* 画像枠スタイル */
@@ -138,7 +204,7 @@
   position: relative;
   display: inline-flex;
   flex-direction: column;
-  box-shadow: 0 10px 24px rgba(45, 40, 32, 0.18);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
 }
 
 .photo-card img {
@@ -183,10 +249,10 @@
   transform: translateX(-50%) rotate(-3deg);
   width: 96px;
   height: 28px;
-  background: rgba(133, 200, 80, 0.72);
+  background: rgba(133, 200, 80, 0.78);
   border-left: 2px dashed rgba(255, 255, 255, 0.7);
   border-right: 2px dashed rgba(255, 255, 255, 0.7);
-  box-shadow: 0 2px 6px rgba(27, 77, 46, 0.16);
+  box-shadow: 0 2px 6px rgba(27, 77, 46, 0.2);
 }
 
 .frame-gold {
@@ -194,7 +260,7 @@
   padding: 14px 14px 18px 14px;
   border-radius: 10px;
   border: 4px solid #C8A24A;
-  box-shadow: 0 12px 26px rgba(200, 162, 74, 0.34);
+  box-shadow: 0 12px 26px rgba(200, 162, 74, 0.36);
 }
 
 .frame-gold:not(:has(.caption-inside)) {
@@ -215,10 +281,10 @@
   top: -14px;
   width: 72px;
   height: 26px;
-  background-color: rgba(93, 166, 62, 0.76);
+  background-color: rgba(93, 166, 62, 0.8);
   background-image: radial-gradient(rgba(255, 255, 255, 0.65) 2.5px, transparent 2.5px);
   background-size: 12px 12px;
-  box-shadow: 0 2px 6px rgba(27, 77, 46, 0.18);
+  box-shadow: 0 2px 6px rgba(27, 77, 46, 0.2);
 }
 
 .frame-tape-double::before {
@@ -269,7 +335,7 @@
   background: #FFFDF5;
   border: 3px solid #E5D8BF;
   padding: 10px;
-  box-shadow: 0 8px 20px rgba(45, 40, 32, 0.15);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
 }
 
 .draw-card img {
@@ -277,6 +343,22 @@
   width: 100%;
   height: auto;
   pointer-events: none;
+}
+
+/* ダークモード時、透過手書き文字（すみ黒・深緑など）が暗盤面でもくっきり読める淡いステッカー風フチ取り */
+html.dark .draw-card:not(.draw-paper) img,
+html.dark .lightbox-draw-stage img {
+  filter:
+    drop-shadow(0 0 1.8px rgba(251, 247, 238, 0.95))
+    drop-shadow(0 0 5px rgba(251, 247, 238, 0.55));
+}
+
+.lightbox-draw-stage {
+  background-color: #FBF7EE;
+}
+
+html.dark .lightbox-draw-stage {
+  background-color: #24201B;
 }
 
 /* アニメーション（回転角 --post-rot を維持したままスタンプ） */

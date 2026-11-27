@@ -1,6 +1,7 @@
 import { GAME_CONFIG, type SizeTier } from '../../config/gameConfig';
 import type { DraftPost } from '../../types/models';
 import { clearChildren, el } from '../../utils/dom';
+import { createEmojiPicker } from './EmojiPicker';
 
 export interface FooterBarController {
   footerEl: HTMLElement;
@@ -162,10 +163,10 @@ export function createFooterBar(callbacks: {
 
       captionInputEl = el('input', {
         className:
-          'rounded-lg border border-beige-300 bg-white px-2.5 py-1 text-xs text-beige-900 w-44 sm:w-56',
+          'rounded-lg border border-beige-300 bg-white px-2.5 py-1 text-xs text-beige-900 w-40 sm:w-52',
         attrs: {
           type: 'text',
-          maxlength: String(GAME_CONFIG.limits.captionMaxChars),
+          maxlength: String(GAME_CONFIG.limits.captionMaxChars * 4),
           placeholder: 'ひとこと編集（任意）',
           value: draft.body_text,
         },
@@ -174,6 +175,7 @@ export function createFooterBar(callbacks: {
         callbacks.onUpdateDraft({ body_text: captionInputEl!.value }),
       );
       decoControls.appendChild(captionInputEl);
+      decoControls.appendChild(createEmojiPicker(captionInputEl, { compact: true }));
     }
 
     cancelBtnEl = el('button', {

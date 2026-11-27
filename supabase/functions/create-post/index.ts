@@ -9,6 +9,13 @@ import { validateUploadedImage } from '../_shared/fileValidation.ts';
 const VALID_TYPES = new Set(['text', 'image', 'draw']);
 const VALID_SIZES = new Set(['sm', 'md', 'lg']);
 
+const graphemeSegmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
+function countGraphemes(str: string): number {
+  let n = 0;
+  for (const _ of graphemeSegmenter.segment(str)) n++;
+  return n;
+}
+
 Deno.serve(async (req: Request) => {
   const preflight = handlePreflight(req);
   if (preflight) return preflight;
@@ -113,7 +120,8 @@ Deno.serve(async (req: Request) => {
 
     // 投稿種別ごとの厳密検証（文字数・Lv解放デコ資格・画像マジックバイト）
     if (postType === 'text') {
-      if (trimmedText.length === 0 || [...trimmedText].length > GAME_CONFIG.limits.textMaxChars) {
+      const charCount = countGraphemes(trimmedText);
+      if (charCount === 0 || charCount > GAME_CONFIG.limits.textMaxChars) {
         return jsonResponse({ error: 'INVALID_TEXT_LENGTH' }, 400, cors);
       }
       const sticky = GAME_CONFIG.decorations.sticky.find((d) => d.id === decoId);
@@ -122,7 +130,7 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'DECO_LOCKED' }, 403, cors);
       }
     } else if (postType === 'image') {
-      if ([...trimmedText].length > GAME_CONFIG.limits.captionMaxChars) {
+      if (countGraphemes(trimmedText) > GAME_CONFIG.limits.captionMaxChars) {
         return jsonResponse({ error: 'CAPTION_TOO_LONG' }, 400, cors);
       }
       const frame = GAME_CONFIG.decorations.frame.find((d) => d.id === decoId);

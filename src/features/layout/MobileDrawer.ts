@@ -1,16 +1,19 @@
 import type { RankingTab, SidebarTab } from '../../state/store';
 import type { RankingsPayload, RecentLogItem, UserProfile } from '../../types/models';
 import { el } from '../../utils/dom';
+import type { ThemeMode } from '../../utils/theme';
 import { renderSidebarContent } from '../sidebar/SidebarContent';
 
 export function openMobileDrawer(params: {
   me: UserProfile;
   latestVersion: string;
   hasUnreadChangelog: boolean;
+  theme: ThemeMode;
   recentLogs: RecentLogItem[];
   rankings: RankingsPayload | null;
   sidebarTab: SidebarTab;
   rankingTab: RankingTab;
+  onToggleTheme: () => ThemeMode;
   onChangeSidebarTab: (tab: SidebarTab) => void;
   onChangeRankingTab: (tab: RankingTab) => void;
   onRefresh: () => void;
@@ -19,7 +22,7 @@ export function openMobileDrawer(params: {
   onLogout: () => void;
 }): { close: () => void } {
   const overlay = el('div', {
-    className: 'fixed inset-0 z-50 bg-beige-900/50 flex justify-end',
+    className: 'fixed inset-0 z-50 bg-black/55 flex justify-end',
   });
   const close = () => overlay.remove();
 
@@ -33,7 +36,7 @@ export function openMobileDrawer(params: {
   const makeActionBtn = (label: string, onClick: () => void, badge?: string) => {
     const b = el('button', {
       className:
-        'rounded-xl bg-white border border-beige-300 px-3 py-2 text-xs font-black text-beige-900 flex items-center justify-center gap-1.5',
+        'rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900 flex items-center justify-center gap-1.5',
       attrs: { type: 'button' },
       children: [
         el('span', { text: label }),
@@ -51,6 +54,19 @@ export function openMobileDrawer(params: {
     });
     return b;
   };
+
+  let curTheme = params.theme;
+  const themeBtn = el('button', {
+    className:
+      'col-span-2 rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900',
+    text: curTheme === 'dark' ? '☀️ ライトモードに切り替える' : '🌙 ダークモードに切り替える',
+    attrs: { type: 'button' },
+  });
+  themeBtn.addEventListener('click', () => {
+    curTheme = params.onToggleTheme();
+    themeBtn.textContent =
+      curTheme === 'dark' ? '☀️ ライトモードに切り替える' : '🌙 ダークモードに切り替える';
+  });
 
   let currentSidebarTab = params.sidebarTab;
   let currentRankingTab = params.rankingTab;
@@ -108,6 +124,7 @@ export function openMobileDrawer(params: {
           ),
           makeActionBtn('最新に更新', params.onRefresh),
           makeActionBtn('ログアウト', params.onLogout),
+          themeBtn,
         ],
       }),
       contentHost,

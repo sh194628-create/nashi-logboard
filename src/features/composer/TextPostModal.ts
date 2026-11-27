@@ -1,6 +1,8 @@
 import { GAME_CONFIG, type SizeTier } from '../../config/gameConfig';
 import type { DraftPost } from '../../types/models';
 import { el } from '../../utils/dom';
+import { countChars } from '../../utils/emoji';
+import { createEmojiPicker } from './EmojiPicker';
 
 export function openTextPostModal(
   userLevel: number,
@@ -8,7 +10,7 @@ export function openTextPostModal(
 ): void {
   const overlay = el('div', {
     className:
-      'fixed inset-0 z-50 bg-beige-900/50 backdrop-blur-[2px] flex items-center justify-center p-4',
+      'fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
   });
 
   let selectedSize: SizeTier = 'md';
@@ -19,13 +21,14 @@ export function openTextPostModal(
       'w-full rounded-xl border-2 border-beige-300 bg-white p-3 text-sm text-beige-900 focus:border-nashi-600 focus:outline-none resize-none',
     attrs: {
       rows: '4',
-      maxlength: String(GAME_CONFIG.limits.textMaxChars),
-      placeholder: 'いまの出来事やひとことを貼ろう...',
+      // 複合絵文字でも途中で切れないようバッファを持たせ、文字数判定は countChars で厳密管理
+      maxlength: String(GAME_CONFIG.limits.textMaxChars * 4),
+      placeholder: 'いまの出来事やひとことを貼ろう...（絵文字も使えます🍐）',
     },
   });
 
   const counter = el('p', {
-    className: 'text-right text-xs font-bold text-beige-700 mt-1',
+    className: 'text-right text-xs font-bold text-beige-700',
     text: `0 / ${GAME_CONFIG.limits.textMaxChars}文字`,
   });
 
@@ -37,10 +40,16 @@ export function openTextPostModal(
   });
 
   textarea.addEventListener('input', () => {
-    const len = [...textarea.value].length;
+    const len = countChars(textarea.value);
+    const over = len > GAME_CONFIG.limits.textMaxChars;
     counter.textContent = `${len} / ${GAME_CONFIG.limits.textMaxChars}文字`;
-    submitBtn.disabled = textarea.value.trim().length === 0 || len > GAME_CONFIG.limits.textMaxChars;
+    counter.className = over
+      ? 'text-right text-xs font-black text-red-600'
+      : 'text-right text-xs font-bold text-beige-700';
+    submitBtn.disabled = textarea.value.trim().length === 0 || over;
   });
+
+  const emojiPicker = createEmojiPicker(textarea);
 
   // サイズ選択
   const sizeWrap = el('div', { className: 'flex gap-2' });
@@ -63,7 +72,7 @@ export function openTextPostModal(
     (['sm', 'md', 'lg'] as SizeTier[]).forEach((tier) => {
       const active = tier === selectedSize;
       sizeBtns[tier].className = active
-        ? 'flex-1 rounded-xl border-2 border-nashi-700 bg-nashi-50 text-nashi-700 py-2 text-xs font-black transition'
+        ? 'flex-1 rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 py-2 text-xs font-black transition'
         : 'flex-1 rounded-xl border-2 border-beige-300 bg-white text-beige-800 py-2 text-xs font-bold transition';
     });
   };
@@ -104,7 +113,7 @@ export function openTextPostModal(
       if (!btn || btn.disabled) continue;
       const active = deco.id === selectedDeco;
       btn.className = active
-        ? 'rounded-xl border-2 border-nashi-700 bg-nashi-50 text-nashi-800 p-2 text-xs font-black flex flex-col items-center gap-1 transition'
+        ? 'rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 p-2 text-xs font-black flex flex-col items-center gap-1 transition'
         : 'rounded-xl border-2 border-beige-300 bg-white text-beige-800 p-2 text-xs font-bold flex flex-col items-center gap-1 transition';
     }
   };
@@ -121,7 +130,7 @@ export function openTextPostModal(
 
   submitBtn.addEventListener('click', () => {
     const text = textarea.value.trim();
-    if (!text) return;
+    if (!text || countChars(text) > GAME_CONFIG.limits.textMaxChars) return;
     close();
     onStartDraft({
       post_type: 'text',
@@ -136,16 +145,19 @@ export function openTextPostModal(
 
   const modal = el('div', {
     className:
-      'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-6 flex flex-col gap-4',
+      'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-6 flex flex-col gap-4 my-auto',
     children: [
       el('div', {
         className: 'flex items-center justify-between',
         children: [
           el('h2', { className: 'text-lg font-black text-beige-900', text: '付箋を貼る（+10pt）' }),
-          el('span', { className: 'text-xs font-bold text-nashi-700', text: `現在 Lv.${userLevel}` }),
+          el('span', { className: 'text-xs font-bold text-nashi-600', text: `現在 Lv.${userLevel}` }),
         ],
       }),
-      el('div', { children: [textarea, counter] }),
+      el('div', {
+        className: 'flex flex-col gap-1.5',
+        children: [textarea, el('div', { className: 'flex items-center justify-between gap-2', children: [el('span', { className: 'text-[11px] text-beige-700', text: '絵文字も自由に使えます' }), counter] }), emojiPicker],
+      }),
       el('div', {
         children: [
           el('p', { className: 'text-xs font-black text-beige-700 mb-1.5', text: 'サイズ（3段階固定）' }),

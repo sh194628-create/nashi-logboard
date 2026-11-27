@@ -37,6 +37,25 @@ for (const fp of FONT_CANDIDATES) {
   }
 }
 
+// 絵文字フォントも登録（定期投稿PNGで絵文字が文字化けしないようにする）
+const EMOJI_FONT_CANDIDATES = [
+  '/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf',
+  'C:\\Windows\\Fonts\\seguiemj.ttf',
+];
+let emojiFontSpec = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"';
+for (const efp of EMOJI_FONT_CANDIDATES) {
+  if (fs.existsSync(efp)) {
+    try {
+      GlobalFonts.registerFromPath(efp, 'NashiEmoji');
+      emojiFontSpec = `"NashiEmoji", ${emojiFontSpec}`;
+      break;
+    } catch {
+      // ignore
+    }
+  }
+}
+const canvasFontStack = `"${fontFamily}", ${emojiFontSpec}, sans-serif`;
+
 function getJstDateString(d = new Date()) {
   const jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
   return jst.toISOString().slice(0, 10);
@@ -103,7 +122,7 @@ async function compositeBoardPng(supabase, posts) {
           gameConfig.decorations.sticky.find((d) => d.id === post.deco_id) ||
           gameConfig.decorations.sticky[0];
 
-        ctx.font = `700 ${spec.fontSize}px "${fontFamily}", sans-serif`;
+        ctx.font = `700 ${spec.fontSize}px ${canvasFontStack}`;
         const contentMaxW = spec.maxWidth - spec.padding * 2;
         const lines = wrapJapaneseText(ctx, post.body_text, contentMaxW);
         const lineH = Math.round(spec.fontSize * 1.45);
@@ -165,7 +184,7 @@ async function compositeBoardPng(supabase, posts) {
             const innerW = cardW - pad * 2;
             const imgH = Math.round((img.height / Math.max(1, img.width)) * innerW);
 
-            ctx.font = `700 18px "${fontFamily}", sans-serif`;
+            ctx.font = `700 18px ${canvasFontStack}`;
             const lineH = 24;
             const capTextMaxW = frame.captionMode === 'inside' ? innerW - 8 : innerW - 24;
             const capLines = caption ? wrapJapaneseText(ctx, caption, capTextMaxW) : [];

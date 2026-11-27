@@ -1,11 +1,15 @@
 import { ENV } from '../../config/env';
 import type { UserProfile } from '../../types/models';
 import { el } from '../../utils/dom';
+import type { ThemeMode } from '../../utils/theme';
 
 export function renderHeaderBar(params: {
   me: UserProfile;
   latestVersion: string;
   hasUnreadChangelog: boolean;
+  theme: ThemeMode;
+  realtimeConnected: boolean;
+  onToggleTheme: () => void;
   onRefresh: () => void;
   onOpenArchive: () => void;
   onOpenChangelog: () => void;
@@ -16,6 +20,22 @@ export function renderHeaderBar(params: {
     className: 'brand-logo-img w-9 h-9 rounded-lg shrink-0',
     attrs: { src: ENV.logoUrl, alt: '梨LogBoard ロゴ' },
   });
+
+  const themeBtn = el('button', {
+    className:
+      'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1.5 text-xs font-bold text-beige-900 transition',
+    text: params.theme === 'dark' ? '☀️ ライト' : '🌙 ダーク',
+    attrs: { type: 'button', title: 'テーマ切り替え' },
+  });
+  themeBtn.addEventListener('click', params.onToggleTheme);
+
+  const mobileThemeBtn = el('button', {
+    className:
+      'rounded-xl bg-beige-150 border border-beige-300 px-2.5 py-1 text-xs font-bold text-beige-900 transition',
+    text: params.theme === 'dark' ? '☀️' : '🌙',
+    attrs: { type: 'button', title: 'テーマ切り替え' },
+  });
+  mobileThemeBtn.addEventListener('click', params.onToggleTheme);
 
   const changelogBtn = el('button', {
     className:
@@ -65,13 +85,30 @@ export function renderHeaderBar(params: {
       el('span', { text: 'メニュー' }),
       params.hasUnreadChangelog
         ? el('span', {
-            className: 'rounded-full bg-nashi-400 text-nashi-800 px-1.5 text-[9px] font-black',
+            className: 'rounded-full bg-nashi-400 text-[#123820] px-1.5 text-[9px] font-black',
             text: 'NEW',
           })
         : null,
     ],
   });
   mobileMenuBtn.addEventListener('click', params.onOpenMobileDrawer);
+
+  const liveBadge = el('span', {
+    className: 'inline-flex items-center gap-1 text-[10px] font-bold text-beige-700',
+    attrs: {
+      title: params.realtimeConnected
+        ? 'リアルタイム同期中'
+        : '自動バックグラウンド同期有効',
+    },
+    children: [
+      el('span', {
+        className: `w-2 h-2 rounded-full ${
+          params.realtimeConnected ? 'bg-nashi-400 animate-pulse' : 'bg-beige-400'
+        }`,
+      }),
+      el('span', { className: 'hidden sm:inline', text: 'LIVE' }),
+    ],
+  });
 
   return el('header', {
     className:
@@ -85,7 +122,7 @@ export function renderHeaderBar(params: {
             className: 'min-w-0 leading-tight',
             children: [
               el('div', {
-                className: 'flex items-baseline gap-1.5',
+                className: 'flex items-center gap-1.5',
                 children: [
                   el('h1', {
                     className: 'text-base sm:text-lg font-black text-beige-900 truncate',
@@ -95,10 +132,11 @@ export function renderHeaderBar(params: {
                     className: 'text-[10px] font-bold text-beige-700',
                     text: params.latestVersion,
                   }),
+                  liveBadge,
                 ],
               }),
               el('p', {
-                className: 'text-[10px] font-bold text-nashi-700',
+                className: 'text-[10px] font-bold text-nashi-500',
                 text: 'by 梨Inc.',
               }),
             ],
@@ -108,12 +146,13 @@ export function renderHeaderBar(params: {
       // PC用メニュー
       el('nav', {
         className: 'pc-only items-center gap-2',
-        children: [refreshBtn, archiveBtn, changelogBtn, logoutBtn],
+        children: [themeBtn, refreshBtn, archiveBtn, changelogBtn, logoutBtn],
       }),
-      // スマホ用ピル＋スライドシート起動
+      // スマホ用ピル＋テーマ切替＋スライドシート起動
       el('div', {
-        className: 'mobile-only items-center gap-2',
+        className: 'mobile-only items-center gap-1.5',
         children: [
+          mobileThemeBtn,
           el('span', {
             className: 'rounded-full bg-nashi-100 text-nashi-800 px-2.5 py-1 text-[11px] font-black',
             text: `Lv.${params.me.level}`,

@@ -1,8 +1,10 @@
 import { GAME_CONFIG, type SizeTier } from '../../config/gameConfig';
 import type { DraftPost } from '../../types/models';
 import { el } from '../../utils/dom';
+import { countChars } from '../../utils/emoji';
 import { stripExifAndResize } from '../../utils/exifStrip';
 import { showToast } from '../layout/ToastAndConfetti';
+import { createEmojiPicker } from './EmojiPicker';
 
 export function openImagePostModal(
   userLevel: number,
@@ -10,7 +12,7 @@ export function openImagePostModal(
 ): void {
   const overlay = el('div', {
     className:
-      'fixed inset-0 z-50 bg-beige-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
+      'fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
   });
 
   let selectedSize: SizeTier = 'md';
@@ -39,7 +41,7 @@ export function openImagePostModal(
     attrs: { type: 'button' },
     children: [
       previewImg,
-      el('span', { className: 'text-sm font-black text-nashi-700', text: '画像を選択する' }),
+      el('span', { className: 'text-sm font-black text-nashi-600', text: '画像を選択する' }),
       fileStatus,
     ],
   });
@@ -50,17 +52,14 @@ export function openImagePostModal(
       'w-full rounded-xl border-2 border-beige-300 bg-white px-3 py-2 text-sm text-beige-900 focus:border-nashi-600 focus:outline-none',
     attrs: {
       type: 'text',
-      maxlength: String(GAME_CONFIG.limits.captionMaxChars),
-      placeholder: 'ひとことテキスト（任意・最大80文字）',
+      maxlength: String(GAME_CONFIG.limits.captionMaxChars * 4),
+      placeholder: 'ひとことテキスト（任意・最大80文字・絵文字OK🍐）',
     },
   });
 
   const captionCounter = el('p', {
-    className: 'text-right text-xs font-bold text-beige-700 mt-1',
+    className: 'text-right text-xs font-bold text-beige-700',
     text: `0 / ${GAME_CONFIG.limits.captionMaxChars}文字`,
-  });
-  captionInput.addEventListener('input', () => {
-    captionCounter.textContent = `${[...captionInput.value].length} / ${GAME_CONFIG.limits.captionMaxChars}文字`;
   });
 
   const submitBtn = el('button', {
@@ -69,6 +68,23 @@ export function openImagePostModal(
     text: 'ボードに仮配置する',
     attrs: { type: 'button', disabled: 'true' },
   });
+
+  const syncSubmitDisabled = () => {
+    const over = countChars(captionInput.value) > GAME_CONFIG.limits.captionMaxChars;
+    submitBtn.disabled = !cleanFile || over;
+  };
+
+  captionInput.addEventListener('input', () => {
+    const len = countChars(captionInput.value);
+    const over = len > GAME_CONFIG.limits.captionMaxChars;
+    captionCounter.textContent = `${len} / ${GAME_CONFIG.limits.captionMaxChars}文字`;
+    captionCounter.className = over
+      ? 'text-right text-xs font-black text-red-600'
+      : 'text-right text-xs font-bold text-beige-700';
+    syncSubmitDisabled();
+  });
+
+  const emojiPicker = createEmojiPicker(captionInput);
 
   fileInput.addEventListener('change', async () => {
     const raw = fileInput.files?.[0];
@@ -86,7 +102,7 @@ export function openImagePostModal(
       previewImg.src = previewUrl;
       previewImg.classList.remove('hidden');
       fileStatus.textContent = `EXIF削除済み（${Math.round(cleanFile.size / 1024)} KB）`;
-      submitBtn.disabled = false;
+      syncSubmitDisabled();
     } catch (err) {
       fileStatus.textContent = '画像の読み込みに失敗しました。';
       showToast(err instanceof Error ? err.message : '画像の処理に失敗しました。', 'error');
@@ -114,7 +130,7 @@ export function openImagePostModal(
     (['sm', 'md', 'lg'] as SizeTier[]).forEach((tier) => {
       const active = tier === selectedSize;
       sizeBtns[tier].className = active
-        ? 'flex-1 rounded-xl border-2 border-nashi-700 bg-nashi-50 text-nashi-700 py-2 text-xs font-black transition'
+        ? 'flex-1 rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 py-2 text-xs font-black transition'
         : 'flex-1 rounded-xl border-2 border-beige-300 bg-white text-beige-800 py-2 text-xs font-bold transition';
     });
   };
@@ -149,7 +165,7 @@ export function openImagePostModal(
       if (!btn || btn.disabled) continue;
       const active = frame.id === selectedFrame;
       btn.className = active
-        ? 'rounded-xl border-2 border-nashi-700 bg-nashi-50 text-nashi-800 px-2.5 py-2 text-xs font-black transition'
+        ? 'rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 px-2.5 py-2 text-xs font-black transition'
         : 'rounded-xl border-2 border-beige-300 bg-white text-beige-800 px-2.5 py-2 text-xs font-bold transition';
     }
   };
@@ -170,6 +186,7 @@ export function openImagePostModal(
   submitBtn.addEventListener('click', () => {
     if (!cleanFile || !previewUrl) return;
     const caption = captionInput.value.trim();
+    if (countChars(caption) > GAME_CONFIG.limits.captionMaxChars) return;
     const chosenFile = cleanFile;
     const chosenUrl = previewUrl;
     close(false);
@@ -194,16 +211,23 @@ export function openImagePostModal(
         className: 'flex items-center justify-between',
         children: [
           el('h2', { className: 'text-lg font-black text-beige-900', text: '画像を貼る（+20pt）' }),
-          el('span', { className: 'text-xs font-bold text-nashi-700', text: `現在 Lv.${userLevel}` }),
+          el('span', { className: 'text-xs font-bold text-nashi-600', text: `現在 Lv.${userLevel}` }),
         ],
       }),
       fileInput,
       pickBtn,
       el('div', {
+        className: 'flex flex-col gap-1.5',
         children: [
-          el('p', { className: 'text-xs font-black text-beige-700 mb-1.5', text: 'ひとことテキスト（任意）' }),
+          el('div', {
+            className: 'flex items-center justify-between',
+            children: [
+              el('p', { className: 'text-xs font-black text-beige-700', text: 'ひとことテキスト（任意）' }),
+              captionCounter,
+            ],
+          }),
           captionInput,
-          captionCounter,
+          emojiPicker,
         ],
       }),
       el('div', {

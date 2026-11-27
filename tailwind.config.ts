@@ -1,33 +1,42 @@
 import type { Config } from 'tailwindcss';
 
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{ts,tsx,js}'],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Noto Sans JP"', '"Hiragino Kaku Gothic ProN"', '"Yu Gothic"', 'sans-serif'],
+        sans: [
+          '"Noto Sans JP"',
+          '"Hiragino Kaku Gothic ProN"',
+          '"Yu Gothic"',
+          '"Apple Color Emoji"',
+          '"Segoe UI Emoji"',
+          '"Noto Color Emoji"',
+          'sans-serif',
+        ],
       },
       colors: {
         beige: {
-          50: '#FBF7EE',
-          100: '#F4EAD8',
-          150: '#F6EFE2',
-          200: '#ECE0C8',
-          300: '#DCCAB0',
-          400: '#C7B18E',
-          700: '#655A49',
-          800: '#494034',
-          900: '#2D2820',
+          50: 'rgb(var(--c-beige-50) / <alpha-value>)',
+          100: 'rgb(var(--c-beige-100) / <alpha-value>)',
+          150: 'rgb(var(--c-beige-150) / <alpha-value>)',
+          200: 'rgb(var(--c-beige-200) / <alpha-value>)',
+          300: 'rgb(var(--c-beige-300) / <alpha-value>)',
+          400: 'rgb(var(--c-beige-400) / <alpha-value>)',
+          700: 'rgb(var(--c-beige-700) / <alpha-value>)',
+          800: 'rgb(var(--c-beige-800) / <alpha-value>)',
+          900: 'rgb(var(--c-beige-900) / <alpha-value>)',
         },
         nashi: {
-          50: '#F2FAEE',
-          100: '#E2F3DA',
-          200: '#C4E6B4',
+          50: 'rgb(var(--c-nashi-50) / <alpha-value>)',
+          100: 'rgb(var(--c-nashi-100) / <alpha-value>)',
+          200: 'rgb(var(--c-nashi-200) / <alpha-value>)',
           400: '#85C850',
           500: '#5DA63E',
           600: '#2E723C',
           700: '#1B4D2E',
-          800: '#123820',
+          800: 'rgb(var(--c-nashi-800) / <alpha-value>)',
         },
       },
       boxShadow: {
