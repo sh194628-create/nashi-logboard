@@ -24,7 +24,7 @@ import { renderInspectBar } from './features/board/InspectBar';
 import { openTextPostModal } from './features/composer/TextPostModal';
 import { openImagePostModal } from './features/composer/ImagePostModal';
 import { openDrawPostModal } from './features/composer/DrawPostModal';
-import { renderFooterBar } from './features/composer/DraftToolbar';
+import { createFooterBar, type FooterBarController } from './features/composer/DraftToolbar';
 import { renderTopicBanner } from './features/sidebar/TopicBanner';
 import { renderSidebarContent } from './features/sidebar/SidebarContent';
 import { openArchiveModal } from './features/archive/ArchiveModal';
@@ -35,6 +35,18 @@ import { launchConfetti, showToast } from './features/layout/ToastAndConfetti';
 
 const rootEl = document.getElementById('app')!;
 let boardCanvas: BoardCanvasController | null = null;
+let footerBar: FooterBarController | null = null;
+let shellMounted = false;
+let headerSlot: HTMLElement | null = null;
+let topicSlot: HTMLElement | null = null;
+let inspectSlot: HTMLElement | null = null;
+let sidebarSlot: HTMLElement | null = null;
+
+let prevHeaderKey = '';
+let prevTopicKey = '';
+let prevInspectKey = '';
+let prevSidebarKey = '';
+
 let newlyStampedId: string | null = null;
 let lastUrlRefreshMs = 0;
 
@@ -45,6 +57,23 @@ window.setInterval(() => {
     setState({ cooldownRemaining: st.cooldownRemaining - 1 });
   }
 }, 1000);
+
+function destroyAuthenticatedShell(): void {
+  if (boardCanvas) {
+    boardCanvas.destroy();
+    boardCanvas = null;
+  }
+  footerBar = null;
+  shellMounted = false;
+  headerSlot = null;
+  topicSlot = null;
+  inspectSlot = null;
+  sidebarSlot = null;
+  prevHeaderKey = '';
+  prevTopicKey = '';
+  prevInspectKey = '';
+  prevSidebarKey = '';
+}
 
 async function handleExpiredMediaUrls(): Promise<void> {
   const now = Date.now();
@@ -86,7 +115,11 @@ function handleAuthError(err: ApiError): void {
     });
     return;
   }
-  if (err.code === 'MEMBERSHIP_EXPIRED' || err.code === 'REAUTH_REQUIRED' || err.code === 'MEMBERSHIP_UNVERIFIED') {
+  if (
+    err.code === 'MEMBERSHIP_EXPIRED' ||
+    err.code === 'REAUTH_REQUIRED' ||
+    err.code === 'MEMBERSHIP_UNVERIFIED'
+  ) {
     resetAppState({
       status: 'forbidden',
       reason:
@@ -211,131 +244,67 @@ async function handleConfirmDraft(): Promise<void> {
   }
 }
 
-function renderApp(): void {
-  const st = getState();
+const startDraft = (draft: DraftPost) => {
+  const current = getState().draft;
+  if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+  setState({ draft, inspectedPostId: null });
+};
 
-  // 未認証・検証中・403拒否時はログインゲートのみ描画（ボードDOMを一切生成しない）
-  if (st.auth.status !== 'authenticated' || !st.me) {
-    if (boardCanvas) {
-      boardCanvas.destroy();
-      boardCanvas = null;
+const handleRefresh = async () => {
+  try {
+    const data = await fetchBoardData();
+    hydrateBoardData(data);
+    showToast('ボードを最新に更新しました。', 'info', 2000);
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+      handleAuthError(err);
+    } else {
+      showToast('更新に失敗しました。', 'error');
     }
-    clearChildren(rootEl);
-    rootEl.appendChild(renderLoginGate(st.auth));
-    return;
   }
+};
 
-  const me = st.me;
-  const inspectedPost: BoardPost | null =
-    st.posts.find((p) => p.id === st.inspectedPostId) ?? null;
+const handleLogout = async () => {
+  await signOut();
+  resetAppState({ status: 'unauthenticated', notice: 'ログアウトしました。' });
+};
 
-  const startDraft = (draft: DraftPost) => {
-    const current = getState().draft;
-    if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
-    setState({ draft, inspectedPostId: null });
-  };
+function ensureAuthenticatedShell(): void {
+  if (shellMounted) return;
 
-  const handleRefresh = async () => {
-    try {
-      const data = await fetchBoardData();
-      hydrateBoardData(data);
-      showToast('ボードを最新に更新しました。', 'info', 2000);
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        handleAuthError(err);
-      } else {
-        showToast('更新に失敗しました。', 'error');
-      }
-    }
-  };
-
-  const handleLogout = async () => {
-    await signOut();
-    resetAppState({ status: 'unauthenticated', notice: 'ログアウトしました。' });
-  };
-
-  const header = renderHeaderBar({
-    me,
-    latestVersion: st.latestVersion,
-    hasUnreadChangelog: hasUnreadChangelog(),
-    onRefresh: handleRefresh,
-    onOpenArchive: () => void openArchiveModal(),
-    onOpenChangelog: () => void openChangelogModal(() => renderApp()),
-    onOpenMobileDrawer: () => {
-      openMobileDrawer({
-        me,
-        latestVersion: st.latestVersion,
-        hasUnreadChangelog: hasUnreadChangelog(),
-        recentLogs: st.recentLogs,
-        rankings: st.rankings,
-        sidebarTab: st.sidebarTab,
-        rankingTab: st.rankingTab,
-        onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
-        onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
-        onRefresh: handleRefresh,
-        onOpenArchive: () => void openArchiveModal(),
-        onOpenChangelog: () => void openChangelogModal(() => renderApp()),
-        onLogout: () => void handleLogout(),
-      });
-    },
-    onLogout: () => void handleLogout(),
-  });
-
-  if (!boardCanvas) {
-    boardCanvas = createBoardCanvas({
-      onSelectPost: (post) => setState({ inspectedPostId: post ? post.id : null }),
-      onDraftMove: (x, y) => {
-        const cur = getState().draft;
-        if (cur) {
-          cur.pos_x = x;
-          cur.pos_y = y;
-        }
-      },
-      onImageError: () => void handleExpiredMediaUrls(),
-    });
-  }
-
-  boardCanvas.update({
-    posts: st.posts,
-    draft: st.draft,
-    inspectedPostId: st.inspectedPostId,
-    newlyStampedId,
-  });
-  newlyStampedId = null;
-
-  const boardColumn = el('section', {
-    className: 'flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between gap-1 px-1 sm:px-3 py-1',
-    children: [
-      renderTopicBanner(st.todayTopic),
-      boardCanvas.stageEl,
-      renderInspectBar(inspectedPost, () => setState({ inspectedPostId: null })),
-    ],
-  });
-
-  const pcSidebar = el('aside', {
+  headerSlot = el('div', { className: 'shrink-0' });
+  topicSlot = el('div', { className: 'w-full shrink-0' });
+  inspectSlot = el('div', { className: 'w-full shrink-0' });
+  sidebarSlot = el('aside', {
     className:
       'pc-only w-80 shrink-0 border-l-2 border-beige-300 bg-beige-150/80 p-3 flex-col min-h-0',
-    children: [
-      renderSidebarContent({
-        me,
-        recentLogs: st.recentLogs,
-        rankings: st.rankings,
-        sidebarTab: st.sidebarTab,
-        rankingTab: st.rankingTab,
-        onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
-        onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
-      }),
-    ],
   });
 
-  const footer = renderFooterBar({
-    draft: st.draft,
-    userLevel: me.level,
-    cooldownRemaining: st.cooldownRemaining,
-    submitting: st.submitting,
-    onOpenText: () => openTextPostModal(me.level, startDraft),
-    onOpenImage: () => openImagePostModal(me.level, startDraft),
-    onOpenDraw: () => openDrawPostModal(me.level, startDraft),
+  boardCanvas = createBoardCanvas({
+    onSelectPost: (post) => setState({ inspectedPostId: post ? post.id : null }),
+    onDraftMove: (x, y) => {
+      const cur = getState().draft;
+      if (cur) {
+        cur.pos_x = x;
+        cur.pos_y = y;
+      }
+    },
+    onImageError: () => void handleExpiredMediaUrls(),
+  });
+
+  footerBar = createFooterBar({
+    onOpenText: () => {
+      const me = getState().me;
+      if (me) openTextPostModal(me.level, startDraft);
+    },
+    onOpenImage: () => {
+      const me = getState().me;
+      if (me) openImagePostModal(me.level, startDraft);
+    },
+    onOpenDraw: () => {
+      const me = getState().me;
+      if (me) openDrawPostModal(me.level, startDraft);
+    },
     onUpdateDraft: (patch) => {
       const cur = getState().draft;
       if (cur) setState({ draft: { ...cur, ...patch } });
@@ -348,20 +317,144 @@ function renderApp(): void {
     },
   });
 
+  const boardColumn = el('section', {
+    className:
+      'flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between gap-1 px-1 sm:px-3 py-1',
+    children: [topicSlot, boardCanvas.stageEl, inspectSlot],
+  });
+
   const shell = el('div', {
     className: 'min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col bg-beige-100',
     children: [
-      header,
+      headerSlot,
       el('div', {
         className: 'flex-1 min-h-0 flex',
-        children: [boardColumn, pcSidebar],
+        children: [boardColumn, sidebarSlot],
       }),
-      footer,
+      footerBar.footerEl,
     ],
   });
 
   clearChildren(rootEl);
   rootEl.appendChild(shell);
+  shellMounted = true;
+}
+
+function renderApp(): void {
+  const st = getState();
+
+  // 未認証・検証中・403拒否時はログインゲートのみ描画（ボードDOMを一切生成しない）
+  if (st.auth.status !== 'authenticated' || !st.me) {
+    destroyAuthenticatedShell();
+    clearChildren(rootEl);
+    rootEl.appendChild(renderLoginGate(st.auth));
+    return;
+  }
+
+  ensureAuthenticatedShell();
+
+  const me = st.me;
+  const unread = hasUnreadChangelog();
+
+  // 1. ヘッダー差分更新
+  const headerKey = `${me.display_name}|${me.level}|${st.latestVersion}|${unread}`;
+  if (headerSlot && headerKey !== prevHeaderKey) {
+    prevHeaderKey = headerKey;
+    clearChildren(headerSlot);
+    headerSlot.appendChild(
+      renderHeaderBar({
+        me,
+        latestVersion: st.latestVersion,
+        hasUnreadChangelog: unread,
+        onRefresh: () => void handleRefresh(),
+        onOpenArchive: () => void openArchiveModal(),
+        onOpenChangelog: () =>
+          void openChangelogModal(() => {
+            prevHeaderKey = '';
+            renderApp();
+          }),
+        onOpenMobileDrawer: () => {
+          const cur = getState();
+          if (!cur.me) return;
+          openMobileDrawer({
+            me: cur.me,
+            latestVersion: cur.latestVersion,
+            hasUnreadChangelog: hasUnreadChangelog(),
+            recentLogs: cur.recentLogs,
+            rankings: cur.rankings,
+            sidebarTab: cur.sidebarTab,
+            rankingTab: cur.rankingTab,
+            onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
+            onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
+            onRefresh: () => void handleRefresh(),
+            onOpenArchive: () => void openArchiveModal(),
+            onOpenChangelog: () =>
+              void openChangelogModal(() => {
+                prevHeaderKey = '';
+                renderApp();
+              }),
+            onLogout: () => void handleLogout(),
+          });
+        },
+        onLogout: () => void handleLogout(),
+      }),
+    );
+  }
+
+  // 2. 今日のお題差分更新
+  const topicKey = st.todayTopic ? `${st.todayTopic.date_jst}|${st.todayTopic.text}` : '';
+  if (topicSlot && topicKey !== prevTopicKey) {
+    prevTopicKey = topicKey;
+    clearChildren(topicSlot);
+    topicSlot.appendChild(renderTopicBanner(st.todayTopic));
+  }
+
+  // 3. ボード描画（内部で確定レイヤーと仮配置レイヤーを差分更新）
+  boardCanvas?.update({
+    posts: st.posts,
+    draft: st.draft,
+    inspectedPostId: st.inspectedPostId,
+    newlyStampedId,
+  });
+  newlyStampedId = null;
+
+  // 4. 下部確認バー差分更新
+  const inspectKey = st.inspectedPostId ?? '';
+  if (inspectSlot && inspectKey !== prevInspectKey) {
+    prevInspectKey = inspectKey;
+    const inspectedPost: BoardPost | null =
+      st.posts.find((p) => p.id === st.inspectedPostId) ?? null;
+    clearChildren(inspectSlot);
+    inspectSlot.appendChild(
+      renderInspectBar(inspectedPost, () => setState({ inspectedPostId: null })),
+    );
+  }
+
+  // 5. PCサイドバー差分更新（スクロール位置が無駄に飛ばないようデータ変更時のみ）
+  const sidebarKey = `${me.level}|${me.total_xp}|${me.today_xp_posts}|${me.current_streak}|${me.total_login_days}|${st.sidebarTab}|${st.rankingTab}|${st.recentLogs.length}|${st.recentLogs[0]?.id ?? ''}`;
+  if (sidebarSlot && sidebarKey !== prevSidebarKey) {
+    prevSidebarKey = sidebarKey;
+    clearChildren(sidebarSlot);
+    sidebarSlot.appendChild(
+      renderSidebarContent({
+        me,
+        recentLogs: st.recentLogs,
+        rankings: st.rankings,
+        sidebarTab: st.sidebarTab,
+        rankingTab: st.rankingTab,
+        onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
+        onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
+      }),
+    );
+  }
+
+  // 6. フッターバー差分更新（スライダー・入力フォーカスを維持）
+  footerBar?.update({
+    draft: st.draft,
+    userLevel: me.level,
+    cooldownRemaining: st.cooldownRemaining,
+    submitting: st.submitting,
+  });
 }
 
 subscribe(renderApp);
@@ -436,7 +529,6 @@ async function bootstrap(): Promise<void> {
   } else if (!hasOAuthCallbackParams) {
     resetAppState({ status: 'unauthenticated' });
   } else {
-    // コールバックパラメータがあるのに一定時間経っても確立しない場合のフォールバック
     window.setTimeout(async () => {
       if (booted || bootInFlight) return;
       const retry = await supabase.auth.getSession();

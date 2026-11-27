@@ -89,131 +89,153 @@ async function compositeBoardPng(supabase, posts) {
 
   for (const post of posts) {
     ctx.save();
-    ctx.translate(Number(post.pos_x), Number(post.pos_y));
-    ctx.rotate((Number(post.rotation || 0) * Math.PI) / 180);
+    try {
+      ctx.translate(Number(post.pos_x), Number(post.pos_y));
+      ctx.rotate((Number(post.rotation || 0) * Math.PI) / 180);
 
-    if (post.post_type === 'text') {
-      const spec = gameConfig.sizeSpecs.text[post.size_tier] || gameConfig.sizeSpecs.text.md;
-      const deco =
-        gameConfig.decorations.sticky.find((d) => d.id === post.deco_id) ||
-        gameConfig.decorations.sticky[0];
+      if (post.post_type === 'text') {
+        const spec = gameConfig.sizeSpecs.text[post.size_tier] || gameConfig.sizeSpecs.text.md;
+        const deco =
+          gameConfig.decorations.sticky.find((d) => d.id === post.deco_id) ||
+          gameConfig.decorations.sticky[0];
 
-      ctx.font = `700 ${spec.fontSize}px "${fontFamily}", sans-serif`;
-      const contentMaxW = spec.maxWidth - spec.padding * 2;
-      const lines = wrapJapaneseText(ctx, post.body_text, contentMaxW);
-      const lineH = Math.round(spec.fontSize * 1.45);
-      const measuredW = Math.min(
-        contentMaxW,
-        Math.max(Math.round(spec.maxWidth * 0.45), ...lines.map((l) => ctx.measureText(l).width)),
-      );
-      const boxW = measuredW + spec.padding * 2;
-      const boxH = lines.length * lineH + spec.padding * 2;
+        ctx.font = `700 ${spec.fontSize}px "${fontFamily}", sans-serif`;
+        const contentMaxW = spec.maxWidth - spec.padding * 2;
+        const lines = wrapJapaneseText(ctx, post.body_text, contentMaxW);
+        const lineH = Math.round(spec.fontSize * 1.45);
+        const measuredW = Math.min(
+          contentMaxW,
+          Math.max(Math.round(spec.maxWidth * 0.45), ...lines.map((l) => ctx.measureText(l).width)),
+        );
+        const boxW = measuredW + spec.padding * 2;
+        const boxH = lines.length * lineH + spec.padding * 2;
 
-      ctx.shadowColor = 'rgba(45, 40, 32, 0.16)';
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 6;
-      drawRoundedRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, 14);
-      ctx.fillStyle = deco.bg;
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = deco.border;
-      ctx.stroke();
+        ctx.shadowColor = 'rgba(45, 40, 32, 0.16)';
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 6;
+        drawRoundedRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, 14);
+        ctx.fillStyle = deco.bg;
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = deco.border;
+        ctx.stroke();
 
-      ctx.fillStyle = deco.text;
-      ctx.textBaseline = 'top';
-      lines.forEach((line, i) => {
-        ctx.fillText(line, -boxW / 2 + spec.padding, -boxH / 2 + spec.padding + i * lineH);
-      });
-    } else if ((post.post_type === 'image' || post.post_type === 'draw') && post.image_path) {
-      const { data: blob, error } = await supabase.storage
-        .from('post-media')
-        .download(post.image_path);
-      if (!error && blob) {
-        const buf = Buffer.from(await blob.arrayBuffer());
-        const img = await loadImage(buf);
-        const spec = gameConfig.sizeSpecs.media[post.size_tier] || gameConfig.sizeSpecs.media.md;
-        const drawW = spec.width;
-        const drawH = Math.round((img.height / Math.max(1, img.width)) * drawW);
+        ctx.fillStyle = deco.text;
+        ctx.textBaseline = 'top';
+        lines.forEach((line, i) => {
+          ctx.fillText(line, -boxW / 2 + spec.padding, -boxH / 2 + spec.padding + i * lineH);
+        });
+      } else if ((post.post_type === 'image' || post.post_type === 'draw') && post.image_path) {
+        const { data: blob, error } = await supabase.storage
+          .from('post-media')
+          .download(post.image_path);
+        if (!error && blob) {
+          const buf = Buffer.from(await blob.arrayBuffer());
+          const img = await loadImage(buf);
+          const spec = gameConfig.sizeSpecs.media[post.size_tier] || gameConfig.sizeSpecs.media.md;
+          const cardW = spec.width;
+          const isDraw = post.post_type === 'draw';
 
-        if (post.post_type === 'draw') {
-          const paperBg = post.deco_id === 'paper' || Boolean(post.meta?.paperBg);
-          if (paperBg) {
-            const pad = 10;
-            drawRoundedRect(ctx, -drawW / 2 - pad, -drawH / 2 - pad, drawW + pad * 2, drawH + pad * 2, 12);
-            ctx.fillStyle = '#FFFDF5';
-            ctx.fill();
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = '#E5D8BF';
-            ctx.stroke();
-          }
-          ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
-        } else {
-          const frame =
-            gameConfig.decorations.frame.find((f) => f.id === post.deco_id) ||
-            gameConfig.decorations.frame[0];
-          const caption = String(post.body_text || '').trim();
-          const pad = frame.captionMode === 'inside' ? 14 : 10;
-          ctx.font = `700 18px "${fontFamily}", sans-serif`;
-          const capLines = caption ? wrapJapaneseText(ctx, caption, drawW - 12) : [];
-          const capH = capLines.length > 0 ? capLines.length * 24 + 16 : 0;
-          const bottomPad =
-            frame.captionMode === 'inside' ? Math.max(44, capH + 14) : pad;
-
-          const cardW = drawW + pad * 2;
-          const cardH = drawH + pad + bottomPad;
-
-          ctx.shadowColor = 'rgba(45, 40, 32, 0.18)';
-          ctx.shadowBlur = 20;
-          ctx.shadowOffsetY = 8;
-          drawRoundedRect(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 10);
-          ctx.fillStyle = frame.id === 'gold' ? '#FBF0CB' : '#FFFFFF';
-          ctx.fill();
-          ctx.shadowColor = 'transparent';
-          ctx.lineWidth = frame.id === 'gold' ? 4 : 3;
-          ctx.strokeStyle = frame.id === 'gold' ? '#C8A24A' : '#DCCAB0';
-          ctx.stroke();
-
-          ctx.drawImage(img, -drawW / 2, -cardH / 2 + pad, drawW, drawH);
-
-          // マステ装飾
-          if (frame.id === 'tape_green') {
-            ctx.fillStyle = 'rgba(133, 200, 80, 0.72)';
-            ctx.fillRect(-48, -cardH / 2 - 14, 96, 26);
-          } else if (frame.id === 'tape_double') {
-            ctx.fillStyle = 'rgba(93, 166, 62, 0.76)';
-            ctx.fillRect(-cardW / 2 + 8, -cardH / 2 - 12, 68, 22);
-            ctx.fillRect(cardW / 2 - 76, -cardH / 2 - 12, 68, 22);
-          }
-
-          // キャプション描画
-          if (capLines.length > 0) {
-            ctx.fillStyle = '#494034';
-            ctx.textBaseline = 'top';
-            if (frame.captionMode === 'inside') {
-              ctx.textAlign = 'center';
-              capLines.forEach((line, idx) => {
-                ctx.fillText(line, 0, -cardH / 2 + pad + drawH + 10 + idx * 24);
-              });
-              ctx.textAlign = 'left';
-            } else {
-              const boxY = cardH / 2 + 8;
-              drawRoundedRect(ctx, -cardW / 2, boxY, cardW, capH, 8);
-              ctx.fillStyle = '#F6EFE2';
+          if (isDraw) {
+            const drawW = cardW;
+            const drawH = Math.round((img.height / Math.max(1, img.width)) * drawW);
+            const paperBg = post.deco_id === 'paper' || Boolean(post.meta?.paperBg);
+            if (paperBg) {
+              const pad = 10;
+              drawRoundedRect(ctx, -drawW / 2 - pad, -drawH / 2 - pad, drawW + pad * 2, drawH + pad * 2, 12);
+              ctx.fillStyle = '#FFFDF5';
               ctx.fill();
-              ctx.lineWidth = 2;
-              ctx.strokeStyle = '#DCCAB0';
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = '#E5D8BF';
               ctx.stroke();
-              ctx.fillStyle = '#494034';
-              capLines.forEach((line, idx) => {
-                ctx.fillText(line, -cardW / 2 + 10, boxY + 8 + idx * 24);
-              });
+            }
+            ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+          } else {
+            // ブラウザの .photo-card（width: spec.width, box-sizing: border-box）と完全一致させる
+            const frame =
+              gameConfig.decorations.frame.find((f) => f.id === post.deco_id) ||
+              gameConfig.decorations.frame[0];
+            const caption = String(post.body_text || '').trim();
+            const pad = frame.captionMode === 'inside' ? 14 : 10;
+            const innerW = cardW - pad * 2;
+            const imgH = Math.round((img.height / Math.max(1, img.width)) * innerW);
+
+            ctx.font = `700 18px "${fontFamily}", sans-serif`;
+            const lineH = 24;
+            const capTextMaxW = frame.captionMode === 'inside' ? innerW - 8 : innerW - 24;
+            const capLines = caption ? wrapJapaneseText(ctx, caption, capTextMaxW) : [];
+
+            let extraBottom = pad;
+            let attachedBoxH = 0;
+            if (frame.captionMode === 'inside') {
+              extraBottom = capLines.length > 0 ? 12 + capLines.length * lineH + 18 : 44;
+            } else if (capLines.length > 0) {
+              attachedBoxH = capLines.length * lineH + 16;
+              extraBottom = 8 + attachedBoxH + pad;
+            }
+
+            const cardH = pad + imgH + extraBottom;
+
+            ctx.shadowColor = 'rgba(45, 40, 32, 0.18)';
+            ctx.shadowBlur = 20;
+            ctx.shadowOffsetY = 8;
+            drawRoundedRect(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 10);
+            ctx.fillStyle = frame.id === 'gold' ? '#FBF0CB' : '#FFFFFF';
+            ctx.fill();
+            ctx.shadowColor = 'transparent';
+            ctx.lineWidth = frame.id === 'gold' ? 4 : 3;
+            ctx.strokeStyle =
+              frame.id === 'gold'
+                ? '#C8A24A'
+                : frame.id === 'tape_green' || frame.id === 'tape_double'
+                  ? '#C4E6B4'
+                  : '#DCCAB0';
+            ctx.stroke();
+
+            ctx.drawImage(img, -innerW / 2, -cardH / 2 + pad, innerW, imgH);
+
+            // マステ装飾
+            if (frame.id === 'tape_green') {
+              ctx.fillStyle = 'rgba(133, 200, 80, 0.72)';
+              ctx.fillRect(-48, -cardH / 2 - 14, 96, 26);
+            } else if (frame.id === 'tape_double') {
+              ctx.fillStyle = 'rgba(93, 166, 62, 0.76)';
+              ctx.fillRect(-cardW / 2 + 8, -cardH / 2 - 12, 68, 22);
+              ctx.fillRect(cardW / 2 - 76, -cardH / 2 - 12, 68, 22);
+            }
+
+            // キャプション描画（枠内下部余白 or 画像直下ベージュ欄一体表示）
+            if (capLines.length > 0) {
+              ctx.textBaseline = 'top';
+              if (frame.captionMode === 'inside') {
+                ctx.fillStyle = '#494034';
+                ctx.textAlign = 'center';
+                capLines.forEach((line, idx) => {
+                  ctx.fillText(line, 0, -cardH / 2 + pad + imgH + 12 + idx * lineH);
+                });
+                ctx.textAlign = 'left';
+              } else {
+                const boxX = -innerW / 2;
+                const boxY = -cardH / 2 + pad + imgH + 8;
+                drawRoundedRect(ctx, boxX, boxY, innerW, attachedBoxH, 8);
+                ctx.fillStyle = '#F6EFE2';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#DCCAB0';
+                ctx.stroke();
+                ctx.fillStyle = '#494034';
+                capLines.forEach((line, idx) => {
+                  ctx.fillText(line, boxX + 12, boxY + 8 + idx * lineH);
+                });
+              }
             }
           }
         }
       }
+    } catch (itemErr) {
+      console.warn(`投稿 ${post.id} の描画をスキップしました:`, itemErr);
     }
-
     ctx.restore();
   }
 

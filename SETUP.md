@@ -6,7 +6,7 @@
 
 ## 1. Discord Developer Portal 設定
 1. [Discord Developer Portal](https://discord.com/developers/applications) で新規 Application を作成。
-2. **OAuth2 → General** で `Client ID` と `Client Secret` を控える。
+2. **OAuth2** 画面で **`Client ID`** と **`Client Secret`**（「Reset Secret」で発行し、画面下の Save Changes を押す）を控える。
 3. **Redirects** に Supabase のコールバックURLを追加：
    `https://<YOUR_PROJECT_REF>.supabase.co/auth/v1/callback`
 4. 対象 Discord サーバーの **サーバーID（Guild ID）** を控える（開発者モードON → サーバーアイコン右クリック → サーバーIDをコピー）。
@@ -19,30 +19,35 @@
 2. **Authentication → Providers → Discord** を有効化し、手順1の `Client ID` と `Client Secret` を設定。
 3. **Authentication → URL Configuration**：
    - **Site URL**: `https://<YOUR_GITHUB_USER>.github.io/<REPO_NAME>/`
-   - **Redirect URLs**: 上記URLおよびローカル開発用 `http://localhost:5173/**` を追加。
-4. **DBマイグレーション適用**（Supabase CLI または SQL Editor で順番に実行）：
+   - **Redirect URLs**:
+     - `https://<YOUR_GITHUB_USER>.github.io/<REPO_NAME>/`
+     - `https://<YOUR_GITHUB_USER>.github.io/<REPO_NAME>/**`
+4. **DBマイグレーション適用**（Supabase の **SQL Editor** に貼って Run する、または CLI で適用）：
    - `supabase/migrations/0001_init_schema.sql`
    - `supabase/migrations/0002_rls_and_security.sql`
    - `supabase/migrations/0003_rpc_functions.sql`
    - `supabase/migrations/0004_seed_v1_0_0.sql`
-   ```bash
-   supabase link --project-ref <YOUR_PROJECT_REF>
-   supabase db push
+   - `supabase/migrations/0005_service_role_access.sql`
+
+   *PowerShell から5ファイル一括でクリップボードにコピーする場合：*
+   ```powershell
+   Get-Content supabase\migrations\0001_init_schema.sql, supabase\migrations\0002_rls_and_security.sql, supabase\migrations\0003_rpc_functions.sql, supabase\migrations\0004_seed_v1_0_0.sql, supabase\migrations\0005_service_role_access.sql -Encoding UTF8 | Set-Clipboard
    ```
-5. **Edge Functions Secrets 設定**：
-   ```bash
-   supabase secrets set DISCORD_GUILD_ID="<対象サーバーID>"
-   supabase secrets set ALLOWED_ORIGINS="https://<YOUR_GITHUB_USER>.github.io,http://localhost:5173"
+5. **Edge Functions Secrets 設定**（Windows PowerShell では `npx.cmd` を使用）：
+   ```powershell
+   npx.cmd supabase login
+   npx.cmd supabase secrets set DISCORD_GUILD_ID="<対象サーバーID>" --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase secrets set ALLOWED_ORIGINS="https://<YOUR_GITHUB_USER>.github.io" --project-ref <YOUR_PROJECT_REF>
    ```
-   ※本番運用のみにする場合は `http://localhost:5173` を外してください。
+   ※ `ALLOWED_ORIGINS` にはリポジトリ名や末尾の `/` を含めないこと。
 6. **Edge Functions デプロイ**：
-   ```bash
-   supabase functions deploy verify-membership --no-verify-jwt
-   supabase functions deploy get-board-data --no-verify-jwt
-   supabase functions deploy create-post --no-verify-jwt
-   supabase functions deploy refresh-media-urls --no-verify-jwt
-   supabase functions deploy get-archives --no-verify-jwt
-   supabase functions deploy get-changelogs --no-verify-jwt
+   ```powershell
+   npx.cmd supabase functions deploy verify-membership --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy get-board-data --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy create-post --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy refresh-media-urls --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy get-archives --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy get-changelogs --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
    ```
 
 ---
@@ -57,7 +62,7 @@
    - `SUPABASE_URL`: `https://<YOUR_PROJECT_REF>.supabase.co`
    - `SUPABASE_SERVICE_ROLE_KEY`: `<Supabase service_role key>`
    - `DISCORD_WEBHOOK_URL`: `<Discord Webhook URL>`
-   - `PUBLIC_SITE_URL`: `https://<YOUR_GITHUB_USER>.github.io/<REPO_NAME>`
+   - `PUBLIC_SITE_URL`: `https://<YOUR_GITHUB_USER>.github.io/<REPO_NAME>`（末尾の `/` なし）
 4. `main` ブランチへ push すると `.github/workflows/deploy-pages.yml` が自動実行され、シークレット検査を通過後に GitHub Pages へ公開されます。
 
 ---

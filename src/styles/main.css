@@ -63,8 +63,10 @@
 
 /* ボード上の投稿アイテム（仮想座標 1200px 基準） */
 .board-item {
+  --post-rot: 0deg;
   position: absolute;
   transform-origin: center center;
+  transform: translate(-50%, -50%) rotate(var(--post-rot));
   box-sizing: border-box;
 }
 
@@ -145,9 +147,14 @@
 
 .frame-cheki {
   background: #FFFFFF;
-  padding: 14px 14px 44px 14px;
+  padding: 14px 14px 18px 14px;
+  min-height: 60px;
   border-radius: 8px;
   border: 2px solid #E5D8BF;
+}
+
+.frame-cheki:not(:has(.caption-inside)) {
+  padding-bottom: 44px;
 }
 
 .frame-tape-green {
@@ -173,10 +180,14 @@
 
 .frame-gold {
   background: linear-gradient(145deg, #FFFBEF 0%, #F7E6AD 100%);
-  padding: 14px 14px 46px 14px;
+  padding: 14px 14px 18px 14px;
   border-radius: 10px;
   border: 4px solid #C8A24A;
   box-shadow: 0 12px 26px rgba(200, 162, 74, 0.34);
+}
+
+.frame-gold:not(:has(.caption-inside)) {
+  padding-bottom: 46px;
 }
 
 .frame-tape-double {
@@ -212,7 +223,7 @@
 /* チェキ枠・梨ゴールド枠の下部余白キャプション */
 .caption-inside {
   margin-top: 12px;
-  margin-bottom: -28px;
+  min-height: 26px;
   font-size: 18px;
   line-height: 1.35;
   font-weight: 700;
@@ -257,11 +268,11 @@
   pointer-events: none;
 }
 
-/* アニメーション */
+/* アニメーション（回転角 --post-rot を維持したままスタンプ） */
 @keyframes stampPlace {
-  0% { transform: translate(-50%, -50%) scale(1.18); opacity: 0.7; }
-  60% { transform: translate(-50%, -50%) scale(0.96); opacity: 1; }
-  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  0% { transform: translate(-50%, -50%) rotate(var(--post-rot)) scale(1.18); opacity: 0.7; }
+  60% { transform: translate(-50%, -50%) rotate(var(--post-rot)) scale(0.96); opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(var(--post-rot)) scale(1); opacity: 1; }
 }
 
 .animate-stamp {

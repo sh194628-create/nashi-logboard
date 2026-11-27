@@ -28,8 +28,10 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Install dependencies & Linux canvas binary
+        run: |
+          npm ci
+          npm install --no-save @napi-rs/canvas@^0.1.68
 
       - name: Generate 1200x1200 PNG, Save Archive & Post to Discord
         env:

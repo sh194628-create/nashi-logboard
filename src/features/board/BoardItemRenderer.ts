@@ -1,6 +1,6 @@
 import { GAME_CONFIG } from '../../config/gameConfig';
 import type { BoardPost, DraftPost } from '../../types/models';
-import { el } from '../../utils/dom';
+import { clearChildren, el } from '../../utils/dom';
 
 function buildTextNode(
   bodyText: string,
@@ -103,6 +103,21 @@ function buildDrawNode(
   return wrapper;
 }
 
+export function populateDraftInnerContent(container: HTMLElement, draft: DraftPost): void {
+  clearChildren(container);
+  if (draft.post_type === 'text') {
+    container.appendChild(buildTextNode(draft.body_text, draft.size_tier, draft.deco_id));
+  } else if (draft.post_type === 'image') {
+    container.appendChild(
+      buildImageNode(draft.previewUrl ?? null, draft.body_text, draft.size_tier, draft.deco_id),
+    );
+  } else {
+    container.appendChild(
+      buildDrawNode(draft.previewUrl ?? null, draft.size_tier, draft.deco_id === 'paper'),
+    );
+  }
+}
+
 export function renderCommittedPostElement(
   post: BoardPost,
   isInspected: boolean,
@@ -123,7 +138,7 @@ export function renderCommittedPostElement(
   item.style.left = `${post.pos_x}px`;
   item.style.top = `${post.pos_y}px`;
   item.style.zIndex = String(post.z_index);
-  item.style.transform = `translate(-50%, -50%) rotate(${post.rotation}deg)`;
+  item.style.setProperty('--post-rot', `${post.rotation}deg`);
 
   if (post.post_type === 'text') {
     item.appendChild(buildTextNode(post.body_text, post.size_tier, post.deco_id));
@@ -167,19 +182,8 @@ export function renderDraftPostElement(draft: DraftPost): HTMLElement {
   item.style.left = `${draft.pos_x}px`;
   item.style.top = `${draft.pos_y}px`;
   item.style.zIndex = '999999';
-  item.style.transform = `translate(-50%, -50%) rotate(${draft.rotation}deg)`;
-
-  if (draft.post_type === 'text') {
-    item.appendChild(buildTextNode(draft.body_text, draft.size_tier, draft.deco_id));
-  } else if (draft.post_type === 'image') {
-    item.appendChild(
-      buildImageNode(draft.previewUrl ?? null, draft.body_text, draft.size_tier, draft.deco_id),
-    );
-  } else {
-    item.appendChild(
-      buildDrawNode(draft.previewUrl ?? null, draft.size_tier, draft.deco_id === 'paper'),
-    );
-  }
+  item.style.setProperty('--post-rot', `${draft.rotation}deg`);
+  populateDraftInnerContent(item, draft);
 
   return item;
 }
