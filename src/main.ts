@@ -29,6 +29,7 @@ import { openImagePostModal } from './features/composer/ImagePostModal';
 import { openDrawPostModal } from './features/composer/DrawPostModal';
 import { createFooterBar, type FooterBarController } from './features/composer/DraftToolbar';
 import { renderTopicBanner } from './features/sidebar/TopicBanner';
+import { renderStorageAlertBanner } from './features/sidebar/StorageAlertBanner';
 import { renderSidebarContent } from './features/sidebar/SidebarContent';
 import { openArchiveModal } from './features/archive/ArchiveModal';
 import { openChangelogModal } from './features/changelog/ChangelogModal';
@@ -48,11 +49,13 @@ let realtimeConnected = false;
 let shellMounted = false;
 let headerSlot: HTMLElement | null = null;
 let topicSlot: HTMLElement | null = null;
+let storageAlertSlot: HTMLElement | null = null;
 let inspectSlot: HTMLElement | null = null;
 let sidebarSlot: HTMLElement | null = null;
 
 let prevHeaderKey = '';
 let prevTopicKey = '';
+let prevStorageAlertKey = '';
 let prevInspectKey = '';
 let prevSidebarKey = '';
 
@@ -87,10 +90,12 @@ function destroyAuthenticatedShell(): void {
   shellMounted = false;
   headerSlot = null;
   topicSlot = null;
+  storageAlertSlot = null;
   inspectSlot = null;
   sidebarSlot = null;
   prevHeaderKey = '';
   prevTopicKey = '';
+  prevStorageAlertKey = '';
   prevInspectKey = '';
   prevSidebarKey = '';
 }
@@ -127,6 +132,7 @@ async function syncBoardSilently(): Promise<void> {
       posts: postsChanged ? data.posts : cur.posts,
       recentLogs: data.recent_logs,
       rankings: data.rankings,
+      storageUsage: data.storage_usage ?? cur.storageUsage,
       latestVersion: data.latest_version,
       signedUrlFetchedAt: postsChanged ? Date.now() : cur.signedUrlFetchedAt,
       signedUrlTtlSeconds: data.signed_url_expires_in,
@@ -365,6 +371,7 @@ function ensureAuthenticatedShell(): void {
 
   headerSlot = el('div', { className: 'shrink-0' });
   topicSlot = el('div', { className: 'w-full shrink-0' });
+  storageAlertSlot = el('div', { className: 'w-full shrink-0' });
   inspectSlot = el('div', { className: 'w-full shrink-0' });
   sidebarSlot = el('aside', {
     className:
@@ -427,7 +434,7 @@ function ensureAuthenticatedShell(): void {
   const boardColumn = el('section', {
     className:
       'flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between gap-1 px-1 sm:px-3 py-1',
-    children: [topicSlot, boardCanvas.stageEl, inspectSlot],
+    children: [topicSlot, storageAlertSlot, boardCanvas.stageEl, inspectSlot],
   });
 
   const shell = el('div', {
@@ -494,6 +501,7 @@ function renderApp(): void {
             theme: getTheme(),
             recentLogs: cur.recentLogs,
             rankings: cur.rankings,
+            storageUsage: cur.storageUsage,
             sidebarTab: cur.sidebarTab,
             rankingTab: cur.rankingTab,
             onToggleTheme: handleToggleTheme,
@@ -514,12 +522,21 @@ function renderApp(): void {
     );
   }
 
-  // 2. 今日のお題差分更新
+  // 2. 今日のお題＆容量警告バナー差分更新
   const topicKey = st.todayTopic ? `${st.todayTopic.date_jst}|${st.todayTopic.text}` : '';
   if (topicSlot && topicKey !== prevTopicKey) {
     prevTopicKey = topicKey;
     clearChildren(topicSlot);
     topicSlot.appendChild(renderTopicBanner(st.todayTopic));
+  }
+
+  const storageAlertKey = st.storageUsage
+    ? `${st.storageUsage.used_bytes}|${st.storageUsage.usage_percent}`
+    : '';
+  if (storageAlertSlot && storageAlertKey !== prevStorageAlertKey) {
+    prevStorageAlertKey = storageAlertKey;
+    clearChildren(storageAlertSlot);
+    storageAlertSlot.appendChild(renderStorageAlertBanner(st.storageUsage));
   }
 
   // 3. ボード描画
@@ -548,7 +565,7 @@ function renderApp(): void {
   }
 
   // 5. PCサイドバー差分更新
-  const sidebarKey = `${me.level}|${me.total_xp}|${me.today_xp_posts}|${me.current_streak}|${me.total_login_days}|${st.sidebarTab}|${st.rankingTab}|${st.recentLogs.length}|${st.recentLogs[0]?.id ?? ''}`;
+  const sidebarKey = `${me.level}|${me.total_xp}|${me.today_xp_posts}|${me.current_streak}|${me.total_login_days}|${st.sidebarTab}|${st.rankingTab}|${st.recentLogs.length}|${st.recentLogs[0]?.id ?? ''}|${st.storageUsage?.used_bytes ?? 0}`;
   if (sidebarSlot && sidebarKey !== prevSidebarKey) {
     prevSidebarKey = sidebarKey;
     clearChildren(sidebarSlot);
@@ -557,6 +574,7 @@ function renderApp(): void {
         me,
         recentLogs: st.recentLogs,
         rankings: st.rankings,
+        storageUsage: st.storageUsage,
         sidebarTab: st.sidebarTab,
         rankingTab: st.rankingTab,
         onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),

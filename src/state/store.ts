@@ -4,6 +4,7 @@ import type {
   DraftPost,
   RankingsPayload,
   RecentLogItem,
+  StorageUsageInfo,
   UserProfile,
 } from '../types/models';
 
@@ -23,6 +24,7 @@ export interface AppState {
   posts: BoardPost[];
   recentLogs: RecentLogItem[];
   rankings: RankingsPayload | null;
+  storageUsage: StorageUsageInfo | null;
   latestVersion: string;
   inspectedPostId: string | null;
   draft: DraftPost | null;
@@ -45,6 +47,7 @@ const initialState: AppState = {
   posts: [],
   recentLogs: [],
   rankings: null,
+  storageUsage: null,
   latestVersion: 'v1.0.0',
   inspectedPostId: null,
   draft: null,
@@ -83,6 +86,7 @@ export function hydrateBoardData(data: BoardDataPayload): void {
     posts: data.posts,
     recentLogs: data.recent_logs,
     rankings: data.rankings,
+    storageUsage: data.storage_usage ?? null,
     latestVersion: data.latest_version,
     cooldownRemaining: data.me.cooldown_remaining,
     signedUrlFetchedAt: Date.now(),

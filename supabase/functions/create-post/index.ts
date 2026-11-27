@@ -243,6 +243,7 @@ Deno.serve(async (req: Request) => {
       {
         post: {
           ...resultObj.post,
+          author_avatar_url: member.profile.avatar_url,
           signed_image_url: signedImageUrl,
         },
         rewards: resultObj.rewards,

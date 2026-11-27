@@ -1,5 +1,10 @@
 import type { RankingTab, SidebarTab } from '../../state/store';
-import type { RankingsPayload, RecentLogItem, UserProfile } from '../../types/models';
+import type {
+  RankingsPayload,
+  RecentLogItem,
+  StorageUsageInfo,
+  UserProfile,
+} from '../../types/models';
 import { el } from '../../utils/dom';
 import type { ThemeMode } from '../../utils/theme';
 import { renderSidebarContent } from '../sidebar/SidebarContent';
@@ -11,6 +16,7 @@ export function openMobileDrawer(params: {
   theme: ThemeMode;
   recentLogs: RecentLogItem[];
   rankings: RankingsPayload | null;
+  storageUsage: StorageUsageInfo | null;
   sidebarTab: SidebarTab;
   rankingTab: RankingTab;
   onToggleTheme: () => ThemeMode;
@@ -79,6 +85,7 @@ export function openMobileDrawer(params: {
         me: params.me,
         recentLogs: params.recentLogs,
         rankings: params.rankings,
+        storageUsage: params.storageUsage,
         sidebarTab: currentSidebarTab,
         rankingTab: currentRankingTab,
         onChangeSidebarTab: (t) => {

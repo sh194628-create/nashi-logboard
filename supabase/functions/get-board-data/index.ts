@@ -47,10 +47,10 @@ Deno.serve(async (req: Request) => {
     const loadAll = urlObj.searchParams.get('all') === '1';
     const maxBoardPosts = loadAll ? 1500 : 350;
 
-    const [postsRes, topicsRes, rankingsRes, todayXpRes, latestChangelogRes] = await Promise.all([
+    const [postsRes, topicsRes, rankingsRes, todayXpRes, latestChangelogRes, storageUsageRes] = await Promise.all([
       admin
         .from('posts')
-        .select('id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name)')
+        .select('id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name, avatar_url)')
         .order('z_index', { ascending: false })
         .limit(maxBoardPosts),
       admin
@@ -74,6 +74,7 @@ Deno.serve(async (req: Request) => {
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle(),
+      admin.rpc('get_storage_usage'),
     ]);
 
     if (postsRes.error) {
@@ -114,12 +115,13 @@ Deno.serve(async (req: Request) => {
     }
 
     const posts = rawPosts.map((p) => {
-      const prof = p.profiles as { display_name?: string } | null;
+      const prof = p.profiles as { display_name?: string; avatar_url?: string | null } | null;
       const imagePath = typeof p.image_path === 'string' ? p.image_path : null;
       return {
         id: p.id,
         user_id: p.user_id,
         author_name: prof?.display_name ?? 'メンバー',
+        author_avatar_url: prof?.avatar_url ?? null,
         post_type: p.post_type,
         body_text: p.body_text ?? '',
         image_path: imagePath,
@@ -157,6 +159,7 @@ Deno.serve(async (req: Request) => {
       .map((p) => ({
         id: p.id,
         author_name: p.author_name,
+        author_avatar_url: p.author_avatar_url,
         post_type: p.post_type,
         excerpt: String(p.body_text || '').slice(0, 36),
         created_at: p.created_at,
@@ -192,6 +195,11 @@ Deno.serve(async (req: Request) => {
         },
         latest_version: latestChangelogRes.data?.version ?? `v${GAME_CONFIG.appVersion}`,
         signed_url_expires_in: GAME_CONFIG.signedUrlTtlSeconds,
+        storage_usage: storageUsageRes.data ?? {
+          used_bytes: 0,
+          limit_bytes: 1048576000,
+          usage_percent: 0,
+        },
       },
       200,
       cors,

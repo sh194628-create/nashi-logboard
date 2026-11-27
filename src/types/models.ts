@@ -18,6 +18,7 @@ export interface BoardPost {
   id: string;
   user_id: string;
   author_name: string;
+  author_avatar_url?: string | null;
   post_type: PostType;
   body_text: string;
   image_path: string | null;
@@ -35,6 +36,7 @@ export interface BoardPost {
 export interface RecentLogItem {
   id: string;
   author_name: string;
+  author_avatar_url?: string | null;
   post_type: PostType;
   excerpt: string;
   created_at: string;
@@ -43,6 +45,7 @@ export interface RecentLogItem {
 export interface RankingEntry {
   user_id: string;
   display_name: string;
+  avatar_url?: string | null;
   level: number;
   value: number;
 }
@@ -53,6 +56,12 @@ export interface RankingsPayload {
   monthly_xp: RankingEntry[];
   total_login_days: RankingEntry[];
   current_streak: RankingEntry[];
+}
+
+export interface StorageUsageInfo {
+  used_bytes: number;
+  limit_bytes: number;
+  usage_percent: number;
 }
 
 export interface BoardDataPayload {
@@ -66,6 +75,7 @@ export interface BoardDataPayload {
   rankings: RankingsPayload;
   latest_version: string;
   signed_url_expires_in: number;
+  storage_usage?: StorageUsageInfo;
 }
 
 export interface ArchiveItem {

@@ -1,8 +1,15 @@
 import type { RankingTab, SidebarTab } from '../../state/store';
-import type { RankingsPayload, RecentLogItem, UserProfile } from '../../types/models';
+import type {
+  RankingsPayload,
+  RecentLogItem,
+  StorageUsageInfo,
+  UserProfile,
+} from '../../types/models';
+import { renderUserAvatar } from '../../utils/avatar';
 import { el } from '../../utils/dom';
 import { getLevelProgressPercent, getNextLevelThreshold } from '../../utils/level';
 import { formatRelativeTime } from '../../utils/time';
+import { formatMegabytes } from './StorageAlertBanner';
 
 const RANKING_TABS: Array<{ id: RankingTab; label: string; unit: string }> = [
   { id: 'total_xp', label: '累計XP', unit: 'pt' },
@@ -21,6 +28,7 @@ export function renderSidebarContent(params: {
   me: UserProfile;
   recentLogs: RecentLogItem[];
   rankings: RankingsPayload | null;
+  storageUsage: StorageUsageInfo | null;
   sidebarTab: SidebarTab;
   rankingTab: RankingTab;
   onChangeSidebarTab: (tab: SidebarTab) => void;
@@ -28,7 +36,7 @@ export function renderSidebarContent(params: {
 }): HTMLElement {
   const root = el('div', { className: 'flex flex-col gap-3 h-full min-h-0' });
 
-  // 自プロフィール＆レベル進捗カード
+  // 自プロフィール＆レベル進捗カード（自分のDiscordアイコン付き）
   const progressPct = getLevelProgressPercent(params.me.level, params.me.total_xp);
   const nextXp = getNextLevelThreshold(params.me.level);
   const progressBar = el('div', {
@@ -43,15 +51,21 @@ export function renderSidebarContent(params: {
         className: 'flex items-center justify-between gap-2',
         children: [
           el('div', {
-            className: 'min-w-0',
+            className: 'flex items-center gap-2.5 min-w-0',
             children: [
-              el('p', {
-                className: 'text-sm font-black text-beige-900 truncate',
-                text: params.me.display_name,
-              }),
-              el('p', {
-                className: 'text-[11px] font-bold text-beige-700',
-                text: `累計 ${params.me.total_login_days}日 / 連続 ${params.me.current_streak}日`,
+              renderUserAvatar(params.me.display_name, params.me.avatar_url, 'w-9 h-9 text-sm'),
+              el('div', {
+                className: 'min-w-0',
+                children: [
+                  el('p', {
+                    className: 'text-sm font-black text-beige-900 truncate',
+                    text: params.me.display_name,
+                  }),
+                  el('p', {
+                    className: 'text-[11px] font-bold text-beige-700',
+                    text: `累計 ${params.me.total_login_days}日 / 連続 ${params.me.current_streak}日`,
+                  }),
+                ],
               }),
             ],
           }),
@@ -117,27 +131,33 @@ export function renderSidebarContent(params: {
     } else {
       for (const item of params.recentLogs) {
         const row = el('div', {
-          className: 'rounded-xl bg-white border border-beige-200 px-3 py-2 flex flex-col gap-0.5',
+          className: 'rounded-xl bg-white border border-beige-200 px-2.5 py-2 flex items-start gap-2',
           children: [
+            renderUserAvatar(item.author_name, item.author_avatar_url, 'w-7 h-7 text-xs mt-0.5'),
             el('div', {
-              className: 'flex items-center justify-between gap-2',
+              className: 'flex-1 min-w-0 flex flex-col gap-0.5',
               children: [
-                el('span', {
-                  className: 'text-xs font-black text-beige-900 truncate',
-                  text: `${item.author_name}さんが${POST_VERB[item.post_type]}`,
+                el('div', {
+                  className: 'flex items-center justify-between gap-1.5',
+                  children: [
+                    el('span', {
+                      className: 'text-xs font-black text-beige-900 truncate',
+                      text: `${item.author_name}さんが${POST_VERB[item.post_type]}`,
+                    }),
+                    el('span', {
+                      className: 'shrink-0 text-[10px] font-bold text-beige-700',
+                      text: formatRelativeTime(item.created_at),
+                    }),
+                  ],
                 }),
-                el('span', {
-                  className: 'shrink-0 text-[10px] font-bold text-beige-700',
-                  text: formatRelativeTime(item.created_at),
-                }),
+                item.excerpt
+                  ? el('p', {
+                      className: 'text-[11px] text-beige-700 truncate',
+                      text: `「${item.excerpt}」`,
+                    })
+                  : null,
               ],
             }),
-            item.excerpt
-              ? el('p', {
-                  className: 'text-[11px] text-beige-700 truncate',
-                  text: `「${item.excerpt}」`,
-                })
-              : null,
           ],
         });
         body.appendChild(row);
@@ -184,7 +204,7 @@ export function renderSidebarContent(params: {
         const isMe = entry.user_id === params.me.user_id;
         body.appendChild(
           el('div', {
-            className: `rounded-xl px-3 py-2 border flex items-center justify-between gap-2 ${
+            className: `rounded-xl px-2.5 py-2 border flex items-center justify-between gap-2 ${
               isMe ? 'bg-nashi-50 border-nashi-500' : 'bg-white border-beige-200'
             }`,
             children: [
@@ -193,9 +213,10 @@ export function renderSidebarContent(params: {
                 children: [
                   el('span', {
                     className:
-                      'w-6 h-6 shrink-0 rounded-full bg-beige-200 text-beige-900 text-xs font-black flex items-center justify-center',
+                      'w-5 h-5 shrink-0 rounded-full bg-beige-200 text-beige-900 text-[11px] font-black flex items-center justify-center',
                     text: String(idx + 1),
                   }),
+                  renderUserAvatar(entry.display_name, entry.avatar_url, 'w-7 h-7 text-xs'),
                   el('div', {
                     className: 'min-w-0',
                     children: [
@@ -223,6 +244,47 @@ export function renderSidebarContent(params: {
   }
 
   root.appendChild(body);
+
+  // ストレージ使用状況ミニモニター（ギリギリ時は色を変えて警告）
+  if (params.storageUsage) {
+    const u = params.storageUsage;
+    const pct = Math.min(100, Math.max(0, u.usage_percent));
+    const barTone =
+      pct >= 90 ? 'bg-red-500' : pct >= 80 ? 'bg-amber-500' : 'bg-nashi-500';
+    const textTone =
+      pct >= 90
+        ? 'text-red-600 dark:text-red-400 font-black'
+        : pct >= 80
+          ? 'text-amber-700 dark:text-amber-300 font-black'
+          : 'text-beige-700 font-bold';
+
+    const usageBar = el('div', { className: `h-1.5 rounded-full transition-all ${barTone}` });
+    usageBar.style.width = `${pct}%`;
+
+    root.appendChild(
+      el('div', {
+        className: 'rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 shrink-0 flex flex-col gap-1',
+        children: [
+          el('div', {
+            className: `flex items-center justify-between text-[10px] ${textTone}`,
+            children: [
+              el('span', {
+                text: pct >= 80 ? '⚠️ ボード保存容量（残りわずか）' : 'ボード保存容量',
+              }),
+              el('span', {
+                text: `${formatMegabytes(u.used_bytes)} / ${formatMegabytes(u.limit_bytes)} (${u.usage_percent}%)`,
+              }),
+            ],
+          }),
+          el('div', {
+            className: 'w-full h-1.5 rounded-full bg-beige-200 overflow-hidden',
+            children: [usageBar],
+          }),
+        ],
+      }),
+    );
+  }
+
   root.appendChild(
     el('p', {
       className: 'text-[10px] text-beige-700 leading-snug text-center px-1 shrink-0',
