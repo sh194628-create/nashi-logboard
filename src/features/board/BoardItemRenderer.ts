@@ -47,6 +47,7 @@ function buildImageNode(
         alt: caption ? `投稿画像: ${caption}` : '投稿画像',
         draggable: 'false',
         loading: 'lazy',
+        decoding: 'async',
       },
     });
     if (onImageError) {
@@ -93,6 +94,7 @@ function buildDrawNode(
         alt: '手書き投稿',
         draggable: 'false',
         loading: 'lazy',
+        decoding: 'async',
       },
     });
     if (onImageError) {

@@ -38,7 +38,8 @@ export function createBoardCanvas(callbacks: {
   stageEl.appendChild(wrapperEl);
 
   let currentScale = 1;
-  let renderedPostsRef: BoardPost[] | null = null;
+  // 投稿が何百枚に増えても再生成しないよう ID → DOM要素＆最新投稿データのマップを保持
+  const nodeMap = new Map<string, { el: HTMLElement; post: BoardPost }>();
   let activeDraftEl: HTMLElement | null = null;
   let currentDraftState: DraftPost | null = null;
   let prevDraftSignature = '';
@@ -134,30 +135,62 @@ export function createBoardCanvas(callbacks: {
     inspectedPostId,
     newlyStampedId,
   }) => {
-    // 確定済みレイヤーは posts 参照が変わったときのみ再構築し、選択状態はクラス差分のみ更新
-    if (renderedPostsRef !== posts || newlyStampedId) {
-      renderedPostsRef = posts;
-      clearChildren(committedLayer);
-      for (const post of posts) {
+    const incomingIds = new Set(posts.map((p) => p.id));
+
+    // スリム化などで対象外になった古い要素があれば除去
+    for (const [id, entry] of nodeMap.entries()) {
+      if (!incomingIds.has(id)) {
+        entry.el.remove();
+        nodeMap.delete(id);
+      }
+    }
+
+    // 既存要素はそのまま再利用し、新規投稿のみ appendChild する（大量画像でも再デコードゼロ）
+    for (const post of posts) {
+      const existing = nodeMap.get(post.id);
+      if (!existing) {
         const node = renderCommittedPostElement(
           post,
           post.id === inspectedPostId,
           post.id === newlyStampedId,
-          (selected) => callbacks.onSelectPost(selected),
-          callbacks.onImageError,
+          () => {
+            const latest = nodeMap.get(post.id)?.post ?? post;
+            callbacks.onSelectPost(latest);
+          },
+          () => {
+            const latest = nodeMap.get(post.id)?.post ?? post;
+            callbacks.onImageError(latest);
+          },
         );
         committedLayer.appendChild(node);
-      }
-    } else {
-      const children = committedLayer.children;
-      for (let i = 0; i < children.length; i++) {
-        const child = children[i] as HTMLElement;
-        const pid = child.getAttribute('data-post-id');
-        child.classList.toggle('is-inspected', Boolean(pid && pid === inspectedPostId));
+        nodeMap.set(post.id, { el: node, post });
+      } else {
+        // 署名URL更新時のみ img.src を差し替え
+        if (
+          post.signed_image_url &&
+          existing.post.signed_image_url !== post.signed_image_url
+        ) {
+          const img = existing.el.querySelector('img');
+          if (img) {
+            img.src = post.signed_image_url;
+          } else {
+            const replacement = renderCommittedPostElement(
+              post,
+              post.id === inspectedPostId,
+              false,
+              () => callbacks.onSelectPost(nodeMap.get(post.id)?.post ?? post),
+              () => callbacks.onImageError(nodeMap.get(post.id)?.post ?? post),
+            );
+            existing.el.replaceWith(replacement);
+            existing.el = replacement;
+          }
+        }
+        existing.post = post;
+        existing.el.classList.toggle('is-inspected', post.id === inspectedPostId);
       }
     }
 
-    // 仮配置レイヤーはドラッグ・スライダー操作中も要素を破棄せず滑らかに更新
+    // 仮配置レイヤー
     currentDraftState = draft;
     if (!draft) {
       if (activeDraftEl) {
@@ -193,6 +226,7 @@ export function createBoardCanvas(callbacks: {
     stageEl,
     update,
     destroy: () => {
+      nodeMap.clear();
       ro.disconnect();
       window.removeEventListener('resize', syncScale);
       wrapperEl.removeEventListener('wheel', blockZoomWheel);

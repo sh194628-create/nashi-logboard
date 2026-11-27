@@ -43,12 +43,16 @@ Deno.serve(async (req: Request) => {
     }
 
     const jstDate = getJstDateString();
+    const urlObj = new URL(req.url);
+    const loadAll = urlObj.searchParams.get('all') === '1';
+    const maxBoardPosts = loadAll ? 1500 : 350;
 
     const [postsRes, topicsRes, rankingsRes, todayXpRes, latestChangelogRes] = await Promise.all([
       admin
         .from('posts')
         .select('id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name)')
-        .order('z_index', { ascending: true }),
+        .order('z_index', { ascending: false })
+        .limit(maxBoardPosts),
       admin
         .from('daily_topics')
         .select('id, topic_text')
@@ -77,23 +81,33 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'BOARD_LOAD_FAILED' }, 500, cors);
     }
 
-    const rawPosts = (postsRes.data ?? []) as Array<Record<string, unknown>>;
+    // 最新順で取得した投稿を描画順（z_index 昇順）に戻す
+    const rawPosts = ((postsRes.data ?? []) as Array<Record<string, unknown>>).reverse();
 
-    // 画像/手書きパスに対して短寿命署名URLを一括発行（有効期限 600秒）
+    // 画像/手書きパスに対して短寿命署名URLを100件ずつチャンク分割して高速・安全に一括発行（有効期限 600秒）
     const mediaPaths = rawPosts
       .map((p) => (typeof p.image_path === 'string' && p.image_path ? p.image_path : null))
       .filter((p): p is string => Boolean(p));
 
     const signedUrlMap = new Map<string, string>();
     if (mediaPaths.length > 0) {
-      const { data: signedList, error: signErr } = await admin.storage
-        .from('post-media')
-        .createSignedUrls(mediaPaths, GAME_CONFIG.signedUrlTtlSeconds);
-
-      if (!signErr && signedList) {
-        for (const item of signedList) {
-          if (item.path && item.signedUrl) {
-            signedUrlMap.set(item.path, item.signedUrl);
+      const chunks: string[][] = [];
+      for (let i = 0; i < mediaPaths.length; i += 100) {
+        chunks.push(mediaPaths.slice(i, i + 100));
+      }
+      const chunkResults = await Promise.all(
+        chunks.map((chunk) =>
+          admin.storage
+            .from('post-media')
+            .createSignedUrls(chunk, GAME_CONFIG.signedUrlTtlSeconds),
+        ),
+      );
+      for (const res of chunkResults) {
+        if (!res.error && res.data) {
+          for (const item of res.data) {
+            if (item.path && item.signedUrl) {
+              signedUrlMap.set(item.path, item.signedUrl);
+            }
           }
         }
       }

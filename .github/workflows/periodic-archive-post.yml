@@ -2,9 +2,8 @@ name: Periodic Board Archive & Discord Post
 
 on:
   schedule:
-    # 週2回: 毎週 水曜・日曜 JST 21:00（UTC 12:00）
-    # 曜日や時刻を変えたい場合はこの cron を変更してください
-    - cron: '0 12 * * 0,3'
+    # 毎日 20:00（日本時間 JST 20:00 = UTC 11:00）
+    - cron: '0 11 * * *'
   workflow_dispatch:
 
 permissions:

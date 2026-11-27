@@ -110,6 +110,32 @@ async function compositeBoardPng(supabase, posts) {
     }
   }
 
+  // 画像が増えた際も高速に合成できるよう、必要なメディアを最大8並列で事前取得してキャッシュする
+  const imageCache = new Map();
+  const mediaPosts = posts.filter(
+    (p) => (p.post_type === 'image' || p.post_type === 'draw') && p.image_path,
+  );
+  const CONCURRENCY = 8;
+  for (let i = 0; i < mediaPosts.length; i += CONCURRENCY) {
+    const batch = mediaPosts.slice(i, i + CONCURRENCY);
+    await Promise.all(
+      batch.map(async (p) => {
+        try {
+          const { data: blob, error } = await supabase.storage
+            .from('post-media')
+            .download(p.image_path);
+          if (!error && blob) {
+            const buf = Buffer.from(await blob.arrayBuffer());
+            const img = await loadImage(buf);
+            imageCache.set(p.image_path, img);
+          }
+        } catch (dlErr) {
+          console.warn(`画像事前取得スキップ (${p.image_path}):`, dlErr);
+        }
+      }),
+    );
+  }
+
   for (const post of posts) {
     ctx.save();
     try {
@@ -150,12 +176,8 @@ async function compositeBoardPng(supabase, posts) {
           ctx.fillText(line, -boxW / 2 + spec.padding, -boxH / 2 + spec.padding + i * lineH);
         });
       } else if ((post.post_type === 'image' || post.post_type === 'draw') && post.image_path) {
-        const { data: blob, error } = await supabase.storage
-          .from('post-media')
-          .download(post.image_path);
-        if (!error && blob) {
-          const buf = Buffer.from(await blob.arrayBuffer());
-          const img = await loadImage(buf);
+        const img = imageCache.get(post.image_path);
+        if (img) {
           const spec = gameConfig.sizeSpecs.media[post.size_tier] || gameConfig.sizeSpecs.media.md;
           const cardW = spec.width;
           const isDraw = post.post_type === 'draw';
@@ -270,18 +292,22 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data: posts, error } = await supabase
+  const { data: recentDesc, count: totalPostCount, error } = await supabase
     .from('posts')
-    .select('id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta')
-    .order('z_index', { ascending: true });
+    .select('id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta', {
+      count: 'exact',
+    })
+    .order('z_index', { ascending: false })
+    .limit(400);
 
   if (error) {
     throw new Error(`投稿データの取得に失敗しました: ${error.message}`);
   }
 
+  const posts = (recentDesc || []).reverse();
   const jstDate = getJstDateString();
   const stamp = Date.now();
-  const pngBuffer = await compositeBoardPng(supabase, posts || []);
+  const pngBuffer = await compositeBoardPng(supabase, posts);
 
   // 1. Private Storage (board-archives) へ保存
   const storagePath = `snapshots/${jstDate}-${stamp}.png`;
@@ -297,7 +323,7 @@ async function main() {
   }
 
   // 2. archives テーブルへ記録
-  const postCount = (posts || []).length;
+  const postCount = totalPostCount ?? posts.length;
   const { error: dbErr } = await supabase.from('archives').insert({
     snapshot_date_jst: jstDate,
     storage_path: storagePath,

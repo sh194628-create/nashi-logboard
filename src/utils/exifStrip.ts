@@ -1,11 +1,26 @@
 // src/utils/exifStrip.ts
-// ブラウザ側Canvas再描画により EXIF 位置情報・撮影メタデータを完全削除する
+// ブラウザ側Canvas再描画により EXIF 位置情報・撮影メタデータを完全削除しつつ、
+// WebP優先の軽量圧縮（ボード最大幅350px＆拡大表示に最適化）でサイトが重くならないようにする
 
 const ALLOWED_INPUT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
+let cachedWebpSupport: boolean | null = null;
+function supportsWebpEncode(): boolean {
+  if (cachedWebpSupport !== null) return cachedWebpSupport;
+  try {
+    const c = document.createElement('canvas');
+    c.width = 2;
+    c.height = 2;
+    cachedWebpSupport = c.toDataURL('image/webp').startsWith('data:image/webp');
+  } catch {
+    cachedWebpSupport = false;
+  }
+  return cachedWebpSupport;
+}
+
 export async function stripExifAndResize(
   file: File,
-  maxSide = 1080,
+  maxSide = 880,
 ): Promise<{ cleanFile: File; previewUrl: string }> {
   if (!ALLOWED_INPUT_TYPES.has(file.type)) {
     throw new Error('PNG / JPEG / WebP 形式の画像のみアップロードできます。');
@@ -30,15 +45,21 @@ export async function stripExifAndResize(
 
     ctx.drawImage(bitmap, 0, 0, targetW, targetH);
 
-    // 透過PNGの可能性を保持しつつ、JPEG/WebPは高画質再エンコードでEXIFを完全除去
-    const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-    const outExt = outMime === 'image/png' ? 'png' : 'jpg';
+    // WebP対応ブラウザでは透過も含めて高圧縮・高画質な WebP(0.82) に統一して容量を約1/3に削減
+    const useWebp = supportsWebpEncode();
+    const outMime = useWebp
+      ? 'image/webp'
+      : file.type === 'image/png'
+        ? 'image/png'
+        : 'image/jpeg';
+    const outExt = useWebp ? 'webp' : outMime === 'image/png' ? 'png' : 'jpg';
+    const quality = outMime === 'image/png' ? undefined : 0.82;
 
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         (b) => (b ? resolve(b) : reject(new Error('画像の変換に失敗しました。'))),
         outMime,
-        outMime === 'image/jpeg' ? 0.9 : undefined,
+        quality,
       );
     });
 
