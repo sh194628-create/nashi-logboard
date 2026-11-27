@@ -290,39 +290,75 @@ async function main() {
     throw new Error(`archives テーブルへの登録に失敗しました: ${dbErr.message}`);
   }
 
-  // 3. Discord Webhook へ multipart/form-data で画像直接添付＋公開サイトURL投稿（公開URL化しない）
+  // 3. Discord Webhook へ multipart/form-data で画像直接添付＋リンクボタン付き投稿（公開URL化しない）
   const logoPublicUrl = `${PUBLIC_SITE_URL}/assets/Gemini_Generated_Image.jpeg`;
   const filename = `nashi-logboard-${jstDate}.png`;
 
-  const payloadJson = {
+  const baseEmbed = {
+    title: `梨LogBoard スナップショット（${jstDate}）`,
+    url: PUBLIC_SITE_URL,
+    description: `累計投稿数: **${postCount}件**\nみんなも日常のひとこと・写真・手書きを気軽に貼ってみよう！`,
+    color: 0x2e723c,
+    thumbnail: { url: logoPublicUrl },
+    image: { url: `attachment://${filename}` },
+    footer: {
+      text: `梨LogBoard v${gameConfig.appVersion} by 梨Inc.`,
+      icon_url: logoPublicUrl,
+    },
+    timestamp: new Date().toISOString(),
+  };
+
+  // Discord の Link Button (style: 5) は右端に自動で「↗」アイコンが付与される
+  const payloadWithButton = {
     username: '梨LogBoard 定期便',
     avatar_url: logoPublicUrl,
-    content: `現在の梨LogBoardをお届けします！\nボードを見に行く・新しく貼る → ${PUBLIC_SITE_URL}`,
-    embeds: [
+    content: '現在の梨LogBoardをお届けします！下のボタンからすぐにボードを開けます👇',
+    embeds: [baseEmbed],
+    components: [
       {
-        title: `梨LogBoard スナップショット（${jstDate}）`,
-        url: PUBLIC_SITE_URL,
-        description: `累計投稿数: **${postCount}件**\nみんなも日常のひとこと・写真・手書きを気軽に貼ってみよう！`,
-        color: 0x2e723c,
-        thumbnail: { url: logoPublicUrl },
-        image: { url: `attachment://${filename}` },
-        footer: {
-          text: `梨LogBoard v${gameConfig.appVersion} by 梨Inc.`,
-          icon_url: logoPublicUrl,
-        },
-        timestamp: new Date().toISOString(),
+        type: 1,
+        components: [
+          {
+            type: 2,
+            style: 5,
+            label: '梨LogBoard を開く',
+            emoji: { name: '🍐' },
+            url: PUBLIC_SITE_URL,
+          },
+        ],
       },
     ],
   };
 
-  const form = new FormData();
-  form.append('payload_json', JSON.stringify(payloadJson));
-  form.append('files[0]', new Blob([pngBuffer], { type: 'image/png' }), filename);
+  const webhookWithCompUrl = new URL(DISCORD_WEBHOOK_URL);
+  webhookWithCompUrl.searchParams.set('with_components', 'true');
 
-  const webhookRes = await fetch(DISCORD_WEBHOOK_URL, {
+  const buildForm = (payload) => {
+    const f = new FormData();
+    f.append('payload_json', JSON.stringify(payload));
+    f.append('files[0]', new Blob([pngBuffer], { type: 'image/png' }), filename);
+    return f;
+  };
+
+  let webhookRes = await fetch(webhookWithCompUrl.toString(), {
     method: 'POST',
-    body: form,
+    body: buildForm(payloadWithButton),
   });
+
+  // 万一 Webhook 種別や将来の仕様変更で components が拒否された場合は通常URL付き投稿へ安全にフォールバック
+  if (!webhookRes.ok) {
+    console.warn(`ボタン付き投稿が拒否されたため通常リンク形式で再送します (${webhookRes.status})`);
+    const fallbackPayload = {
+      username: '梨LogBoard 定期便',
+      avatar_url: logoPublicUrl,
+      content: `現在の梨LogBoardをお届けします！\n🍐 梨LogBoard を開く → ${PUBLIC_SITE_URL}`,
+      embeds: [baseEmbed],
+    };
+    webhookRes = await fetch(DISCORD_WEBHOOK_URL, {
+      method: 'POST',
+      body: buildForm(fallbackPayload),
+    });
+  }
 
   if (!webhookRes.ok) {
     const errText = await webhookRes.text();
