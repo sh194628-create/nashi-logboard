@@ -27,9 +27,13 @@ const FONT_CANDIDATES = [
 let fontFamily = 'sans-serif';
 for (const fp of FONT_CANDIDATES) {
   if (fs.existsSync(fp)) {
-    GlobalFonts.registerFromPath(fp, 'NashiSansJP');
-    fontFamily = 'NashiSansJP';
-    break;
+    try {
+      GlobalFonts.registerFromPath(fp, 'NashiSansJP');
+      fontFamily = 'NashiSansJP';
+      break;
+    } catch (fontErr) {
+      console.warn(`フォント登録スキップ (${fp}):`, fontErr);
+    }
   }
 }
 
