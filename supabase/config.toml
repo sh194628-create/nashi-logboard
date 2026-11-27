@@ -1,0 +1,43 @@
+# Supabase local/project configuration for 梨LogBoard
+project_id = "nashi-logboard"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/**"]
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.external.discord]
+enabled = true
+client_id = "env(SUPABASE_AUTH_EXTERNAL_DISCORD_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_DISCORD_SECRET)"
+
+[functions.verify-membership]
+verify_jwt = false
+
+[functions.get-board-data]
+verify_jwt = false
+
+[functions.create-post]
+verify_jwt = false
+
+[functions.refresh-media-urls]
+verify_jwt = false
+
+[functions.get-archives]
+verify_jwt = false
+
+[functions.get-changelogs]
+verify_jwt = false

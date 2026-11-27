@@ -1,0 +1,118 @@
+import type { PostType, SizeTier } from '../config/gameConfig';
+
+export interface UserProfile {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  level: number;
+  total_xp: number;
+  total_login_days: number;
+  current_streak: number;
+  guild_verified_at: string | null;
+  cooldown_remaining: number;
+  today_xp_posts: number;
+  daily_xp_limit: number;
+}
+
+export interface BoardPost {
+  id: string;
+  user_id: string;
+  author_name: string;
+  post_type: PostType;
+  body_text: string;
+  image_path: string | null;
+  signed_image_url: string | null;
+  size_tier: SizeTier;
+  pos_x: number;
+  pos_y: number;
+  rotation: number;
+  deco_id: string;
+  z_index: number;
+  meta: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface RecentLogItem {
+  id: string;
+  author_name: string;
+  post_type: PostType;
+  excerpt: string;
+  created_at: string;
+}
+
+export interface RankingEntry {
+  user_id: string;
+  display_name: string;
+  level: number;
+  value: number;
+}
+
+export interface RankingsPayload {
+  jst_month: string;
+  total_xp: RankingEntry[];
+  monthly_xp: RankingEntry[];
+  total_login_days: RankingEntry[];
+  current_streak: RankingEntry[];
+}
+
+export interface BoardDataPayload {
+  me: UserProfile;
+  today_topic: {
+    date_jst: string;
+    text: string;
+  };
+  posts: BoardPost[];
+  recent_logs: RecentLogItem[];
+  rankings: RankingsPayload;
+  latest_version: string;
+  signed_url_expires_in: number;
+}
+
+export interface ArchiveItem {
+  id: string;
+  snapshot_date_jst: string;
+  storage_path: string;
+  signed_url: string | null;
+  post_count: number;
+  caption: string;
+  created_at: string;
+}
+
+export interface ChangelogEntry {
+  id: string;
+  version: string;
+  release_date_jst: string;
+  title: string;
+  items: Array<{ category: string; text: string }>;
+  created_at: string;
+}
+
+export interface DraftPost {
+  post_type: PostType;
+  body_text: string;
+  size_tier: SizeTier;
+  pos_x: number;
+  pos_y: number;
+  rotation: number;
+  deco_id: string;
+  file?: File;
+  previewUrl?: string;
+  usedPens?: string[];
+}
+
+export interface PostRewards {
+  post_xp: number;
+  login_bonus_xp: number;
+  total_gained_xp: number;
+  daily_xp_capped: boolean;
+  today_xp_posts: number;
+  daily_xp_limit: number;
+  is_first_today: boolean;
+  leveled_up: boolean;
+  old_level: number;
+  new_level: number;
+  total_xp: number;
+  total_login_days: number;
+  current_streak: number;
+  cooldown_seconds: number;
+}

@@ -1,0 +1,189 @@
+// supabase/functions/get-board-data/index.ts
+// 所属有効確認済みメンバーにのみ、ボード投稿（短寿命署名URL付）・お題・ログ・4種ランキング・最新バージョンを返却
+
+import { handlePreflight, jsonResponse, resolveCorsHeaders } from '../_shared/cors.ts';
+import { createAdminClient, requireActiveMember } from '../_shared/auth.ts';
+import { GAME_CONFIG } from '../_shared/gameConfig.ts';
+
+function getJstDateString(date = new Date()): string {
+  const jst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+  return jst.toISOString().slice(0, 10);
+}
+
+function hashDateSeed(dateStr: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < dateStr.length; i++) {
+    h ^= dateStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+Deno.serve(async (req: Request) => {
+  const preflight = handlePreflight(req);
+  if (preflight) return preflight;
+
+  const cors = resolveCorsHeaders(req);
+  if (!cors) {
+    return new Response(JSON.stringify({ error: 'ORIGIN_NOT_ALLOWED' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  if (req.method !== 'GET') {
+    return jsonResponse({ error: 'METHOD_NOT_ALLOWED' }, 405, cors);
+  }
+
+  try {
+    const admin = createAdminClient();
+    const member = await requireActiveMember(req, admin);
+    if ('error' in member) {
+      return jsonResponse({ error: member.error }, member.status, cors);
+    }
+
+    const jstDate = getJstDateString();
+
+    const [postsRes, topicsRes, rankingsRes, todayXpRes, latestChangelogRes] = await Promise.all([
+      admin
+        .from('posts')
+        .select('id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name)')
+        .order('z_index', { ascending: true }),
+      admin
+        .from('daily_topics')
+        .select('id, topic_text')
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      admin.rpc('get_rankings'),
+      admin
+        .from('xp_ledger')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', member.profile.user_id)
+        .eq('jst_date', jstDate)
+        .eq('reason', 'post'),
+      admin
+        .from('changelogs')
+        .select('version, release_date_jst')
+        .eq('is_published', true)
+        .order('release_date_jst', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    if (postsRes.error) {
+      console.error('posts fetch error:', postsRes.error);
+      return jsonResponse({ error: 'BOARD_LOAD_FAILED' }, 500, cors);
+    }
+
+    const rawPosts = (postsRes.data ?? []) as Array<Record<string, unknown>>;
+
+    // 画像/手書きパスに対して短寿命署名URLを一括発行（有効期限 600秒）
+    const mediaPaths = rawPosts
+      .map((p) => (typeof p.image_path === 'string' && p.image_path ? p.image_path : null))
+      .filter((p): p is string => Boolean(p));
+
+    const signedUrlMap = new Map<string, string>();
+    if (mediaPaths.length > 0) {
+      const { data: signedList, error: signErr } = await admin.storage
+        .from('post-media')
+        .createSignedUrls(mediaPaths, GAME_CONFIG.signedUrlTtlSeconds);
+
+      if (!signErr && signedList) {
+        for (const item of signedList) {
+          if (item.path && item.signedUrl) {
+            signedUrlMap.set(item.path, item.signedUrl);
+          }
+        }
+      }
+    }
+
+    const posts = rawPosts.map((p) => {
+      const prof = p.profiles as { display_name?: string } | null;
+      const imagePath = typeof p.image_path === 'string' ? p.image_path : null;
+      return {
+        id: p.id,
+        user_id: p.user_id,
+        author_name: prof?.display_name ?? 'メンバー',
+        post_type: p.post_type,
+        body_text: p.body_text ?? '',
+        image_path: imagePath,
+        signed_image_url: imagePath ? signedUrlMap.get(imagePath) ?? null : null,
+        size_tier: p.size_tier,
+        pos_x: Number(p.pos_x),
+        pos_y: Number(p.pos_y),
+        rotation: Number(p.rotation),
+        deco_id: p.deco_id,
+        z_index: Number(p.z_index),
+        meta: (p.meta ?? {}) as Record<string, unknown>,
+        created_at: p.created_at,
+      };
+    });
+
+    // 今日のお題（JST日付シードで1件決定）
+    const topics = topicsRes.data ?? [];
+    const todayTopic =
+      topics.length > 0
+        ? topics[hashDateSeed(jstDate) % topics.length].topic_text
+        : '今日のちょっとした出来事を自由に貼ってみよう';
+
+    // クールタイム残秒
+    let cooldownRemaining = 0;
+    if (member.profile.last_post_at) {
+      const elapsedSec = (Date.now() - new Date(member.profile.last_post_at).getTime()) / 1000;
+      if (elapsedSec < GAME_CONFIG.cooldownSeconds) {
+        cooldownRemaining = Math.ceil(GAME_CONFIG.cooldownSeconds - elapsedSec);
+      }
+    }
+
+    const recentLogs = [...posts]
+      .reverse()
+      .slice(0, 20)
+      .map((p) => ({
+        id: p.id,
+        author_name: p.author_name,
+        post_type: p.post_type,
+        excerpt: String(p.body_text || '').slice(0, 36),
+        created_at: p.created_at,
+      }));
+
+    return jsonResponse(
+      {
+        me: {
+          user_id: member.profile.user_id,
+          display_name: member.profile.display_name,
+          avatar_url: member.profile.avatar_url,
+          level: member.profile.level,
+          total_xp: member.profile.total_xp,
+          total_login_days: member.profile.total_login_days,
+          current_streak: member.profile.current_streak,
+          guild_verified_at: member.profile.guild_verified_at,
+          cooldown_remaining: cooldownRemaining,
+          today_xp_posts: todayXpRes.count ?? 0,
+          daily_xp_limit: GAME_CONFIG.dailyXpPostLimit,
+        },
+        today_topic: {
+          date_jst: jstDate,
+          text: todayTopic,
+        },
+        posts,
+        recent_logs: recentLogs,
+        rankings: rankingsRes.data ?? {
+          jst_month: jstDate.slice(0, 7),
+          total_xp: [],
+          monthly_xp: [],
+          total_login_days: [],
+          current_streak: [],
+        },
+        latest_version: latestChangelogRes.data?.version ?? `v${GAME_CONFIG.appVersion}`,
+        signed_url_expires_in: GAME_CONFIG.signedUrlTtlSeconds,
+      },
+      200,
+      cors,
+    );
+  } catch (err) {
+    console.error('get-board-data unexpected error:', err);
+    return jsonResponse({ error: 'INTERNAL_ERROR' }, 500, cors);
+  }
+});

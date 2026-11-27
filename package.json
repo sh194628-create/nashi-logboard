@@ -1,0 +1,28 @@
+{
+  "name": "nashi-logboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check:config": "node scripts/sync-config-check.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs dist",
+    "check:all": "npm run check:config && npm run typecheck && npm run build && npm run check:secrets"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1"
+  },
+  "devDependencies": {
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  },
+  "optionalDependencies": {
+    "@napi-rs/canvas": "^0.1.68"
+  }
+}

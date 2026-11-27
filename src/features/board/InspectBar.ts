@@ -1,0 +1,68 @@
+import type { BoardPost } from '../../types/models';
+import { el } from '../../utils/dom';
+import { formatJstDateTime } from '../../utils/time';
+
+const TYPE_LABELS: Record<BoardPost['post_type'], string> = {
+  text: '付箋',
+  image: '画像',
+  draw: '手書き',
+};
+
+export function renderInspectBar(post: BoardPost | null, onClose: () => void): HTMLElement {
+  const wrap = el('div', { className: 'w-full max-w-2xl mx-auto px-2 pb-1' });
+  if (!post) {
+    wrap.classList.add('hidden');
+    return wrap;
+  }
+
+  const closeBtn = el('button', {
+    className:
+      'shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold bg-beige-200 hover:bg-beige-300 text-beige-800 transition',
+    text: '閉じる',
+    attrs: { type: 'button' },
+  });
+  closeBtn.addEventListener('click', onClose);
+
+  const metaRow = el('div', {
+    className: 'flex items-center justify-between gap-2 flex-wrap',
+    children: [
+      el('div', {
+        className: 'flex items-center gap-2 flex-wrap',
+        children: [
+          el('span', {
+            className: 'rounded-full bg-nashi-100 text-nashi-700 px-2.5 py-0.5 text-xs font-black',
+            text: TYPE_LABELS[post.post_type],
+          }),
+          el('span', {
+            className: 'text-sm font-black text-beige-900',
+            text: post.author_name,
+          }),
+          el('span', {
+            className: 'text-xs text-beige-700',
+            text: formatJstDateTime(post.created_at),
+          }),
+        ],
+      }),
+      closeBtn,
+    ],
+  });
+
+  const bodyContent =
+    post.body_text.trim() ||
+    (post.post_type === 'image' ? '（キャプションなし）' : '（手書き投稿）');
+
+  const card = el('div', {
+    className:
+      'rounded-2xl bg-beige-50 border-2 border-nashi-500 shadow-soft px-4 py-3 flex flex-col gap-1.5',
+    children: [
+      metaRow,
+      el('p', {
+        className: 'text-sm text-beige-900 font-medium whitespace-pre-wrap break-words leading-relaxed',
+        text: bodyContent,
+      }),
+    ],
+  });
+
+  wrap.appendChild(card);
+  return wrap;
+}

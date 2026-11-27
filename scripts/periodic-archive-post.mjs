@@ -1,0 +1,312 @@
+// scripts/periodic-archive-post.mjs
+// 週2回定期実行: 1200x1200正方形ボードPNG合成 → Private Storage保存 → archives登録 → Discord Webhook直接添付＋サイトURL投稿
+
+import fs from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const DISCORD_WEBHOOK_URL = (process.env.DISCORD_WEBHOOK_URL || '').trim();
+const PUBLIC_SITE_URL = (process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !DISCORD_WEBHOOK_URL || !PUBLIC_SITE_URL) {
+  console.error('必須環境変数（SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DISCORD_WEBHOOK_URL, PUBLIC_SITE_URL）が不足しています。');
+  process.exit(1);
+}
+
+const gameConfig = JSON.parse(fs.readFileSync('shared/game-config.json', 'utf8'));
+
+// 日本語フォントを登録（GitHub Actions Ubuntu の fonts-noto-cjk を自動検出）
+const FONT_CANDIDATES = [
+  '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',
+  '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
+  '/usr/share/fonts/truetype/noto/NotoSansJP-Bold.ttf',
+  'C:\\Windows\\Fonts\\meiryo.ttc',
+];
+let fontFamily = 'sans-serif';
+for (const fp of FONT_CANDIDATES) {
+  if (fs.existsSync(fp)) {
+    GlobalFonts.registerFromPath(fp, 'NashiSansJP');
+    fontFamily = 'NashiSansJP';
+    break;
+  }
+}
+
+function getJstDateString(d = new Date()) {
+  const jst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  return jst.toISOString().slice(0, 10);
+}
+
+function wrapJapaneseText(ctx, text, maxWidth) {
+  const lines = [];
+  for (const para of String(text || '').split('\n')) {
+    let line = '';
+    for (const ch of [...para]) {
+      const test = line + ch;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = ch;
+      } else {
+        line = test;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+async function compositeBoardPng(supabase, posts) {
+  const SIZE = gameConfig.limits.canvasSize; // 1200
+  const canvas = createCanvas(SIZE, SIZE);
+  const ctx = canvas.getContext('2d');
+
+  // ベース背景（ナチュラルベージュ＋ドットグリッド）
+  const bgGrad = ctx.createLinearGradient(0, 0, SIZE, SIZE);
+  bgGrad.addColorStop(0, '#F6EFE2');
+  bgGrad.addColorStop(1, '#FBF7EE');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+
+  ctx.fillStyle = 'rgba(199, 177, 142, 0.42)';
+  for (let y = 16; y < SIZE; y += 32) {
+    for (let x = 16; x < SIZE; x += 32) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  for (const post of posts) {
+    ctx.save();
+    ctx.translate(Number(post.pos_x), Number(post.pos_y));
+    ctx.rotate((Number(post.rotation || 0) * Math.PI) / 180);
+
+    if (post.post_type === 'text') {
+      const spec = gameConfig.sizeSpecs.text[post.size_tier] || gameConfig.sizeSpecs.text.md;
+      const deco =
+        gameConfig.decorations.sticky.find((d) => d.id === post.deco_id) ||
+        gameConfig.decorations.sticky[0];
+
+      ctx.font = `700 ${spec.fontSize}px "${fontFamily}", sans-serif`;
+      const contentMaxW = spec.maxWidth - spec.padding * 2;
+      const lines = wrapJapaneseText(ctx, post.body_text, contentMaxW);
+      const lineH = Math.round(spec.fontSize * 1.45);
+      const measuredW = Math.min(
+        contentMaxW,
+        Math.max(Math.round(spec.maxWidth * 0.45), ...lines.map((l) => ctx.measureText(l).width)),
+      );
+      const boxW = measuredW + spec.padding * 2;
+      const boxH = lines.length * lineH + spec.padding * 2;
+
+      ctx.shadowColor = 'rgba(45, 40, 32, 0.16)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 6;
+      drawRoundedRect(ctx, -boxW / 2, -boxH / 2, boxW, boxH, 14);
+      ctx.fillStyle = deco.bg;
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = deco.border;
+      ctx.stroke();
+
+      ctx.fillStyle = deco.text;
+      ctx.textBaseline = 'top';
+      lines.forEach((line, i) => {
+        ctx.fillText(line, -boxW / 2 + spec.padding, -boxH / 2 + spec.padding + i * lineH);
+      });
+    } else if ((post.post_type === 'image' || post.post_type === 'draw') && post.image_path) {
+      const { data: blob, error } = await supabase.storage
+        .from('post-media')
+        .download(post.image_path);
+      if (!error && blob) {
+        const buf = Buffer.from(await blob.arrayBuffer());
+        const img = await loadImage(buf);
+        const spec = gameConfig.sizeSpecs.media[post.size_tier] || gameConfig.sizeSpecs.media.md;
+        const drawW = spec.width;
+        const drawH = Math.round((img.height / Math.max(1, img.width)) * drawW);
+
+        if (post.post_type === 'draw') {
+          const paperBg = post.deco_id === 'paper' || Boolean(post.meta?.paperBg);
+          if (paperBg) {
+            const pad = 10;
+            drawRoundedRect(ctx, -drawW / 2 - pad, -drawH / 2 - pad, drawW + pad * 2, drawH + pad * 2, 12);
+            ctx.fillStyle = '#FFFDF5';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#E5D8BF';
+            ctx.stroke();
+          }
+          ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+        } else {
+          const frame =
+            gameConfig.decorations.frame.find((f) => f.id === post.deco_id) ||
+            gameConfig.decorations.frame[0];
+          const caption = String(post.body_text || '').trim();
+          const pad = frame.captionMode === 'inside' ? 14 : 10;
+          ctx.font = `700 18px "${fontFamily}", sans-serif`;
+          const capLines = caption ? wrapJapaneseText(ctx, caption, drawW - 12) : [];
+          const capH = capLines.length > 0 ? capLines.length * 24 + 16 : 0;
+          const bottomPad =
+            frame.captionMode === 'inside' ? Math.max(44, capH + 14) : pad;
+
+          const cardW = drawW + pad * 2;
+          const cardH = drawH + pad + bottomPad;
+
+          ctx.shadowColor = 'rgba(45, 40, 32, 0.18)';
+          ctx.shadowBlur = 20;
+          ctx.shadowOffsetY = 8;
+          drawRoundedRect(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 10);
+          ctx.fillStyle = frame.id === 'gold' ? '#FBF0CB' : '#FFFFFF';
+          ctx.fill();
+          ctx.shadowColor = 'transparent';
+          ctx.lineWidth = frame.id === 'gold' ? 4 : 3;
+          ctx.strokeStyle = frame.id === 'gold' ? '#C8A24A' : '#DCCAB0';
+          ctx.stroke();
+
+          ctx.drawImage(img, -drawW / 2, -cardH / 2 + pad, drawW, drawH);
+
+          // マステ装飾
+          if (frame.id === 'tape_green') {
+            ctx.fillStyle = 'rgba(133, 200, 80, 0.72)';
+            ctx.fillRect(-48, -cardH / 2 - 14, 96, 26);
+          } else if (frame.id === 'tape_double') {
+            ctx.fillStyle = 'rgba(93, 166, 62, 0.76)';
+            ctx.fillRect(-cardW / 2 + 8, -cardH / 2 - 12, 68, 22);
+            ctx.fillRect(cardW / 2 - 76, -cardH / 2 - 12, 68, 22);
+          }
+
+          // キャプション描画
+          if (capLines.length > 0) {
+            ctx.fillStyle = '#494034';
+            ctx.textBaseline = 'top';
+            if (frame.captionMode === 'inside') {
+              ctx.textAlign = 'center';
+              capLines.forEach((line, idx) => {
+                ctx.fillText(line, 0, -cardH / 2 + pad + drawH + 10 + idx * 24);
+              });
+              ctx.textAlign = 'left';
+            } else {
+              const boxY = cardH / 2 + 8;
+              drawRoundedRect(ctx, -cardW / 2, boxY, cardW, capH, 8);
+              ctx.fillStyle = '#F6EFE2';
+              ctx.fill();
+              ctx.lineWidth = 2;
+              ctx.strokeStyle = '#DCCAB0';
+              ctx.stroke();
+              ctx.fillStyle = '#494034';
+              capLines.forEach((line, idx) => {
+                ctx.fillText(line, -cardW / 2 + 10, boxY + 8 + idx * 24);
+              });
+            }
+          }
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  return canvas.toBuffer('image/png');
+}
+
+async function main() {
+  const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const { data: posts, error } = await supabase
+    .from('posts')
+    .select('id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta')
+    .order('z_index', { ascending: true });
+
+  if (error) {
+    throw new Error(`投稿データの取得に失敗しました: ${error.message}`);
+  }
+
+  const jstDate = getJstDateString();
+  const stamp = Date.now();
+  const pngBuffer = await compositeBoardPng(supabase, posts || []);
+
+  // 1. Private Storage (board-archives) へ保存
+  const storagePath = `snapshots/${jstDate}-${stamp}.png`;
+  const { error: uploadErr } = await supabase.storage
+    .from('board-archives')
+    .upload(storagePath, pngBuffer, {
+      contentType: 'image/png',
+      upsert: false,
+    });
+
+  if (uploadErr) {
+    throw new Error(`アーカイブ画像の保存に失敗しました: ${uploadErr.message}`);
+  }
+
+  // 2. archives テーブルへ記録
+  const postCount = (posts || []).length;
+  const { error: dbErr } = await supabase.from('archives').insert({
+    snapshot_date_jst: jstDate,
+    storage_path: storagePath,
+    post_count: postCount,
+    caption: '定期スナップショット',
+  });
+
+  if (dbErr) {
+    throw new Error(`archives テーブルへの登録に失敗しました: ${dbErr.message}`);
+  }
+
+  // 3. Discord Webhook へ multipart/form-data で画像直接添付＋公開サイトURL投稿（公開URL化しない）
+  const logoPublicUrl = `${PUBLIC_SITE_URL}/assets/Gemini_Generated_Image.jpeg`;
+  const filename = `nashi-logboard-${jstDate}.png`;
+
+  const payloadJson = {
+    username: '梨LogBoard 定期便',
+    avatar_url: logoPublicUrl,
+    content: `現在の梨LogBoardをお届けします！\nボードを見に行く・新しく貼る → ${PUBLIC_SITE_URL}`,
+    embeds: [
+      {
+        title: `梨LogBoard スナップショット（${jstDate}）`,
+        url: PUBLIC_SITE_URL,
+        description: `累計投稿数: **${postCount}件**\nみんなも日常のひとこと・写真・手書きを気軽に貼ってみよう！`,
+        color: 0x2e723c,
+        thumbnail: { url: logoPublicUrl },
+        image: { url: `attachment://${filename}` },
+        footer: {
+          text: `梨LogBoard v${gameConfig.appVersion} by 梨Inc.`,
+          icon_url: logoPublicUrl,
+        },
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+
+  const form = new FormData();
+  form.append('payload_json', JSON.stringify(payloadJson));
+  form.append('files[0]', new Blob([pngBuffer], { type: 'image/png' }), filename);
+
+  const webhookRes = await fetch(DISCORD_WEBHOOK_URL, {
+    method: 'POST',
+    body: form,
+  });
+
+  if (!webhookRes.ok) {
+    const errText = await webhookRes.text();
+    throw new Error(`Discord Webhook 投稿に失敗しました (${webhookRes.status}): ${errText}`);
+  }
+
+  console.log(`定期アーカイブ保存＆Discord投稿完了: ${storagePath} (${postCount}件)`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
