@@ -79,13 +79,20 @@ export function renderHeaderBar(params: {
 
   const mobileMenuBtn = el('button', {
     className:
-      'relative rounded-xl bg-nashi-700 text-white px-3 py-1.5 text-xs font-black shadow-sm flex items-center gap-1.5',
-    attrs: { type: 'button' },
+      'relative shrink-0 w-9 h-9 rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white shadow-sm flex flex-col items-center justify-center gap-[4px] active:scale-95 transition',
+    attrs: {
+      type: 'button',
+      'aria-label': 'メニューを開く',
+      title: 'メニュー',
+    },
     children: [
-      el('span', { text: 'メニュー' }),
+      el('span', { className: 'w-4 h-[2px] rounded-full bg-white block' }),
+      el('span', { className: 'w-4 h-[2px] rounded-full bg-white block' }),
+      el('span', { className: 'w-4 h-[2px] rounded-full bg-white block' }),
       params.hasUnreadChangelog
         ? el('span', {
-            className: 'rounded-full bg-nashi-400 text-[#123820] px-1.5 text-[9px] font-black',
+            className:
+              'absolute -top-1 -right-1 rounded-full bg-nashi-400 text-[#123820] border border-beige-50 px-1 text-[8px] font-black leading-tight',
             text: 'NEW',
           })
         : null,
@@ -150,11 +157,12 @@ export function renderHeaderBar(params: {
       }),
       // スマホ用ピル＋テーマ切替＋スライドシート起動
       el('div', {
-        className: 'mobile-only items-center gap-1.5',
+        className: 'mobile-only shrink-0 items-center gap-1.5 whitespace-nowrap',
         children: [
           mobileThemeBtn,
           el('span', {
-            className: 'rounded-full bg-nashi-100 text-nashi-800 px-2.5 py-1 text-[11px] font-black',
+            className:
+              'shrink-0 whitespace-nowrap rounded-full bg-nashi-100 text-nashi-800 px-2.5 py-1 text-[11px] font-black',
             text: `Lv.${params.me.level}`,
           }),
           mobileMenuBtn,
