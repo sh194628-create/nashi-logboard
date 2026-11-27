@@ -21,7 +21,7 @@ function getBadgeStyle(category: string): string {
 export async function openChangelogModal(onRead: () => void): Promise<void> {
   const overlay = el('div', {
     className:
-      'fixed inset-0 z-50 bg-beige-900/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
+      'fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
   });
 
   const close = () => overlay.remove();

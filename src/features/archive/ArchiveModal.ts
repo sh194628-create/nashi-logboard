@@ -6,7 +6,7 @@ import { showToast } from '../layout/ToastAndConfetti';
 export async function openArchiveModal(): Promise<void> {
   const overlay = el('div', {
     className:
-      'fixed inset-0 z-50 bg-beige-900/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
+      'fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
   });
 
   let timerId: number | null = null;

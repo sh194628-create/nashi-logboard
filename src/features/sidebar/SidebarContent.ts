@@ -204,7 +204,7 @@ export function renderSidebarContent(params: {
                         text: entry.display_name,
                       }),
                       el('p', {
-                        className: 'text-[10px] font-bold text-nashi-700',
+                        className: 'text-[10px] font-bold text-nashi-600 dark:text-nashi-400',
                         text: `Lv.${entry.level}`,
                       }),
                     ],

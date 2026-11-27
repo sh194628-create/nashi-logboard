@@ -17,7 +17,7 @@ export function openDrawPostModal(
 ): void {
   const overlay = el('div', {
     className:
-      'no-callout fixed inset-0 z-50 bg-beige-900/50 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
+      'no-callout fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
   });
 
   let selectedPen: PenDeco = GAME_CONFIG.decorations.pen[0];
