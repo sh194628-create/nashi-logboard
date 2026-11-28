@@ -164,7 +164,7 @@ BEGIN
       'display_name', v_prof.display_name,
       'avatar_url', v_prof.avatar_url
     ),
-    'latest_version', COALESCE(v_latest_ver, 'v1.3.0'),
+    'latest_version', COALESCE(v_latest_ver, 'v2.0.0'),
     'systems', jsonb_build_object(
       'logboard', jsonb_build_object(
         'level', v_prof.level,

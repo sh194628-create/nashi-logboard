@@ -1,5 +1,5 @@
 {
-  "appVersion": "1.3.0",
+  "appVersion": "2.0.0",
   "membershipTtlMinutes": 120,
   "signedUrlTtlSeconds": 600,
   "cooldownSeconds": 60,
@@ -10,7 +10,18 @@
     "draw": 25,
     "dailyFirstPostBonus": 10
   },
-  "levelThresholds": [0, 40, 100, 180, 280, 400, 540, 700, 880, 1080],
+  "levelThresholds": [
+    0,
+    40,
+    100,
+    180,
+    280,
+    400,
+    540,
+    700,
+    880,
+    1080
+  ],
   "levelOverflowStepXp": 220,
   "limits": {
     "canvasSize": 1200,
@@ -25,14 +36,38 @@
   },
   "sizeSpecs": {
     "text": {
-      "sm": { "label": "小", "fontSize": 24, "maxWidth": 360, "padding": 22 },
-      "md": { "label": "中", "fontSize": 32, "maxWidth": 440, "padding": 26 },
-      "lg": { "label": "大", "fontSize": 42, "maxWidth": 520, "padding": 30 }
+      "sm": {
+        "label": "小",
+        "fontSize": 24,
+        "maxWidth": 360,
+        "padding": 22
+      },
+      "md": {
+        "label": "中",
+        "fontSize": 32,
+        "maxWidth": 440,
+        "padding": 26
+      },
+      "lg": {
+        "label": "大",
+        "fontSize": 42,
+        "maxWidth": 520,
+        "padding": 30
+      }
     },
     "media": {
-      "sm": { "label": "小", "width": 180 },
-      "md": { "label": "中", "width": 260 },
-      "lg": { "label": "大", "width": 350 }
+      "sm": {
+        "label": "小",
+        "width": 180
+      },
+      "md": {
+        "label": "中",
+        "width": 260
+      },
+      "lg": {
+        "label": "大",
+        "width": 350
+      }
     }
   },
   "decorations": {
@@ -178,7 +213,11 @@
         "requiredLevel": 5,
         "color": "#5DA63E",
         "isGradient": true,
-        "gradientStops": ["#1B4D2E", "#5DA63E", "#85C850"]
+        "gradientStops": [
+          "#1B4D2E",
+          "#5DA63E",
+          "#85C850"
+        ]
       }
     ]
   }

@@ -2,7 +2,7 @@
 // shared/game-config.json と完全同期すること（npm run check:config で自動検証）
 
 export const GAME_CONFIG = {
-  appVersion: '1.3.0',
+  appVersion: '2.0.0',
   membershipTtlMinutes: 120,
   signedUrlTtlSeconds: 600,
   cooldownSeconds: 60,
