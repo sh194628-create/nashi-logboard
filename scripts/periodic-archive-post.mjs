@@ -344,6 +344,23 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const jstDate = getJstDateString();
+
+  // 自動スケジュール実行時のみ、すでに本日分のアーカイブが存在する場合は二重投稿を防止して正常終了する
+  // （手動 workflow_dispatch 実行時は任意のタイミングで再実行・テストできるようそのまま通す）
+  if (process.env.GITHUB_EVENT_NAME === 'schedule') {
+    const { data: existingToday, error: existErr } = await supabase
+      .from('archives')
+      .select('id')
+      .eq('snapshot_date_jst', jstDate)
+      .limit(1);
+
+    if (!existErr && existingToday && existingToday.length > 0) {
+      console.log(`本日 (${jstDate}) の定期スナップショットはすでに保存・投稿済みのためスキップします。`);
+      return;
+    }
+  }
+
   const KEEP_VISIBLE_POSTS = 400;
   const { data: recentDesc, count: totalPostCount, error } = await supabase
     .from('posts')
@@ -358,7 +375,6 @@ async function main() {
   }
 
   const posts = (recentDesc || []).reverse();
-  const jstDate = getJstDateString();
   const stamp = Date.now();
   const { webpBuffer, pngBuffer } = await compositeBoardPng(supabase, posts);
 

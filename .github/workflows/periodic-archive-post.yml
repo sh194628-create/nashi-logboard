@@ -2,9 +2,19 @@ name: Periodic Board Archive & Discord Post
 
 on:
   schedule:
-    # 毎日 20:00（日本時間 JST 20:00 = UTC 11:00）
-    - cron: '0 11 * * *'
+    # GitHub Actions の毎時00分・30分の高負荷ドロップを避け、予備枠を含む3段階で確実に1日1回実行する
+    # 1回目（本命）: 毎日 20:03 JST (= UTC 11:03)
+    - cron: '3 11 * * *'
+    # 2回目（予備1）: 毎日 20:23 JST (= UTC 11:23) ※1回目成功時は即時スキップ
+    - cron: '23 11 * * *'
+    # 3回目（予備2）: 毎日 20:47 JST (= UTC 11:47) ※1・2回目成功時は即時スキップ
+    - cron: '47 11 * * *'
   workflow_dispatch:
+
+# 遅延発生時に複数スケジュールが同時並列で走って二重投稿になるのを防止（順番待ちさせて後続をスキップさせる）
+concurrency:
+  group: periodic-archive-post
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -13,29 +23,72 @@ jobs:
   archive-and-post:
     runs-on: ubuntu-latest
     steps:
+      - name: Check if today's scheduled snapshot already exists
+        id: precheck
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          node -e '
+            (async () => {
+              const fs = require("node:fs");
+              if (process.env.EVENT_NAME !== "schedule") {
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
+                return;
+              }
+              const baseUrl = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
+              const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+              const jstDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+              const url = `${baseUrl}/rest/v1/archives?select=id&snapshot_date_jst=eq.${jstDate}&limit=1`;
+              const res = await fetch(url, {
+                headers: { apikey: key, Authorization: `Bearer ${key}` }
+              });
+              if (!res.ok) {
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
+                return;
+              }
+              const rows = await res.json();
+              if (Array.isArray(rows) && rows.length > 0) {
+                console.log(`[precheck] 本日 (${jstDate}) のアーカイブは作成済みのため予備実行をスキップします`);
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=true\n");
+              } else {
+                fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
+              }
+            })().catch(() => {
+              require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
+            });
+          '
+
       - name: Checkout
+        if: steps.precheck.outputs.skip != 'true'
         uses: actions/checkout@v4
 
       - name: Install Japanese & Emoji Fonts (Noto Sans CJK + Color Emoji)
+        if: steps.precheck.outputs.skip != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji
 
       - name: Setup Node.js
+        if: steps.precheck.outputs.skip != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies & Linux canvas binary
+        if: steps.precheck.outputs.skip != 'true'
         run: |
           npm ci
           npm install --no-save @napi-rs/canvas@^0.1.68
 
       - name: Generate 1200x1200 PNG, Save Archive & Post to Discord
+        if: steps.precheck.outputs.skip != 'true'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           PUBLIC_SITE_URL: ${{ secrets.PUBLIC_SITE_URL }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: node scripts/periodic-archive-post.mjs
