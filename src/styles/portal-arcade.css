@@ -1,0 +1,558 @@
+/* src/styles/portal-arcade.css
+ * 梨Portal（.portal-*）および梨Arcade・Slope（.arcade-* / .slope-*）専用の完全隔離スタイル
+ * 既存の梨LogBoard（.board-wrapper / .board-canvas 等）へ一切干渉しない設計
+ */
+
+/* =========================================================
+ * 1. 梨Portal（ナチュラルベージュ＆深緑ブランド調和）
+ * ========================================================= */
+.portal-root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background-color: rgb(var(--c-beige-100));
+  background-image:
+    radial-gradient(rgba(133, 200, 80, 0.10) 1.5px, transparent 1.5px),
+    radial-gradient(rgba(199, 177, 142, 0.26) 1px, transparent 1px);
+  background-size: 28px 28px, 14px 14px;
+  background-position: 0 0, 7px 7px;
+  color: rgb(var(--c-beige-900));
+}
+
+.portal-container {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.portal-app-card {
+  position: relative;
+  border-radius: 1.35rem;
+  border: 2px solid rgb(var(--c-beige-300));
+  background-color: rgb(var(--c-beige-50));
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  box-shadow: 0 10px 26px -10px rgba(45, 40, 32, 0.14);
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.portal-app-card:hover {
+  transform: translateY(-2px);
+  border-color: #4D9B56;
+  box-shadow: 0 16px 32px -12px rgba(27, 77, 46, 0.22);
+}
+
+.portal-app-card--arcade {
+  background-image: linear-gradient(
+    145deg,
+    rgb(var(--c-beige-50)) 0%,
+    rgba(133, 200, 80, 0.10) 100%
+  );
+}
+
+.portal-level-card {
+  border-radius: 1.1rem;
+  border: 1px solid rgb(var(--c-beige-300));
+  background-color: rgb(var(--c-beige-50));
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.portal-default-option {
+  border-radius: 1rem;
+  border: 2px solid rgb(var(--c-beige-300));
+  background-color: rgb(var(--c-beige-50));
+  padding: 0.85rem 1rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.portal-default-option[data-selected='true'] {
+  border-color: #2E723C;
+  background-color: rgb(var(--c-nashi-50));
+}
+
+/* =========================================================
+ * 2. 梨Arcade ロビー画面（深夜のゲームセンター＆立体筐体UI）
+ * ========================================================= */
+.arcade-root {
+  position: relative;
+  min-height: 100dvh;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  background-color: #060B08;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(46, 114, 60, 0.30), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 85% 20%, rgba(244, 201, 93, 0.10), transparent 65%),
+    linear-gradient(180deg, #070D0A 0%, #0A130E 62%, #050907 100%);
+  color: #EAF7EC;
+}
+
+/* CSSのみの遠近床グリッド演出 */
+.arcade-floor-grid {
+  pointer-events: none;
+  position: fixed;
+  left: -20%;
+  right: -20%;
+  bottom: -10%;
+  height: 46vh;
+  z-index: 0;
+  background-image:
+    linear-gradient(to right, rgba(133, 200, 80, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(133, 200, 80, 0.18) 1px, transparent 1px);
+  background-size: 48px 36px;
+  transform: perspective(420px) rotateX(66deg);
+  transform-origin: center bottom;
+  mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85) 10%, transparent 92%);
+  -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85) 10%, transparent 92%);
+}
+
+.arcade-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(8, 15, 11, 0.88);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(133, 200, 80, 0.28);
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.55);
+}
+
+.arcade-neon-sign {
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #F2FFE9;
+  text-shadow:
+    0 0 8px rgba(133, 200, 80, 0.75),
+    0 0 20px rgba(77, 155, 86, 0.45);
+}
+
+.arcade-neon-sub {
+  color: #F4C95D;
+  text-shadow: 0 0 10px rgba(244, 201, 93, 0.45);
+}
+
+.arcade-nav-btn {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(133, 200, 80, 0.34);
+  background: rgba(18, 34, 24, 0.85);
+  color: #E5F6E8;
+  padding: 0.42rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.arcade-nav-btn:hover {
+  background: rgba(31, 61, 42, 0.95);
+  border-color: #85C850;
+}
+
+.arcade-nav-btn:active {
+  transform: scale(0.97);
+}
+
+.arcade-status-banner {
+  position: relative;
+  z-index: 1;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(133, 200, 80, 0.32);
+  background: linear-gradient(135deg, rgba(15, 29, 21, 0.94), rgba(10, 20, 15, 0.94));
+  box-shadow:
+    0 12px 32px -12px rgba(0, 0, 0, 0.75),
+    inset 0 0 24px rgba(133, 200, 80, 0.06);
+  padding: 1rem 1.2rem;
+}
+
+.arcade-xp-track {
+  width: 100%;
+  height: 0.6rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  border: 1px solid rgba(133, 200, 80, 0.22);
+}
+
+.arcade-xp-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #2E723C 0%, #85C850 65%, #F4C95D 100%);
+  box-shadow: 0 0 10px rgba(133, 200, 80, 0.65);
+  transition: width 260ms ease;
+}
+
+/* 筐体グリッド（PC複数台横並び・スマホ1台ずつ縦並びで見やすく表示） */
+.arcade-cabinet-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+@media (min-width: 720px) {
+  .arcade-cabinet-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1080px) {
+  .arcade-cabinet-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* アーケード筐体（キャビネット）カード本体 */
+.arcade-cabinet {
+  position: relative;
+  border-radius: 1.4rem 1.4rem 1rem 1rem;
+  border: 2px solid #2C5E3B;
+  background: linear-gradient(180deg, #13241B 0%, #0C1711 55%, #09110D 100%);
+  box-shadow:
+    0 20px 42px -12px rgba(0, 0, 0, 0.85),
+    0 0 26px -8px rgba(133, 200, 80, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.arcade-cabinet:not(.arcade-cabinet--coming-soon):hover {
+  transform: translateY(-4px);
+  border-color: #85C850;
+  box-shadow:
+    0 24px 48px -12px rgba(0, 0, 0, 0.9),
+    0 0 34px -4px rgba(133, 200, 80, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* 1. 上部マーキー（発光タイトル看板） */
+.arcade-marquee {
+  border-radius: 0.85rem;
+  border: 2px solid rgba(244, 201, 93, 0.65);
+  background: linear-gradient(135deg, #1B4D2E 0%, #102D1B 55%, #243B18 100%);
+  box-shadow:
+    0 0 18px rgba(133, 200, 80, 0.30),
+    inset 0 0 16px rgba(244, 201, 93, 0.22);
+  padding: 0.65rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.arcade-marquee-title {
+  font-size: 1.05rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  color: #FAFFE8;
+  text-shadow: 0 0 10px rgba(133, 200, 80, 0.8);
+}
+
+/* 2. 中央CRTモニター枠＋薄スキャンライン演出 */
+.arcade-crt-bezel {
+  border-radius: 1rem;
+  background: #050806;
+  border: 4px solid #1C2E23;
+  box-shadow:
+    inset 0 0 18px rgba(0, 0, 0, 0.95),
+    0 2px 0 rgba(255, 255, 255, 0.06);
+  padding: 0.45rem;
+}
+
+.arcade-crt-screen {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 0.65rem;
+  overflow: hidden;
+  background: #040806;
+}
+
+.arcade-crt-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.arcade-crt-scanlines {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.03) 0px,
+      rgba(255, 255, 255, 0.03) 1px,
+      rgba(0, 0, 0, 0.14) 2px,
+      rgba(0, 0, 0, 0.14) 4px
+    ),
+    radial-gradient(circle at center, transparent 58%, rgba(0, 0, 0, 0.52) 100%);
+}
+
+.arcade-press-start {
+  pointer-events: none;
+  position: absolute;
+  left: 50%;
+  bottom: 0.55rem;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  background: rgba(5, 12, 8, 0.78);
+  border: 1px solid rgba(133, 200, 80, 0.55);
+  padding: 0.15rem 0.65rem;
+  font-size: 0.65rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #C7F99B;
+  text-shadow: 0 0 6px rgba(133, 200, 80, 0.75);
+  animation: arcadePulseText 1.8s ease-in-out infinite;
+}
+
+@keyframes arcadePulseText {
+  0%, 100% { opacity: 0.95; }
+  50% { opacity: 0.42; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcade-press-start {
+    animation: none;
+  }
+}
+
+/* 3. 下部コントロールパネル（スティック＆ボタン装飾＋操作ボタン） */
+.arcade-deck {
+  border-radius: 0.9rem;
+  border-top: 2px solid rgba(133, 200, 80, 0.25);
+  border-left: 1px solid rgba(255, 255, 255, 0.07);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 3px solid #050907;
+  background: linear-gradient(180deg, #16291F 0%, #0E1B14 100%);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.arcade-deck-deco {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.25rem;
+}
+
+.arcade-stick {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #070D09;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.arcade-stick-ball {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #B8F27C, #2E723C);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+}
+
+.arcade-deco-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.arcade-deco-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+
+.arcade-play-btn {
+  width: 100%;
+  border-radius: 0.8rem;
+  border: 1px solid #A8E870;
+  background: linear-gradient(180deg, #43964B 0%, #1F5C30 100%);
+  color: #FFFFFF;
+  font-size: 0.88rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 0.65rem 0.9rem;
+  box-shadow: 0 0 16px rgba(133, 200, 80, 0.35);
+  cursor: pointer;
+  transition: filter 140ms ease, transform 100ms ease;
+}
+
+.arcade-play-btn:hover {
+  filter: brightness(1.1);
+}
+
+.arcade-play-btn:active {
+  transform: scale(0.98);
+}
+
+.arcade-rank-btn {
+  width: 100%;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(133, 200, 80, 0.35);
+  background: rgba(10, 20, 14, 0.85);
+  color: #D2F0D8;
+  font-size: 0.76rem;
+  font-weight: 800;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.arcade-rank-btn:hover {
+  background: rgba(25, 48, 34, 0.95);
+  border-color: #85C850;
+}
+
+/* COMING SOON 消灯筐体 */
+.arcade-cabinet--coming-soon {
+  border-color: #1B2920;
+  background: linear-gradient(180deg, #0D1410 0%, #080D0A 100%);
+  box-shadow: 0 14px 30px -14px rgba(0, 0, 0, 0.8);
+  opacity: 0.78;
+}
+
+.arcade-cabinet--coming-soon .arcade-marquee {
+  border-color: rgba(120, 140, 126, 0.25);
+  background: #0E1511;
+  box-shadow: none;
+}
+
+.arcade-cabinet--coming-soon .arcade-marquee-title {
+  color: #6E8575;
+  text-shadow: none;
+}
+
+.arcade-cabinet--coming-soon .arcade-stick-ball {
+  background: #2B3830;
+}
+
+/* =========================================================
+ * 3. Slope:梨 Edition フルスクリーンステージ＆スマホ誤操作防止
+ * ========================================================= */
+.slope-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: #040806;
+  color: #F0FFF2;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: contain;
+}
+
+.slope-canvas-wrap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.slope-canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.slope-hud {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  padding: max(0.65rem, env(safe-area-inset-top)) 0.85rem 0.65rem;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.slope-hud-interactive {
+  pointer-events: auto;
+}
+
+.slope-pill {
+  border-radius: 0.85rem;
+  border: 1px solid rgba(133, 200, 80, 0.4);
+  background: rgba(6, 14, 10, 0.78);
+  backdrop-filter: blur(6px);
+  padding: 0.4rem 0.75rem;
+}
+
+.slope-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(4, 9, 6, 0.74);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.slope-dialog {
+  width: 100%;
+  max-width: 430px;
+  border-radius: 1.4rem;
+  border: 2px solid rgba(133, 200, 80, 0.55);
+  background: linear-gradient(180deg, #0E1D15 0%, #08110C 100%);
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.85),
+    0 0 28px rgba(133, 200, 80, 0.22);
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.slope-touch-hint {
+  pointer-events: none;
+  position: absolute;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 0.85rem;
+  right: 0.85rem;
+  z-index: 8;
+  display: flex;
+  justify-content: space-between;
+  opacity: 0.55;
+  transition: opacity 300ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .slope-touch-hint {
+    display: none;
+  }
+}

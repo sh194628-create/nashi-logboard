@@ -1,4 +1,13 @@
 import './styles/main.css';
+import './styles/portal-arcade.css';
+import {
+  captureUrlTargetBeforeAuth,
+  getAppDefinition,
+  readExplicitAppFromUrl,
+  resolveTargetAppFromUrlOrDefault,
+  updateHistoryForApp,
+  type NashiAppId,
+} from './config/apps';
 import { isEnvConfigured } from './config/env';
 import { getSupabaseClient, signOut } from './api/supabaseClient';
 import {
@@ -8,6 +17,7 @@ import {
   refreshMediaUrls,
   verifyMembership,
 } from './api/edgeApi';
+import { fetchArcadeDashboard, fetchPortalSummary } from './api/portalArcadeApi';
 import { startBoardRealtime, type BoardRealtimeHandle } from './api/realtime';
 import {
   getState,
@@ -17,7 +27,12 @@ import {
   setState,
   subscribe,
 } from './state/store';
-import type { BoardPost, DraftPost } from './types/models';
+import type {
+  ArcadeDashboardPayload,
+  BoardPost,
+  DraftPost,
+  PortalSummaryPayload,
+} from './types/models';
 import { clearChildren, el } from './utils/dom';
 import { getTheme, initTheme, toggleTheme } from './utils/theme';
 import { renderLoginGate } from './features/auth/LoginGate';
@@ -40,7 +55,17 @@ import { launchConfetti, showToast } from './features/layout/ToastAndConfetti';
 // 起動時に保存済みテーマ（ライト / ダーク）を即時適用
 initTheme();
 
+// 未ログイン状態で ?app=logboard 等からアクセスされた場合もOAuth後に優先復元できるよう一時退避
+captureUrlTargetBeforeAuth();
+
 const rootEl = document.getElementById('app')!;
+
+let activeApp: NashiAppId = 'logboard';
+let mountedSubScreen: { appId: 'portal' | 'arcade'; unmount: () => void } | null = null;
+let pendingInitialPortalSummary: PortalSummaryPayload | null = null;
+let pendingInitialArcadeDashboard: ArcadeDashboardPayload | null = null;
+let navigationSeq = 0;
+
 let boardCanvas: BoardCanvasController | null = null;
 let footerBar: FooterBarController | null = null;
 let realtimeHandle: BoardRealtimeHandle | null = null;
@@ -72,12 +97,24 @@ window.setInterval(() => {
   }
 }, 1000);
 
+function updateDocumentTitle(appId: NashiAppId): void {
+  const def = getAppDefinition(appId);
+  document.title = `${def.name} — 梨Inc.`;
+}
+
 function stopRealtimeIfRunning(): void {
   if (realtimeHandle) {
     realtimeHandle.stop();
     realtimeHandle = null;
   }
   realtimeConnected = false;
+}
+
+function destroySubScreenIfMounted(): void {
+  if (mountedSubScreen) {
+    mountedSubScreen.unmount();
+    mountedSubScreen = null;
+  }
 }
 
 function destroyAuthenticatedShell(): void {
@@ -100,18 +137,23 @@ function destroyAuthenticatedShell(): void {
   prevSidebarKey = '';
 }
 
+function destroyAllAuthenticatedViews(): void {
+  destroySubScreenIfMounted();
+  destroyAuthenticatedShell();
+}
+
 // 仮配置や操作を邪魔せずに他メンバーの新規投稿をリアルタイム反映する
 async function syncBoardSilently(): Promise<void> {
-  if (silentSyncInFlight) return;
+  if (silentSyncInFlight || activeApp !== 'logboard') return;
   if (Date.now() - lastLocalCommitMs < 4000) return;
   const before = getState();
-  if (before.auth.status !== 'authenticated' || before.submitting) return;
+  if (before.auth.status !== 'authenticated' || !before.me || before.submitting) return;
 
   silentSyncInFlight = true;
   try {
     const data = await fetchBoardData();
     const cur = getState();
-    if (cur.auth.status !== 'authenticated') return;
+    if (cur.auth.status !== 'authenticated' || activeApp !== 'logboard') return;
 
     const prevIds = new Set(cur.posts.map((p) => p.id));
     const addedPosts = data.posts.filter((p) => !prevIds.has(p.id));
@@ -147,7 +189,7 @@ async function syncBoardSilently(): Promise<void> {
 }
 
 function ensureRealtimeStarted(): void {
-  if (realtimeHandle) return;
+  if (realtimeHandle || activeApp !== 'logboard') return;
   realtimeHandle = startBoardRealtime({
     onRemoteChange: () => void syncBoardSilently(),
     onStatusChange: (connected) => {
@@ -161,6 +203,7 @@ function ensureRealtimeStarted(): void {
 }
 
 async function handleExpiredMediaUrls(): Promise<void> {
+  if (activeApp !== 'logboard') return;
   const now = Date.now();
   if (now - lastUrlRefreshMs < 15_000) return;
   lastUrlRefreshMs = now;
@@ -191,11 +234,14 @@ async function handleExpiredMediaUrls(): Promise<void> {
 }
 
 function handleAuthError(err: ApiError): void {
+  destroyAllAuthenticatedViews();
+  document.title = '梨LogBoard — 梨Inc.';
+
   if (err.code === 'NOT_GUILD_MEMBER' || err.code === 'ACCESS_DENIED') {
     resetAppState({
       status: 'forbidden',
       reason:
-        '対象Discordサーバーへの所属が確認できませんでした。サーバー参加者のみ梨LogBoardを利用できます。',
+        '対象Discordサーバーへの所属が確認できませんでした。サーバー参加者のみ梨システムを利用できます。',
       allowReauth: false,
     });
     return;
@@ -227,16 +273,80 @@ function handleAuthError(err: ApiError): void {
   });
 }
 
-async function loadBoardWithAutoReverify(providerToken?: string | null): Promise<void> {
+/**
+ * 初期起動時：対象システムに必要な最小APIのみを呼び出して所属検証と初期表示を完了させる（無料枠節約＆Fail-Closed両立）
+ */
+async function authenticateAndEnterInitialApp(
+  targetApp: NashiAppId,
+  providerToken?: string | null,
+): Promise<void> {
+  const runTargetFetch = async () => {
+    if (targetApp === 'logboard') {
+      setState({ auth: { status: 'loading', message: 'ボードを読み込んでいます...' } });
+      const data = await fetchBoardData();
+      activeApp = 'logboard';
+      updateDocumentTitle('logboard');
+      updateHistoryForApp('logboard', 'replace');
+      hydrateBoardData(data);
+      ensureRealtimeStarted();
+      return;
+    }
+
+    if (targetApp === 'portal') {
+      setState({ auth: { status: 'loading', message: '梨Portal を準備しています...' } });
+      try {
+        const summary = await fetchPortalSummary();
+        pendingInitialPortalSummary = summary;
+        activeApp = 'portal';
+        updateDocumentTitle('portal');
+        updateHistoryForApp('portal', 'replace');
+        setState({
+          auth: { status: 'authenticated' },
+          latestVersion: summary.latest_version || getState().latestVersion,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          throw err;
+        }
+        // DBマイグレーション未適用時でも正規メンバー確認だけは get-board-data で担保してPortalを表示
+        const fallbackBoard = await fetchBoardData();
+        activeApp = 'portal';
+        updateDocumentTitle('portal');
+        updateHistoryForApp('portal', 'replace');
+        hydrateBoardData(fallbackBoard);
+        return;
+      }
+    }
+
+    // targetApp === 'arcade'
+    setState({ auth: { status: 'loading', message: '梨Arcade を準備しています...' } });
+    try {
+      const dash = await fetchArcadeDashboard('slope_nashi');
+      pendingInitialArcadeDashboard = dash;
+      activeApp = 'arcade';
+      updateDocumentTitle('arcade');
+      updateHistoryForApp('arcade', 'replace');
+      setState({ auth: { status: 'authenticated' } });
+      return;
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        throw err;
+      }
+      const fallbackBoard = await fetchBoardData();
+      activeApp = 'arcade';
+      updateDocumentTitle('arcade');
+      updateHistoryForApp('arcade', 'replace');
+      hydrateBoardData(fallbackBoard);
+    }
+  };
+
   try {
     if (providerToken) {
       setState({ auth: { status: 'loading', message: 'Discord サーバー所属を確認しています...' } });
       await verifyMembership(providerToken);
     }
-    setState({ auth: { status: 'loading', message: 'ボードを読み込んでいます...' } });
-    const data = await fetchBoardData();
-    hydrateBoardData(data);
-    ensureRealtimeStarted();
+    await runTargetFetch();
   } catch (err) {
     if (err instanceof ApiError) {
       if (
@@ -245,9 +355,7 @@ async function loadBoardWithAutoReverify(providerToken?: string | null): Promise
       ) {
         try {
           await verifyMembership(providerToken);
-          const retry = await fetchBoardData();
-          hydrateBoardData(retry);
-          ensureRealtimeStarted();
+          await runTargetFetch();
           return;
         } catch (retryErr) {
           if (retryErr instanceof ApiError) {
@@ -263,6 +371,95 @@ async function loadBoardWithAutoReverify(providerToken?: string | null): Promise
       status: 'unauthenticated',
       notice: '通信エラーが発生しました。時間をおいて再度お試しください。',
     });
+  }
+}
+
+/**
+ * 認証済み状態で梨Portal / 梨LogBoard / 梨Arcade間を安全に切り替える（前画面のイベント・WebGL完全解放）
+ */
+async function navigateToApp(
+  nextApp: NashiAppId,
+  historyMode: 'push' | 'replace' = 'push',
+): Promise<void> {
+  const st = getState();
+  if (st.auth.status !== 'authenticated') return;
+
+  // 仮配置中のプレビューURLがあれば安全に解放
+  if (st.draft?.previewUrl) {
+    URL.revokeObjectURL(st.draft.previewUrl);
+    setState({ draft: null });
+  }
+
+  const seq = ++navigationSeq;
+  activeApp = nextApp;
+  updateDocumentTitle(nextApp);
+  updateHistoryForApp(nextApp, historyMode);
+
+  if (nextApp === 'logboard') {
+    destroySubScreenIfMounted();
+    // まだ一度もボードデータを取得していなければオンデマンド取得
+    if (!getState().me) {
+      clearChildren(rootEl);
+      rootEl.appendChild(
+        renderLoginGate({ status: 'loading', message: '梨LogBoard を読み込んでいます...' }),
+      );
+      try {
+        const data = await fetchBoardData();
+        if (seq !== navigationSeq) return;
+        hydrateBoardData(data);
+        ensureRealtimeStarted();
+      } catch (err) {
+        if (err instanceof ApiError) {
+          handleAuthError(err);
+        } else {
+          showToast('ボードの読み込みに失敗しました。', 'error');
+        }
+      }
+      return;
+    }
+
+    renderApp();
+    ensureRealtimeStarted();
+    void syncBoardSilently();
+    return;
+  }
+
+  // Portal または Arcade へ移動する際は LogBoard のシェル＆Realtimeを完全停止
+  destroyAuthenticatedShell();
+  destroySubScreenIfMounted();
+
+  if (nextApp === 'portal') {
+    const mod = await import('./features/portal/PortalScreen');
+    if (seq !== navigationSeq || getState().auth.status !== 'authenticated') return;
+    const initSummary = pendingInitialPortalSummary;
+    pendingInitialPortalSummary = null;
+    const handle = mod.mountPortalScreen(
+      rootEl,
+      {
+        onNavigateApp: (target) => void navigateToApp(target, 'push'),
+        onAuthError: handleAuthError,
+        onLogout: () => void handleLogout(),
+      },
+      initSummary,
+    );
+    mountedSubScreen = { appId: 'portal', unmount: handle.unmount };
+    return;
+  }
+
+  if (nextApp === 'arcade') {
+    const mod = await import('./features/arcade/ArcadeScreen');
+    if (seq !== navigationSeq || getState().auth.status !== 'authenticated') return;
+    const initDash = pendingInitialArcadeDashboard;
+    pendingInitialArcadeDashboard = null;
+    const handle = mod.mountArcadeScreen(
+      rootEl,
+      {
+        onNavigateApp: (target) => void navigateToApp(target, 'push'),
+        onAuthError: handleAuthError,
+      },
+      initDash,
+    );
+    mountedSubScreen = { appId: 'arcade', unmount: handle.unmount };
   }
 }
 
@@ -354,7 +551,7 @@ const handleRefresh = async () => {
 };
 
 const handleLogout = async () => {
-  stopRealtimeIfRunning();
+  destroyAllAuthenticatedViews();
   await signOut();
   resetAppState({ status: 'unauthenticated', notice: 'ログアウトしました。' });
 };
@@ -457,14 +654,27 @@ function ensureAuthenticatedShell(): void {
 function renderApp(): void {
   const st = getState();
 
-  // 未認証・検証中・403拒否時はログインゲートのみ描画（ボードDOMを一切生成しない）
-  if (st.auth.status !== 'authenticated' || !st.me) {
-    destroyAuthenticatedShell();
+  // 未認証・検証中・403拒否時はログインゲートのみ描画（いかなるシステムDOMも生成しない）
+  if (st.auth.status !== 'authenticated') {
+    destroyAllAuthenticatedViews();
     clearChildren(rootEl);
     rootEl.appendChild(renderLoginGate(st.auth));
     return;
   }
 
+  // Portal または Arcade がアクティブな場合、未マウントならマウントして以降の LogBoard 描画はスキップ
+  if (activeApp !== 'logboard') {
+    if (!mountedSubScreen || mountedSubScreen.appId !== activeApp) {
+      void navigateToApp(activeApp, 'replace');
+    }
+    return;
+  }
+
+  if (!st.me) {
+    return;
+  }
+
+  destroySubScreenIfMounted();
   ensureAuthenticatedShell();
 
   const me = st.me;
@@ -483,6 +693,7 @@ function renderApp(): void {
         hasUnreadChangelog: unread,
         theme,
         realtimeConnected,
+        onOpenPortal: () => void navigateToApp('portal', 'push'),
         onToggleTheme: () => void handleToggleTheme(),
         onRefresh: () => void handleRefresh(),
         onOpenArchive: () => void openArchiveModal(),
@@ -504,6 +715,8 @@ function renderApp(): void {
             storageUsage: cur.storageUsage,
             sidebarTab: cur.sidebarTab,
             rankingTab: cur.rankingTab,
+            onOpenPortal: () => void navigateToApp('portal', 'push'),
+            onOpenArcade: () => void navigateToApp('arcade', 'push'),
             onToggleTheme: handleToggleTheme,
             onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
             onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
@@ -594,6 +807,15 @@ function renderApp(): void {
 
 subscribe(renderApp);
 
+// ブラウザの戻る・進むボタンでシステム間を自然に移動
+window.addEventListener('popstate', () => {
+  if (getState().auth.status !== 'authenticated') return;
+  const target = readExplicitAppFromUrl() ?? resolveTargetAppFromUrlOrDefault();
+  if (target !== activeApp) {
+    void navigateToApp(target, 'replace');
+  }
+});
+
 async function bootstrap(): Promise<void> {
   if (!isEnvConfigured()) {
     resetAppState({ status: 'unauthenticated' });
@@ -634,10 +856,12 @@ async function bootstrap(): Promise<void> {
     if (bootInFlight || booted) return;
     bootInFlight = true;
     try {
+      // URLの ?app= 指定（またはOAuth前に退避した指定）を最優先し、無ければ端末の初期表示ページ設定を参照
+      const targetApp = resolveTargetAppFromUrlOrDefault();
       if (window.location.search || window.location.hash) {
         window.history.replaceState({}, '', window.location.pathname);
       }
-      await loadBoardWithAutoReverify(providerToken);
+      await authenticateAndEnterInitialApp(targetApp, providerToken);
       if (getState().auth.status === 'authenticated') {
         booted = true;
       }
@@ -653,7 +877,7 @@ async function bootstrap(): Promise<void> {
       resetAppState({ status: 'unauthenticated' });
     } else if (event === 'SIGNED_OUT') {
       booted = false;
-      stopRealtimeIfRunning();
+      destroyAllAuthenticatedViews();
     }
   });
 
@@ -677,11 +901,11 @@ async function bootstrap(): Promise<void> {
     }, 5000);
   }
 
-  // タブ復帰時に最新投稿と期限切れ署名URLを安全に同期
+  // タブ復帰時：梨LogBoard 表示中のみ最新投稿と期限切れ署名URLを安全に同期
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     const st = getState();
-    if (st.auth.status !== 'authenticated') return;
+    if (st.auth.status !== 'authenticated' || activeApp !== 'logboard' || !st.me) return;
     const elapsedSec = (Date.now() - st.signedUrlFetchedAt) / 1000;
     if (elapsedSec > Math.max(60, st.signedUrlTtlSeconds - 60)) {
       void handleExpiredMediaUrls();

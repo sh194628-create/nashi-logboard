@@ -93,8 +93,82 @@ export interface ChangelogEntry {
   version: string;
   release_date_jst: string;
   title: string;
-  items: Array<{ category: string; text: string }>;
+  items: Array<{ category: string; system?: string; text: string }>;
   created_at: string;
+}
+
+export interface PortalSystemSummary {
+  level: number;
+  total_xp: number;
+  sub_metric_label: string;
+  sub_metric_value: string;
+}
+
+export interface PortalSummaryPayload {
+  me: {
+    user_id: string;
+    display_name: string;
+    avatar_url: string | null;
+  };
+  latest_version: string;
+  systems: Record<string, PortalSystemSummary>;
+}
+
+export interface ArcadeProfileSummary {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  arcade_level: number;
+  arcade_xp: number;
+  total_plays: number;
+  daily_xp_earned: number;
+  daily_xp_limit: number;
+}
+
+export interface ArcadeGameBest {
+  best_score: number;
+  play_count: number;
+  achieved_at: string;
+}
+
+export interface ArcadeRankingEntry {
+  user_id: string;
+  display_name: string;
+  avatar_url?: string | null;
+  arcade_level: number;
+  value: number;
+  achieved_at?: string;
+}
+
+export interface ArcadeDashboardPayload {
+  me: ArcadeProfileSummary;
+  my_bests: Record<string, ArcadeGameBest>;
+  game_id: string;
+  game_ranking: ArcadeRankingEntry[];
+  level_ranking: ArcadeRankingEntry[];
+}
+
+export interface ArcadeSessionPayload {
+  session_id: string;
+  game_id: string;
+  issued_at: string;
+}
+
+export interface ArcadeSubmitResult {
+  score: number;
+  best_score: number;
+  is_new_best: boolean;
+  gained_xp: number;
+  base_xp: number;
+  first_play_bonus_xp: number;
+  new_best_bonus_xp: number;
+  daily_xp_capped: boolean;
+  daily_xp_earned: number;
+  daily_xp_limit: number;
+  leveled_up: boolean;
+  old_level: number;
+  new_level: number;
+  arcade_xp: number;
 }
 
 export interface DraftPost {

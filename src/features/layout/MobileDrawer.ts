@@ -1,3 +1,4 @@
+import { DISPLAY_VERSION } from '../../config/version';
 import type { RankingTab, SidebarTab } from '../../state/store';
 import type {
   RankingsPayload,
@@ -19,6 +20,8 @@ export function openMobileDrawer(params: {
   storageUsage: StorageUsageInfo | null;
   sidebarTab: SidebarTab;
   rankingTab: RankingTab;
+  onOpenPortal: () => void;
+  onOpenArcade: () => void;
   onToggleTheme: () => ThemeMode;
   onChangeSidebarTab: (tab: SidebarTab) => void;
   onChangeRankingTab: (tab: RankingTab) => void;
@@ -39,17 +42,22 @@ export function openMobileDrawer(params: {
   });
   closeBtn.addEventListener('click', close);
 
-  const makeActionBtn = (label: string, onClick: () => void, badge?: string) => {
+  const makeActionBtn = (
+    label: string,
+    onClick: () => void,
+    options?: { badge?: string; highlight?: boolean },
+  ) => {
     const b = el('button', {
-      className:
-        'rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900 flex items-center justify-center gap-1.5',
+      className: options?.highlight
+        ? 'rounded-xl bg-nashi-100 border border-nashi-300 px-3 py-2 text-xs font-black text-nashi-800 flex items-center justify-center gap-1.5'
+        : 'rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900 flex items-center justify-center gap-1.5',
       attrs: { type: 'button' },
       children: [
         el('span', { text: label }),
-        badge
+        options?.badge
           ? el('span', {
               className: 'rounded-full bg-nashi-600 text-white px-1.5 text-[9px] font-black',
-              text: badge,
+              text: options.badge,
             })
           : null,
       ],
@@ -114,7 +122,7 @@ export function openMobileDrawer(params: {
             className: 'flex items-baseline gap-2',
             children: [
               el('h2', { className: 'text-base font-black text-beige-900', text: 'メニュー' }),
-              el('span', { className: 'text-[11px] font-bold text-beige-700', text: params.latestVersion }),
+              el('span', { className: 'text-[11px] font-bold text-beige-700', text: DISPLAY_VERSION }),
             ],
           }),
           closeBtn,
@@ -123,12 +131,12 @@ export function openMobileDrawer(params: {
       el('div', {
         className: 'grid grid-cols-2 gap-2 shrink-0',
         children: [
+          makeActionBtn('🍐 梨Portal', params.onOpenPortal, { highlight: true }),
+          makeActionBtn('🕹️ 梨Arcade', params.onOpenArcade, { highlight: true }),
           makeActionBtn('アーカイブ', params.onOpenArchive),
-          makeActionBtn(
-            '更新履歴',
-            params.onOpenChangelog,
-            params.hasUnreadChangelog ? 'NEW' : undefined,
-          ),
+          makeActionBtn('更新履歴', params.onOpenChangelog, {
+            badge: params.hasUnreadChangelog ? 'NEW' : undefined,
+          }),
           makeActionBtn('最新に更新', params.onRefresh),
           makeActionBtn('ログアウト', params.onLogout),
           themeBtn,

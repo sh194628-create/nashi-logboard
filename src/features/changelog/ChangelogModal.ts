@@ -1,5 +1,8 @@
+// src/features/changelog/ChangelogModal.ts
+// 更新履歴モーダル（対象システムラベル system の後方互換描画対応・XSS完全防止）
+
 import { fetchChangelogs } from '../../api/edgeApi';
-import { markChangelogAsRead } from '../../state/store';
+import { markChangelogAsRead, setState } from '../../state/store';
 import { clearChildren, el } from '../../utils/dom';
 import { showToast } from '../layout/ToastAndConfetti';
 
@@ -18,6 +21,21 @@ function getBadgeStyle(category: string): string {
   }
 }
 
+function getSystemBadgeStyle(systemName: string): string {
+  switch (systemName) {
+    case '梨Portal':
+      return 'bg-emerald-100 text-emerald-900 border-emerald-300';
+    case '梨LogBoard':
+      return 'bg-beige-200 text-beige-900 border-beige-400';
+    case '梨Arcade':
+      return 'bg-purple-100 text-purple-900 border-purple-300';
+    case '共通':
+      return 'bg-slate-200 text-slate-800 border-slate-300';
+    default:
+      return 'bg-beige-150 text-beige-800 border-beige-300';
+  }
+}
+
 export async function openChangelogModal(onRead: () => void): Promise<void> {
   const overlay = el('div', {
     className:
@@ -27,7 +45,8 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
   const close = () => overlay.remove();
 
   const closeBtn = el('button', {
-    className: 'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900',
+    className:
+      'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900',
     text: '閉じる',
     attrs: { type: 'button' },
   });
@@ -45,7 +64,10 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
       el('div', {
         className: 'flex items-center justify-between gap-2 shrink-0',
         children: [
-          el('h2', { className: 'text-lg font-black text-beige-900', text: '更新履歴（アップデート）' }),
+          el('h2', {
+            className: 'text-lg font-black text-beige-900',
+            text: '更新履歴（梨システム共通）',
+          }),
           closeBtn,
         ],
       }),
@@ -61,6 +83,9 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
 
   try {
     const res = await fetchChangelogs();
+    if (res.changelogs.length > 0 && res.changelogs[0]?.version) {
+      setState({ latestVersion: res.changelogs[0].version });
+    }
     markChangelogAsRead();
     onRead();
 
@@ -82,14 +107,28 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
       const items = Array.isArray(entry.items) ? entry.items : [];
       for (const item of items) {
         const category = String(item?.category ?? '更新');
+        const systemLabel =
+          typeof item?.system === 'string' ? item.system.trim() : '';
         const text = String(item?.text ?? '');
+
         ul.appendChild(
           el('li', {
-            className: 'flex items-start gap-2 text-xs sm:text-sm text-beige-900 leading-relaxed',
+            className: 'flex items-start gap-1.5 sm:gap-2 text-xs sm:text-sm text-beige-900 leading-relaxed',
             children: [
               el('span', {
-                className: `shrink-0 mt-0.5 rounded-full border px-2 py-0.5 text-[10px] font-black ${getBadgeStyle(category)}`,
-                text: category,
+                className: 'shrink-0 mt-0.5 inline-flex items-center gap-1',
+                children: [
+                  systemLabel
+                    ? el('span', {
+                        className: `rounded-md border px-1.5 py-0.5 text-[10px] font-black ${getSystemBadgeStyle(systemLabel)}`,
+                        text: systemLabel,
+                      })
+                    : null,
+                  el('span', {
+                    className: `rounded-full border px-2 py-0.5 text-[10px] font-black ${getBadgeStyle(category)}`,
+                    text: category,
+                  }),
+                ],
               }),
               el('span', { text }),
             ],
@@ -107,7 +146,8 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
                 className: 'flex items-center gap-2',
                 children: [
                   el('span', {
-                    className: 'rounded-lg bg-nashi-700 text-white px-2.5 py-0.5 text-xs font-black',
+                    className:
+                      'rounded-lg bg-nashi-700 text-white px-2.5 py-0.5 text-xs font-black',
                     text: entry.version,
                   }),
                   el('h3', {

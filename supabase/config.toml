@@ -41,3 +41,9 @@ verify_jwt = false
 
 [functions.get-changelogs]
 verify_jwt = false
+
+[functions.get-portal-summary]
+verify_jwt = false
+
+[functions.arcade-play]
+verify_jwt = false

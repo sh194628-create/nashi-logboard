@@ -398,12 +398,14 @@ async function main() {
   }
 
   // 3. Discord Webhook へ multipart/form-data で画像直接添付＋リンクボタン付き投稿（公開URL化しない）
+  // 初期表示ページ設定に関わらず定期便からは確実に梨LogBoard本体が開くよう ?app=logboard を明示指定
+  const logboardDirectUrl = `${PUBLIC_SITE_URL}/?app=logboard`;
   const logoPublicUrl = `${PUBLIC_SITE_URL}/assets/Gemini_Generated_Image.jpeg`;
   const filename = `nashi-logboard-${jstDate}.png`;
 
   const baseEmbed = {
     title: `梨LogBoard スナップショット（${jstDate}）`,
-    url: PUBLIC_SITE_URL,
+    url: logboardDirectUrl,
     description: `累計投稿数: **${postCount}件**\nみんなも日常のひとこと・写真・手書きを気軽に貼ってみよう！`,
     color: 0x2e723c,
     thumbnail: { url: logoPublicUrl },
@@ -430,7 +432,7 @@ async function main() {
             style: 5,
             label: '梨LogBoard を開く',
             emoji: { name: '🍐' },
-            url: PUBLIC_SITE_URL,
+            url: logboardDirectUrl,
           },
         ],
       },
@@ -458,7 +460,7 @@ async function main() {
     const fallbackPayload = {
       username: '梨LogBoard 定期便',
       avatar_url: logoPublicUrl,
-      content: `現在の梨LogBoardをお届けします！\n🍐 梨LogBoard を開く → ${PUBLIC_SITE_URL}`,
+      content: `現在の梨LogBoardをお届けします！\n🍐 梨LogBoard を開く → ${logboardDirectUrl}`,
       embeds: [baseEmbed],
     };
     webhookRes = await fetch(DISCORD_WEBHOOK_URL, {

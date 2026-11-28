@@ -1,0 +1,1121 @@
+// src/features/arcade/games/slope/SlopeGame.ts
+// オリジナル3Dエンドレスランナー『Slope:梨 Edition』本体
+// ・固定タイムステップ物理（1/120秒）で 60Hz / 120Hz / 144Hz モニター間の速度差・すり抜けを完全防止
+// ・無料枠節約：10m未満の序盤落下や「ベスト未更新＆日次XP上限到達済み」はスコア送信をスキップし、未消費 session_id を再利用
+// ・離脱時は rAF / イベントリスナー / AudioContext / Three.js ジオメトリ＆マテリアル＆WebGLRenderer を100%解放
+
+import * as THREE from 'three';
+import { ApiError } from '../../../../api/edgeApi';
+import { startArcadeSession, submitArcadeScore } from '../../../../api/portalArcadeApi';
+import { ARCADE_CONFIG } from '../../../../config/arcadeConfig';
+import type { ArcadeSessionPayload, ArcadeSubmitResult } from '../../../../types/models';
+import { clearChildren, el } from '../../../../utils/dom';
+import { launchConfetti, showToast } from '../../../layout/ToastAndConfetti';
+import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
+import { SlopeAudio } from './SlopeAudio';
+import { SlopeCourseGenerator, type CourseSegment } from './SlopeCourseGenerator';
+
+const GAME_ID = 'slope_nashi';
+const FIXED_DT = 1 / 120; // 120Hz固定物理ステップ
+const MAX_FRAME_DT = 0.1; // タブ復帰やフレーム落ち時の暴走防止キャップ
+
+const BALL_RADIUS = 0.55;
+const GRAVITY = 34.0;
+const BASE_START_SPEED = 17.5;
+const MAX_BASE_SPEED = 40.5;
+const HARD_MAX_SPEED = 46.5; // サーバー許容上限82および理論50m/sより安全な余裕を持たせる
+const STEER_ACCEL = 54.0;
+const STEER_MAX_VX = 14.5;
+const STEER_DAMPING = 7.5;
+
+type PlayState = 'ready' | 'playing' | 'paused' | 'gameover' | 'fatal_error';
+
+interface CachedSession {
+  sessionId: string;
+  issuedAtMs: number;
+}
+
+function checkWebGLAvailable(): boolean {
+  try {
+    const testCanvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (testCanvas.getContext('webgl2') || testCanvas.getContext('webgl')),
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
+  let destroyed = false;
+  let playState: PlayState = 'ready';
+
+  let bestScore = ctx.initialBestScore;
+  let arcadeLevel = ctx.initialArcadeLevel;
+  let arcadeXp = ctx.initialArcadeXp;
+  let dailyXpEarned = ctx.dailyXpEarned;
+  const dailyXpLimit = ctx.dailyXpLimit;
+
+  // セッション再利用キャッシュ（序盤リトライ時の不要な通信をゼロにする）
+  let cachedSession: CachedSession | null = null;
+  let inFlightSessionPromise: Promise<ArcadeSessionPayload | null> | null = null;
+  let lastSubmitCompletedMs = 0;
+
+  // UIツリー構築（すべて textContent / el のみ）
+  const stageEl = el('div', { className: 'slope-stage' });
+  const canvasWrap = el('div', { className: 'slope-canvas-wrap' });
+
+  const scoreValueEl = el('span', {
+    className: 'text-2xl sm:text-3xl font-black text-[#E8FFAE] tabular-nums leading-none',
+    text: '0m',
+  });
+  const bestValueEl = el('span', {
+    className: 'text-xs font-bold text-[#F4C95D] tabular-nums',
+    text: `BEST ${bestScore}m`,
+  });
+  const speedValueEl = el('span', {
+    className: 'text-[11px] font-bold text-[#9BD9A8] tabular-nums',
+    text: 'SPD 18',
+  });
+
+  const audio = new SlopeAudio();
+
+  const muteBtn = el('button', {
+    className: 'arcade-nav-btn slope-hud-interactive',
+    text: audio.isMuted() ? '🔇 消音' : '🔊 効果音',
+    attrs: { type: 'button' },
+  });
+  muteBtn.addEventListener('click', () => {
+    const muted = audio.toggleMute();
+    muteBtn.textContent = muted ? '🔇 消音' : '🔊 効果音';
+  });
+
+  const pauseBtn = el('button', {
+    className: 'arcade-nav-btn slope-hud-interactive',
+    text: '⏸ 一時停止',
+    attrs: { type: 'button' },
+  });
+
+  const exitBtn = el('button', {
+    className: 'arcade-nav-btn slope-hud-interactive',
+    text: '← ロビーへ戻る',
+    attrs: { type: 'button' },
+  });
+  exitBtn.addEventListener('click', () => ctx.onExitToLobby());
+
+  const hudEl = el('div', {
+    className: 'slope-hud',
+    children: [
+      el('div', {
+        className: 'slope-pill flex flex-col gap-0.5',
+        children: [
+          scoreValueEl,
+          el('div', {
+            className: 'flex items-center gap-2.5 mt-0.5',
+            children: [bestValueEl, speedValueEl],
+          }),
+        ],
+      }),
+      el('div', {
+        className: 'flex items-center gap-1.5 flex-wrap justify-end',
+        children: [muteBtn, pauseBtn, exitBtn],
+      }),
+    ],
+  });
+
+  // スマホ向け左右タッチガイド
+  const touchHintEl = el('div', {
+    className: 'slope-touch-hint',
+    children: [
+      el('div', {
+        className: 'slope-pill text-xs font-black text-[#C7F99B]',
+        text: '◀ 左半分長押しで左へ',
+      }),
+      el('div', {
+        className: 'slope-pill text-xs font-black text-[#C7F99B]',
+        text: '右半分長押しで右へ ▶',
+      }),
+    ],
+  });
+
+  const overlayHost = el('div');
+
+  stageEl.appendChild(canvasWrap);
+  stageEl.appendChild(hudEl);
+  stageEl.appendChild(touchHintEl);
+  stageEl.appendChild(overlayHost);
+
+  clearChildren(ctx.container);
+  ctx.container.appendChild(stageEl);
+
+  // WebGL 非対応チェック
+  if (!checkWebGLAvailable()) {
+    playState = 'fatal_error';
+    renderFatalOverlay(
+      'お使いのブラウザ・端末で WebGL（3D描画）が有効になっていないため、『Slope:梨 Edition』を起動できませんでした。ブラウザのハードウェアアクセラレーション設定をご確認のうえ再度お試しください。',
+    );
+    return {
+      unmount: () => {
+        destroyed = true;
+        audio.dispose();
+        clearChildren(ctx.container);
+      },
+    };
+  }
+
+  // Three.js シーン初期化（軽量・シャドウ無効・DPR<=2キャップ）
+  let renderer: THREE.WebGLRenderer;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+  } catch {
+    playState = 'fatal_error';
+    renderFatalOverlay('3Dグラフィックスコンテキストの初期化に失敗しました。');
+    return {
+      unmount: () => {
+        destroyed = true;
+        audio.dispose();
+        clearChildren(ctx.container);
+      },
+    };
+  }
+
+  renderer.shadowMap.enabled = false;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x040906, 1);
+  canvasWrap.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x040906, 0.0115);
+
+  const camera = new THREE.PerspectiveCamera(64, 16 / 9, 0.2, 210);
+
+  const ambientLight = new THREE.AmbientLight(0xb9f5c8, 0.72);
+  const dirLight = new THREE.DirectionalLight(0xefffd8, 0.95);
+  dirLight.position.set(12, 28, 18);
+  scene.add(ambientLight, dirLight);
+
+  // 梨カラー3Dプレイヤーボール（ワイヤーフレーム二重構造で回転が視覚的に気持ちよく分かる設計）
+  const ballGroup = new THREE.Group();
+  const ballCoreGeo = new THREE.IcosahedronGeometry(BALL_RADIUS, 2);
+  const ballCoreMat = new THREE.MeshLambertMaterial({
+    color: 0x8fd14f,
+    emissive: 0x1d4d26,
+  });
+  const ballWireGeo = new THREE.IcosahedronGeometry(BALL_RADIUS * 1.015, 1);
+  const ballWireMat = new THREE.MeshBasicMaterial({
+    color: 0xe6ffad,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.65,
+  });
+  ballGroup.add(
+    new THREE.Mesh(ballCoreGeo, ballCoreMat),
+    new THREE.Mesh(ballWireGeo, ballWireMat),
+  );
+  scene.add(ballGroup);
+
+  const course = new SlopeCourseGenerator(scene);
+
+  // 物理状態変数
+  let ballX = 0;
+  let ballY = BALL_RADIUS;
+  let ballZ = 0;
+  let vx = 0;
+  let vy = 0;
+  let vz = BASE_START_SPEED;
+  let boostBonusSpeed = 0;
+  let grounded = true;
+
+  let simTimeSec = 0;
+  let activePlaySec = 0;
+  let maxDistanceMeters = 0;
+  let maxRecordedSpeed = BASE_START_SPEED;
+  let nextMilestoneMeters = 100;
+
+  let accumulator = 0;
+  let lastRafMs = 0;
+  let rafId: number | null = null;
+
+  // 入力状態（キーボード＆マルチタッチ両対応）
+  const keysHeld = new Set<string>();
+  const activeTouches = new Map<number, 'left' | 'right'>();
+
+  function getSteerAxis(): number {
+    let left = keysHeld.has('ArrowLeft') || keysHeld.has('KeyA');
+    let right = keysHeld.has('ArrowRight') || keysHeld.has('KeyD');
+    for (const side of activeTouches.values()) {
+      if (side === 'left') left = true;
+      if (side === 'right') right = true;
+    }
+    if (left && !right) return -1;
+    if (right && !left) return 1;
+    return 0;
+  }
+
+  function clearInputs(): void {
+    keysHeld.clear();
+    activeTouches.clear();
+  }
+
+  function syncViewportSize(): void {
+    const w = Math.max(1, stageEl.clientWidth || window.innerWidth);
+    const h = Math.max(1, stageEl.clientHeight || window.innerHeight);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  // セッション確保（有効な未消費セッションがあれば再利用）
+  function ensurePlaySession(): Promise<ArcadeSessionPayload | null> {
+    const reuseLimitMs = ARCADE_CONFIG.clientSessionReuseMinutes * 60_000;
+    if (cachedSession && Date.now() - cachedSession.issuedAtMs < reuseLimitMs) {
+      return Promise.resolve({
+        session_id: cachedSession.sessionId,
+        game_id: GAME_ID,
+        issued_at: new Date(cachedSession.issuedAtMs).toISOString(),
+      });
+    }
+    if (inFlightSessionPromise) return inFlightSessionPromise;
+
+    inFlightSessionPromise = startArcadeSession(GAME_ID)
+      .then((res) => {
+        cachedSession = {
+          sessionId: res.session_id,
+          issuedAtMs: Date.now(),
+        };
+        return res;
+      })
+      .catch((err) => {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          ctx.onAuthError(err);
+        }
+        return null;
+      })
+      .finally(() => {
+        inFlightSessionPromise = null;
+      });
+
+    return inFlightSessionPromise;
+  }
+
+  function resetPhysicsForRun(): void {
+    course.reset();
+    ballX = 0;
+    ballY = BALL_RADIUS + 0.05;
+    ballZ = 0;
+    vx = 0;
+    vy = 0;
+    vz = BASE_START_SPEED;
+    boostBonusSpeed = 0;
+    grounded = true;
+
+    simTimeSec = 0;
+    activePlaySec = 0;
+    maxDistanceMeters = 0;
+    maxRecordedSpeed = BASE_START_SPEED;
+    nextMilestoneMeters = 100;
+    accumulator = 0;
+
+    ballGroup.position.set(ballX, ballY, ballZ);
+    ballGroup.rotation.set(0, 0, 0);
+
+    camera.fov = 64;
+    camera.updateProjectionMatrix();
+    camera.position.set(0, ballY + 3.7, ballZ + 6.8);
+    camera.lookAt(0, ballY - 1.4, ballZ - 12);
+
+    scoreValueEl.textContent = '0m';
+    speedValueEl.textContent = `SPD ${Math.round(vz)}`;
+    touchHintEl.style.opacity = '0.6';
+  }
+
+  function startRun(): void {
+    if (destroyed || playState === 'fatal_error') return;
+    audio.unlock();
+    audio.playStart();
+    clearInputs();
+    resetPhysicsForRun();
+    playState = 'playing';
+    pauseBtn.textContent = '⏸ 一時停止';
+    clearChildren(overlayHost);
+    void ensurePlaySession();
+  }
+
+  function pauseGame(): void {
+    if (playState !== 'playing') return;
+    playState = 'paused';
+    clearInputs();
+    pauseBtn.textContent = '▶ 再開';
+    renderPauseOverlay();
+  }
+
+  function resumeGame(): void {
+    if (playState !== 'paused') return;
+    clearInputs();
+    lastRafMs = performance.now();
+    playState = 'playing';
+    pauseBtn.textContent = '⏸ 一時停止';
+    clearChildren(overlayHost);
+  }
+
+  pauseBtn.addEventListener('click', () => {
+    if (playState === 'playing') {
+      pauseGame();
+    } else if (playState === 'paused') {
+      resumeGame();
+    }
+  });
+
+  function triggerGameOver(): void {
+    if (playState === 'gameover') return;
+    playState = 'gameover';
+    clearInputs();
+    audio.playCrash();
+
+    const finalScore = Math.floor(maxDistanceMeters);
+    const finalDurationMs = Math.max(1, Math.round(activePlaySec * 1000));
+    const finalMaxSpeed = Math.min(HARD_MAX_SPEED, Math.round(maxRecordedSpeed * 10) / 10);
+
+    renderGameOverOverlay(finalScore, finalDurationMs, finalMaxSpeed);
+  }
+
+  function stepPhysics(dt: number): void {
+    simTimeSec += dt;
+    activePlaySec += dt;
+
+    // 距離に応じて滑らかに基礎速度が上昇
+    const distanceFactor = Math.min(1, maxDistanceMeters / 1100);
+    const targetBaseSpeed =
+      BASE_START_SPEED + (MAX_BASE_SPEED - BASE_START_SPEED) * Math.pow(distanceFactor, 0.78);
+
+    boostBonusSpeed = Math.max(0, boostBonusSpeed - dt * 5.2);
+    vz = Math.min(HARD_MAX_SPEED, targetBaseSpeed + boostBonusSpeed);
+    if (vz > maxRecordedSpeed) {
+      maxRecordedSpeed = vz;
+    }
+
+    // 横ステアリング物理
+    const steer = getSteerAxis();
+    if (steer !== 0) {
+      vx += steer * STEER_ACCEL * dt;
+      vx = Math.max(-STEER_MAX_VX, Math.min(STEER_MAX_VX, vx));
+    } else {
+      vx *= Math.max(0, 1 - STEER_DAMPING * dt);
+    }
+
+    // 前進＆横移動
+    ballZ -= vz * dt;
+    ballX += vx * dt;
+    vy -= GRAVITY * dt;
+    ballY += vy * dt;
+
+    // ボールの視覚的な転がり回転
+    ballGroup.rotation.x -= (vz * dt) / BALL_RADIUS;
+    ballGroup.rotation.z -= (vx * dt) / (BALL_RADIUS * 1.3);
+
+    // コースと障害物の更新
+    course.update(ballZ, ballY, vz, simTimeSec);
+
+    // 1. 床セグメント接地＆バンク傾斜判定
+    grounded = false;
+    let lowestNearbySurfaceY = ballY;
+    let foundNearbySeg = false;
+
+    for (const seg of course.getActiveSegments()) {
+      if (!seg.active) continue;
+      if (ballZ <= seg.zStart + 6 && ballZ >= seg.zEnd - 6) {
+        if (!foundNearbySeg || seg.yEnd < lowestNearbySurfaceY) {
+          lowestNearbySurfaceY = seg.yEnd;
+          foundNearbySeg = true;
+        }
+      }
+
+      if (ballZ > seg.zStart + BALL_RADIUS * 0.35 || ballZ < seg.zEnd - BALL_RADIUS * 0.35) {
+        continue;
+      }
+
+      const { surfaceY, localX } = course.getSegmentSurfaceAtZ(seg, ballZ, ballX);
+      const halfWidth = seg.width * 0.5;
+
+      // 横幅内判定（エッジギリギリでの自然な落下境界）
+      if (Math.abs(localX) <= halfWidth + BALL_RADIUS * 0.28) {
+        const footY = ballY - BALL_RADIUS;
+        if (footY <= surfaceY + 0.22 && footY >= surfaceY - 0.95 && vy <= 3.0) {
+          ballY = surfaceY + BALL_RADIUS;
+          // 下り坂に沿って浮き上がらず吸い付く下向き速度成分
+          const slopeDownVy = -vz * ((seg.yStart - seg.yEnd) / seg.length);
+          vy = Math.min(0, slopeDownVy);
+          grounded = true;
+
+          // バンク傾斜による自然な横重力成分
+          if (seg.rollAngle !== 0) {
+            vx -= Math.sin(seg.rollAngle) * GRAVITY * 0.42 * dt;
+          }
+          break;
+        }
+      }
+    }
+
+    // 2. ジャンプ台・加速パッド接触判定
+    for (const pad of course.getActivePads()) {
+      if (!pad.active || pad.triggered) continue;
+      if (Math.abs(ballZ - pad.zCenter) > pad.depth * 0.5 + BALL_RADIUS * 0.6) continue;
+
+      const parentSeg = course
+        .getActiveSegments()
+        .find((s) => s.active && s.id === pad.segmentId);
+      if (!parentSeg) continue;
+
+      const padWorldX = parentSeg.centerX + pad.localX;
+      if (Math.abs(ballX - padWorldX) <= pad.width * 0.5 + BALL_RADIUS * 0.5 && grounded) {
+        pad.triggered = true;
+        if (pad.kind === 'jump') {
+          vy = 13.2;
+          grounded = false;
+          audio.playJump();
+        } else {
+          boostBonusSpeed = Math.min(6.0, boostBonusSpeed + 5.5);
+          audio.playBoost();
+        }
+      }
+    }
+
+    // 3. 赤い障害物ブロックとの高精度 Sphere-vs-OBB 当たり判定（120Hzなのでトンネリングなし）
+    for (const obs of course.getActiveObstacles()) {
+      if (!obs.active) continue;
+      const dz = ballZ - obs.zCenter;
+      const halfD = obs.depth * 0.5;
+      if (Math.abs(dz) > halfD + BALL_RADIUS) continue;
+
+      const parentSeg: CourseSegment | undefined = course
+        .getActiveSegments()
+        .find((s) => s.active && s.id === obs.segmentId);
+      if (!parentSeg) continue;
+
+      // 障害物中心からの相対ベクトルをセグメントのバンク角で逆回転しローカルAABB判定
+      const dxWorld = ballX - obs.mesh.position.x;
+      const dyWorld = ballY - obs.mesh.position.y;
+      const cosR = Math.cos(-parentSeg.rollAngle);
+      const sinR = Math.sin(-parentSeg.rollAngle);
+      const localDx = dxWorld * cosR - dyWorld * sinR;
+      const localDy = dxWorld * sinR + dyWorld * cosR;
+
+      const halfW = obs.width * 0.5;
+      const halfH = obs.height * 0.5;
+
+      const closestX = Math.max(-halfW, Math.min(halfW, localDx));
+      const closestY = Math.max(-halfH, Math.min(halfH, localDy));
+      const closestZ = Math.max(-halfD, Math.min(halfD, dz));
+
+      const distSq =
+        (localDx - closestX) ** 2 +
+        (localDy - closestY) ** 2 +
+        (dz - closestZ) ** 2;
+
+      const hitRadius = BALL_RADIUS * 0.84;
+      if (distSq < hitRadius * hitRadius) {
+        triggerGameOver();
+        return;
+      }
+    }
+
+    // 4. 奈落落下判定
+    if (foundNearbySeg && ballY < lowestNearbySurfaceY - 11.5) {
+      triggerGameOver();
+      return;
+    }
+    if (!foundNearbySeg && ballY < -5000) {
+      triggerGameOver();
+      return;
+    }
+
+    // スコア更新＆100mごとのマイルストーン効果音
+    const currentDist = Math.max(0, -ballZ);
+    if (currentDist > maxDistanceMeters) {
+      maxDistanceMeters = currentDist;
+      if (maxDistanceMeters >= nextMilestoneMeters) {
+        nextMilestoneMeters += 100;
+        audio.playMilestone();
+      }
+    }
+
+    if (activePlaySec > 3.5) {
+      touchHintEl.style.opacity = '0.22';
+    }
+  }
+
+  function updateCameraAndHud(dt: number): void {
+    ballGroup.position.set(ballX, ballY, ballZ);
+
+    // スピードに連動した自然なFOV拡大と滑らかな追従カメラ
+    const speedRatio = Math.min(1, (vz - BASE_START_SPEED) / (HARD_MAX_SPEED - BASE_START_SPEED));
+    const targetFov = 63 + speedRatio * 11;
+    if (Math.abs(camera.fov - targetFov) > 0.05) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+    }
+
+    const desiredCamX = ballX * 0.72;
+    const desiredCamY = ballY + 3.45;
+    const desiredCamZ = ballZ + 6.6;
+
+    const smooth = Math.min(1, dt * 14);
+    camera.position.x += (desiredCamX - camera.position.x) * smooth;
+    camera.position.y += (desiredCamY - camera.position.y) * smooth;
+    camera.position.z = desiredCamZ;
+    camera.lookAt(ballX * 0.55, ballY - 1.5, ballZ - 12.5);
+
+    const shownScore = Math.floor(maxDistanceMeters);
+    scoreValueEl.textContent = `${shownScore}m`;
+    speedValueEl.textContent = `SPD ${Math.round(vz)}`;
+  }
+
+  // オーバーレイUI群（Start / Pause / GameOver / FatalError）
+  function renderReadyOverlay(): void {
+    clearChildren(overlayHost);
+    const startBtn = el('button', {
+      className: 'arcade-play-btn text-base py-3',
+      text: '▶ スタート（Space / タップ）',
+      attrs: { type: 'button' },
+    });
+    startBtn.addEventListener('click', startRun);
+
+    const lobbyBtn = el('button', {
+      className: 'arcade-rank-btn',
+      text: '← 梨Arcade ロビーへ戻る',
+      attrs: { type: 'button' },
+    });
+    lobbyBtn.addEventListener('click', () => ctx.onExitToLobby());
+
+    overlayHost.appendChild(
+      el('div', {
+        className: 'slope-overlay',
+        children: [
+          el('div', {
+            className: 'slope-dialog text-center',
+            children: [
+              el('span', {
+                className:
+                  'self-center rounded-full bg-[#163822] border border-[#85C850] px-3 py-0.5 text-[11px] font-black text-[#C7F99B]',
+                text: 'ORIGINAL 3D ENDLESS RUNNER',
+              }),
+              el('h2', {
+                className: 'text-2xl font-black arcade-neon-sign',
+                text: 'Slope:梨 Edition',
+              }),
+              el('p', {
+                className: 'text-xs text-[#CDEBD5] leading-relaxed',
+                text: '加速し続けるネオンスロープを転がり、赤い障害物やエッジ落下を避けて最長到達距離を目指しましょう！黄色パッドは大ジャンプ、水色パッドは加速します。',
+              }),
+              el('div', {
+                className:
+                  'rounded-xl bg-[#07120C] border border-[#244931] p-3 text-left text-xs font-bold text-[#AEE0BB] flex flex-col gap-1',
+                children: [
+                  el('p', { text: '💻 PC操作: ← → キー または A / D キー（Pで一時停止）' }),
+                  el('p', { text: '📱 スマホ操作: 画面の左半分 / 右半分をタッチ押し続け' }),
+                  el('p', {
+                    className: 'text-[#F4C95D] mt-0.5',
+                    text: `🏆 現在の自己ベスト: ${bestScore}m ｜ Arcade Lv.${arcadeLevel}`,
+                  }),
+                ],
+              }),
+              startBtn,
+              lobbyBtn,
+            ],
+          }),
+        ],
+      }),
+    );
+  }
+
+  function renderPauseOverlay(): void {
+    clearChildren(overlayHost);
+    const resumeBtn = el('button', {
+      className: 'arcade-play-btn',
+      text: '▶ ゲームを再開する',
+      attrs: { type: 'button' },
+    });
+    resumeBtn.addEventListener('click', resumeGame);
+
+    const retryBtn = el('button', {
+      className: 'arcade-rank-btn',
+      text: '↻ 最初からやり直す',
+      attrs: { type: 'button' },
+    });
+    retryBtn.addEventListener('click', startRun);
+
+    const lobbyBtn = el('button', {
+      className: 'arcade-rank-btn',
+      text: '← ロビーへ戻る',
+      attrs: { type: 'button' },
+    });
+    lobbyBtn.addEventListener('click', () => ctx.onExitToLobby());
+
+    overlayHost.appendChild(
+      el('div', {
+        className: 'slope-overlay',
+        children: [
+          el('div', {
+            className: 'slope-dialog text-center',
+            children: [
+              el('h2', {
+                className: 'text-xl font-black arcade-neon-sign',
+                text: '⏸ PAUSED（一時停止中）',
+              }),
+              el('p', {
+                className: 'text-xs font-bold text-[#B3DAC0]',
+                text: `現在距離: ${Math.floor(maxDistanceMeters)}m`,
+              }),
+              resumeBtn,
+              retryBtn,
+              lobbyBtn,
+            ],
+          }),
+        ],
+      }),
+    );
+  }
+
+  function renderGameOverOverlay(
+    finalScore: number,
+    finalDurationMs: number,
+    finalMaxSpeed: number,
+  ): void {
+    clearChildren(overlayHost);
+
+    const statusBox = el('div', {
+      className:
+        'rounded-xl bg-[#07120C] border border-[#285237] p-3 text-xs font-bold text-[#CBEAD3] flex flex-col gap-1',
+      children: [el('p', { text: '記録を確認しています...' })],
+    });
+
+    const retryBtn = el('button', {
+      className: 'arcade-play-btn text-base py-3',
+      text: '↻ もう一度プレイ（Space / Enter）',
+      attrs: { type: 'button' },
+    });
+    retryBtn.addEventListener('click', startRun);
+
+    const lobbyBtn = el('button', {
+      className: 'arcade-rank-btn',
+      text: '← 梨Arcade ロビーへ戻る',
+      attrs: { type: 'button' },
+    });
+    lobbyBtn.addEventListener('click', () => ctx.onExitToLobby());
+
+    overlayHost.appendChild(
+      el('div', {
+        className: 'slope-overlay',
+        children: [
+          el('div', {
+            className: 'slope-dialog text-center',
+            children: [
+              el('span', {
+                className:
+                  'self-center rounded-full bg-[#3A1016] border border-[#FF6B7A] px-3 py-0.5 text-[11px] font-black text-[#FFB3BC]',
+                text: 'GAME OVER',
+              }),
+              el('div', {
+                className: 'flex flex-col gap-0.5',
+                children: [
+                  el('span', {
+                    className: 'text-xs font-bold text-[#9CC7A8]',
+                    text: '到達距離スコア',
+                  }),
+                  el('p', {
+                    className: 'text-4xl font-black text-[#E8FFAE] tabular-nums',
+                    text: `${finalScore}m`,
+                  }),
+                ],
+              }),
+              statusBox,
+              retryBtn,
+              lobbyBtn,
+            ],
+          }),
+        ],
+      }),
+    );
+
+    void handleScoreSubmission(finalScore, finalDurationMs, finalMaxSpeed, statusBox);
+  }
+
+  async function handleScoreSubmission(
+    finalScore: number,
+    finalDurationMs: number,
+    finalMaxSpeed: number,
+    statusBox: HTMLElement,
+  ): Promise<void> {
+    const minValid = ARCADE_CONFIG.games.slope_nashi?.minValidScore ?? 10;
+
+    // 節約ルール1: 10m未満 または 0.85秒未満の序盤即落下は送信スキップし、未消費セッションを次回へ温存
+    if (finalScore < minValid || finalDurationMs < 850) {
+      clearChildren(statusBox);
+      statusBox.appendChild(
+        el('p', {
+          className: 'text-[#A8CFB3]',
+          text: `${minValid}m 未満のため記録送信をスキップしました（すぐリトライできます）。`,
+        }),
+      );
+      return;
+    }
+
+    // 節約ルール2: 自己ベスト未更新 かつ 本日のArcade XP上限に到達済みの場合は不要通信をスキップ
+    if (finalScore <= bestScore && dailyXpEarned >= dailyXpLimit) {
+      clearChildren(statusBox);
+      statusBox.appendChild(
+        el('p', {
+          className: 'text-[#A8CFB3]',
+          text: `本日の獲得XP上限（${dailyXpLimit}pt）到達済み＆自己ベスト（${bestScore}m）未更新のため通信を省略しました。`,
+        }),
+      );
+      return;
+    }
+
+    clearChildren(statusBox);
+    statusBox.appendChild(
+      el('p', { className: 'text-[#C7F99B]', text: 'サーバーへスコアを送信しています...' }),
+    );
+
+    const session = await ensurePlaySession();
+    if (destroyed) return;
+
+    if (!session) {
+      clearChildren(statusBox);
+      statusBox.appendChild(
+        el('p', {
+          className: 'text-[#FFD599]',
+          text: 'プレイセッションの発行に失敗したため記録を保存できませんでした（DBマイグレーション適用後に保存されます）。',
+        }),
+      );
+      return;
+    }
+
+    // 5秒レート制限に引っかからないよう直前送信から5.2秒未満なら残り時間だけ待機
+    const sinceLastSubmit = Date.now() - lastSubmitCompletedMs;
+    if (lastSubmitCompletedMs > 0 && sinceLastSubmit < 5200) {
+      await new Promise((r) => window.setTimeout(r, 5200 - sinceLastSubmit));
+      if (destroyed) return;
+    }
+
+    // 消費確定のためキャッシュを破棄
+    cachedSession = null;
+
+    try {
+      const response = await submitArcadeScore({
+        gameId: GAME_ID,
+        sessionId: session.session_id,
+        score: finalScore,
+        durationMs: finalDurationMs,
+        metrics: { maxSpeed: finalMaxSpeed },
+      });
+      lastSubmitCompletedMs = Date.now();
+      if (destroyed) return;
+
+      const res: ArcadeSubmitResult = response.result;
+      bestScore = res.best_score;
+      arcadeLevel = res.new_level;
+      arcadeXp = res.arcade_xp;
+      dailyXpEarned = res.daily_xp_earned;
+      bestValueEl.textContent = `BEST ${bestScore}m`;
+
+      if (response.dashboard) {
+        ctx.onDashboardUpdated(response.dashboard);
+      } else {
+        ctx.onBestOrXpUpdated({
+          bestScore,
+          arcadeLevel,
+          arcadeXp,
+          dailyXpEarned,
+        });
+      }
+
+      if (res.leveled_up) {
+        audio.playLevelUp();
+        launchConfetti();
+        showToast(`Arcade Lv.${res.new_level} にレベルアップしました！`, 'success', 4500);
+      } else if (res.is_new_best) {
+        launchConfetti();
+      }
+
+      clearChildren(statusBox);
+      if (res.is_new_best) {
+        statusBox.appendChild(
+          el('p', {
+            className: 'text-sm font-black text-[#F4C95D]',
+            text: `🎉 NEW RECORD！ 自己ベスト ${res.best_score}m を達成！`,
+          }),
+        );
+      } else {
+        statusBox.appendChild(
+          el('p', {
+            className: 'text-[#B5DEC0]',
+            text: `自己ベスト: ${res.best_score}m`,
+          }),
+        );
+      }
+
+      const bonusParts: string[] = [];
+      if (res.first_play_bonus_xp > 0) {
+        bonusParts.push(`初プレイ +${res.first_play_bonus_xp}pt`);
+      }
+      if (res.new_best_bonus_xp > 0) {
+        bonusParts.push(`自己ベスト更新 +${res.new_best_bonus_xp}pt`);
+      }
+      const bonusSuffix = bonusParts.length > 0 ? `（${bonusParts.join(' / ')} 含む）` : '';
+
+      statusBox.appendChild(
+        el('p', {
+          className: 'text-[#C7F99B]',
+          text: res.daily_xp_capped && res.gained_xp === 0
+            ? `本日の獲得XP上限（${res.daily_xp_limit}pt）に達しています`
+            : `獲得 Arcade XP: +${res.gained_xp}pt ${bonusSuffix}`,
+        }),
+      );
+      statusBox.appendChild(
+        el('p', {
+          className: 'text-[11px] text-[#8EC29B]',
+          text: `現在 Arcade Lv.${res.new_level}（累計 ${res.arcade_xp}pt ｜ 本日 ${res.daily_xp_earned}/${res.daily_xp_limit}pt）`,
+        }),
+      );
+    } catch (err) {
+      if (destroyed) return;
+      clearChildren(statusBox);
+
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        const reauthBtn = el('button', {
+          className: 'mt-1 rounded-lg bg-[#2E723C] text-white px-3 py-1.5 text-xs font-black',
+          text: 'ログイン画面で確認する',
+          attrs: { type: 'button' },
+        });
+        reauthBtn.addEventListener('click', () => ctx.onAuthError(err));
+
+        statusBox.appendChild(
+          el('p', {
+            className: 'text-[#FFB8C0]',
+            text: 'メンバー所属確認の有効期限が切れているためスコアを保存できませんでした。再ログインすると保存できるようになります。',
+          }),
+        );
+        statusBox.appendChild(reauthBtn);
+        return;
+      }
+
+      statusBox.appendChild(
+        el('p', {
+          className: 'text-[#FFD599]',
+          text: '通信エラーによりスコアを保存できませんでした。もう一度お試しください。',
+        }),
+      );
+    }
+  }
+
+  function renderFatalOverlay(message: string): void {
+    clearChildren(overlayHost);
+    const backBtn = el('button', {
+      className: 'arcade-play-btn',
+      text: '← 梨Arcade ロビーへ戻る',
+      attrs: { type: 'button' },
+    });
+    backBtn.addEventListener('click', () => ctx.onExitToLobby());
+
+    overlayHost.appendChild(
+      el('div', {
+        className: 'slope-overlay',
+        children: [
+          el('div', {
+            className: 'slope-dialog text-center',
+            children: [
+              el('h2', {
+                className: 'text-lg font-black text-[#FFB3BC]',
+                text: '3D描画を開始できません',
+              }),
+              el('p', {
+                className: 'text-xs text-[#DCEFE0] leading-relaxed',
+                text: message,
+              }),
+              backBtn,
+            ],
+          }),
+        ],
+      }),
+    );
+  }
+
+  // イベントリスナー登録（離脱時にすべて解除）
+  const onKeyDown = (e: KeyboardEvent) => {
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') {
+      return;
+    }
+
+    if (
+      e.code === 'ArrowLeft' ||
+      e.code === 'ArrowRight' ||
+      e.code === 'ArrowUp' ||
+      e.code === 'ArrowDown' ||
+      e.code === 'Space'
+    ) {
+      e.preventDefault();
+    }
+
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (playState === 'ready' || playState === 'gameover') {
+        startRun();
+        return;
+      }
+    }
+
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+      if (playState === 'playing') {
+        pauseGame();
+        return;
+      }
+      if (playState === 'paused' && e.code === 'KeyP') {
+        resumeGame();
+        return;
+      }
+    }
+
+    if (playState === 'playing') {
+      keysHeld.add(e.code);
+    }
+  };
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    keysHeld.delete(e.code);
+  };
+
+  const updatePointerSide = (pointerId: number, clientX: number) => {
+    const rect = canvasWrap.getBoundingClientRect();
+    const midX = rect.left + rect.width * 0.5;
+    activeTouches.set(pointerId, clientX < midX ? 'left' : 'right');
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    if (playState !== 'playing') return;
+    e.preventDefault();
+    audio.unlock();
+    updatePointerSide(e.pointerId, e.clientX);
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (playState !== 'playing' || !activeTouches.has(e.pointerId)) return;
+    updatePointerSide(e.pointerId, e.clientX);
+  };
+
+  const onPointerEnd = (e: PointerEvent) => {
+    activeTouches.delete(e.pointerId);
+  };
+
+  const onContextMenu = (e: Event) => {
+    e.preventDefault();
+  };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState !== 'visible') {
+      clearInputs();
+      if (playState === 'playing') {
+        pauseGame();
+      }
+    }
+  };
+
+  const onWindowBlur = () => {
+    clearInputs();
+  };
+
+  const onWebglContextLost = (e: Event) => {
+    e.preventDefault();
+    clearInputs();
+    playState = 'fatal_error';
+    renderFatalOverlay(
+      '端末のグラフィックスメモリ保護により WebGL コンテキストが切断されました。ロビーへ戻ってから再度起動してください。',
+    );
+  };
+
+  window.addEventListener('keydown', onKeyDown, { passive: false });
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('resize', syncViewportSize);
+  window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
+  canvasWrap.addEventListener('pointerdown', onPointerDown, { passive: false });
+  canvasWrap.addEventListener('pointermove', onPointerMove, { passive: true });
+  canvasWrap.addEventListener('pointerup', onPointerEnd);
+  canvasWrap.addEventListener('pointercancel', onPointerEnd);
+  stageEl.addEventListener('contextmenu', onContextMenu);
+  renderer.domElement.addEventListener('webglcontextlost', onWebglContextLost);
+
+  // 初期セットアップ＆メイン描画ループ
+  syncViewportSize();
+  resetPhysicsForRun();
+  renderReadyOverlay();
+
+  const animate = (nowMs: number) => {
+    if (destroyed) return;
+    rafId = window.requestAnimationFrame(animate);
+
+    if (lastRafMs === 0) {
+      lastRafMs = nowMs;
+    }
+    const rawDt = Math.max(0, (nowMs - lastRafMs) / 1000);
+    lastRafMs = nowMs;
+    const clampedDt = Math.min(MAX_FRAME_DT, rawDt);
+
+    if (playState === 'playing') {
+      accumulator += clampedDt;
+      while (accumulator >= FIXED_DT && playState === 'playing') {
+        stepPhysics(FIXED_DT);
+        accumulator -= FIXED_DT;
+      }
+      updateCameraAndHud(clampedDt);
+    } else if (playState === 'ready') {
+      // 待機画面でもボールをゆっくり自転させて3D感を演出
+      ballGroup.rotation.y += clampedDt * 0.9;
+    }
+
+    if (playState !== 'fatal_error') {
+      renderer.render(scene, camera);
+    }
+  };
+
+  rafId = window.requestAnimationFrame(animate);
+
+  return {
+    unmount: () => {
+      destroyed = true;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('resize', syncViewportSize);
+      window.removeEventListener('blur', onWindowBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+
+      canvasWrap.removeEventListener('pointerdown', onPointerDown);
+      canvasWrap.removeEventListener('pointermove', onPointerMove);
+      canvasWrap.removeEventListener('pointerup', onPointerEnd);
+      canvasWrap.removeEventListener('pointercancel', onPointerEnd);
+      stageEl.removeEventListener('contextmenu', onContextMenu);
+      renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
+
+      audio.dispose();
+      course.dispose();
+      ballCoreGeo.dispose();
+      ballCoreMat.dispose();
+      ballWireGeo.dispose();
+      ballWireMat.dispose();
+      scene.clear();
+      renderer.dispose();
+
+      clearChildren(ctx.container);
+    },
+  };
+}

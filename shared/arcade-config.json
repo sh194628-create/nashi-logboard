@@ -1,0 +1,27 @@
+{
+  "levelThresholds": [0, 50, 120, 220, 350, 520, 720, 960, 1240, 1560],
+  "levelOverflowStepXp": 350,
+  "dailyXpLimit": 300,
+  "dailyFirstPlayBonusXp": 15,
+  "newBestBonusXp": 15,
+  "submitCooldownSeconds": 5,
+  "sessionTtlMinutes": 30,
+  "clientSessionReuseMinutes": 25,
+  "games": {
+    "slope_nashi": {
+      "gameId": "slope_nashi",
+      "title": "Slope:梨 Edition",
+      "scoreOrder": "desc",
+      "scoreUnit": "m",
+      "minValidScore": 10,
+      "maxScore": 999999,
+      "maxDurationMs": 1800000,
+      "maxTheoreticalScorePerSec": 50,
+      "theoreticalScoreBuffer": 30,
+      "maxAllowedSpeed": 82,
+      "xpDivisor": 25,
+      "minPlayXp": 2,
+      "maxPlayXp": 40
+    }
+  }
+}

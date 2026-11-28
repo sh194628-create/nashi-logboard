@@ -13,9 +13,11 @@
     "check:all": "npm run check:config && npm run typecheck && npm run build && npm run check:secrets"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.49.1"
+    "@supabase/supabase-js": "^2.49.1",
+    "three": "0.173.0"
   },
   "devDependencies": {
+    "@types/three": "0.173.0",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",

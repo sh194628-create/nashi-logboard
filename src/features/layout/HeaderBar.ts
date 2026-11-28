@@ -1,4 +1,5 @@
 import { ENV } from '../../config/env';
+import { DISPLAY_VERSION } from '../../config/version';
 import type { UserProfile } from '../../types/models';
 import { el } from '../../utils/dom';
 import type { ThemeMode } from '../../utils/theme';
@@ -9,6 +10,7 @@ export function renderHeaderBar(params: {
   hasUnreadChangelog: boolean;
   theme: ThemeMode;
   realtimeConnected: boolean;
+  onOpenPortal: () => void;
   onToggleTheme: () => void;
   onRefresh: () => void;
   onOpenArchive: () => void;
@@ -20,6 +22,22 @@ export function renderHeaderBar(params: {
     className: 'brand-logo-img w-9 h-9 rounded-lg shrink-0',
     attrs: { src: ENV.logoUrl, alt: '梨LogBoard ロゴ' },
   });
+
+  const portalBtn = el('button', {
+    className:
+      'rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 py-1.5 text-xs font-black text-nashi-800 transition flex items-center gap-1',
+    text: '🍐 梨Portal',
+    attrs: { type: 'button', title: '梨Portal（システム切替・レベル確認）を開く' },
+  });
+  portalBtn.addEventListener('click', params.onOpenPortal);
+
+  const mobilePortalBtn = el('button', {
+    className:
+      'rounded-xl bg-nashi-100 border border-nashi-300 px-2 py-1 text-xs font-black text-nashi-800 transition',
+    text: '🍐',
+    attrs: { type: 'button', title: '梨Portalを開く', 'aria-label': '梨Portalを開く' },
+  });
+  mobilePortalBtn.addEventListener('click', params.onOpenPortal);
 
   const themeBtn = el('button', {
     className:
@@ -137,7 +155,7 @@ export function renderHeaderBar(params: {
                   }),
                   el('span', {
                     className: 'text-[10px] font-bold text-beige-700',
-                    text: params.latestVersion,
+                    text: DISPLAY_VERSION,
                   }),
                   liveBadge,
                 ],
@@ -153,12 +171,13 @@ export function renderHeaderBar(params: {
       // PC用メニュー
       el('nav', {
         className: 'pc-only items-center gap-2',
-        children: [themeBtn, refreshBtn, archiveBtn, changelogBtn, logoutBtn],
+        children: [portalBtn, themeBtn, refreshBtn, archiveBtn, changelogBtn, logoutBtn],
       }),
-      // スマホ用ピル＋テーマ切替＋スライドシート起動
+      // スマホ用ピル＋Portal導線＋テーマ切替＋スライドシート起動
       el('div', {
         className: 'mobile-only shrink-0 items-center gap-1.5 whitespace-nowrap',
         children: [
+          mobilePortalBtn,
           mobileThemeBtn,
           el('span', {
             className:

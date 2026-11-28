@@ -1,3 +1,4 @@
+import { DISPLAY_VERSION } from '../config/version';
 import type {
   BoardDataPayload,
   BoardPost,
@@ -48,7 +49,7 @@ const initialState: AppState = {
   recentLogs: [],
   rankings: null,
   storageUsage: null,
-  latestVersion: 'v1.0.0',
+  latestVersion: DISPLAY_VERSION,
   inspectedPostId: null,
   draft: null,
   sidebarTab: 'logs',
