@@ -4,6 +4,7 @@
 import { ENV } from '../config/env';
 import { ApiError } from './edgeApi';
 import { getSupabaseClient } from './supabaseClient';
+import type { EquippedCosmetics } from '../config/rewards';
 import type {
   ArcadeDashboardPayload,
   ArcadeSessionPayload,
@@ -92,4 +93,23 @@ export async function submitArcadeScore(params: {
       },
     },
   );
+}
+
+export async function saveEquippedCosmetics(
+  patch: Partial<EquippedCosmetics>,
+): Promise<{
+  equipped_cosmetics: EquippedCosmetics;
+  logboard_level: number;
+  arcade_level: number;
+}> {
+  return requestEdgeJson<{
+    equipped_cosmetics: EquippedCosmetics;
+    logboard_level: number;
+    arcade_level: number;
+  }>('update-cosmetics', {
+    method: 'POST',
+    body: {
+      equipped_cosmetics: patch,
+    },
+  });
 }

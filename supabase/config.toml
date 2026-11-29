@@ -47,3 +47,9 @@ verify_jwt = false
 
 [functions.arcade-play]
 verify_jwt = false
+
+[functions.update-cosmetics]
+verify_jwt = false
+
+[functions.arcade-icchi]
+verify_jwt = false

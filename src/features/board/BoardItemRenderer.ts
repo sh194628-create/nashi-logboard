@@ -2,6 +2,50 @@ import { GAME_CONFIG } from '../../config/gameConfig';
 import type { BoardPost, DraftPost } from '../../types/models';
 import { clearChildren, el } from '../../utils/dom';
 
+function applyStickyPattern(card: HTMLElement, pattern: string | undefined): void {
+  switch (pattern) {
+    case 'grid':
+      card.style.backgroundImage =
+        'linear-gradient(to right, rgba(60,100,150,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(60,100,150,0.12) 1px, transparent 1px)';
+      card.style.backgroundSize = '18px 18px';
+      break;
+    case 'lined':
+      card.style.backgroundImage =
+        'repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, rgba(120,100,80,0.22) 28px)';
+      break;
+    case 'dots':
+      card.style.backgroundImage =
+        'radial-gradient(rgba(140,80,110,0.20) 1.5px, transparent 1.5px)';
+      card.style.backgroundSize = '14px 14px';
+      break;
+    case 'kraft':
+      card.style.backgroundImage =
+        'radial-gradient(rgba(90,60,30,0.10) 1px, transparent 1px), linear-gradient(135deg, rgba(255,255,255,0.12), rgba(0,0,0,0.04))';
+      card.style.backgroundSize = '12px 12px, 100% 100%';
+      break;
+    case 'chalk':
+      card.style.boxShadow = 'inset 0 0 0 3px #8B693E, 0 8px 20px rgba(0,0,0,0.25)';
+      break;
+    case 'stars':
+      card.style.backgroundImage =
+        'radial-gradient(rgba(255,255,220,0.55) 1.2px, transparent 1.2px), radial-gradient(rgba(180,210,255,0.35) 1px, transparent 1px)';
+      card.style.backgroundSize = '26px 26px, 17px 17px';
+      card.style.backgroundPosition = '0 0, 9px 11px';
+      break;
+    case 'holo':
+      card.style.backgroundImage =
+        'linear-gradient(135deg, rgba(255,210,245,0.65) 0%, rgba(210,240,255,0.65) 50%, rgba(230,255,210,0.65) 100%)';
+      break;
+    case 'goldleaf':
+      card.style.backgroundImage =
+        'radial-gradient(rgba(218,165,32,0.32) 1.5px, transparent 1.5px), linear-gradient(135deg, rgba(255,250,220,0.8), rgba(250,235,175,0.85))';
+      card.style.backgroundSize = '20px 20px, 100% 100%';
+      break;
+    default:
+      break;
+  }
+}
+
 function buildTextNode(
   bodyText: string,
   sizeTier: 'sm' | 'md' | 'lg',
@@ -16,6 +60,11 @@ function buildTextNode(
     className: `sticky-card ${deco.styleClass}`,
     text: bodyText,
   });
+  card.style.backgroundColor = deco.bg;
+  card.style.borderColor = deco.border;
+  card.style.color = deco.text;
+  applyStickyPattern(card, deco.pattern);
+
   card.style.fontSize = `${spec.fontSize}px`;
   card.style.maxWidth = `${spec.maxWidth}px`;
   card.style.minWidth = `${Math.round(spec.maxWidth * 0.55)}px`;
@@ -39,6 +88,22 @@ function buildImageNode(
     className: `photo-card ${frame.styleClass}`,
   });
   wrapper.style.width = `${spec.width}px`;
+
+  if (frame.frameBg) {
+    wrapper.style.backgroundColor = frame.frameBg;
+    wrapper.style.padding = frame.captionMode === 'inside' ? '10px 10px 14px' : '8px';
+    wrapper.style.borderRadius = '10px';
+  }
+  if (frame.frameBorder) {
+    wrapper.style.border = `3px solid ${frame.frameBorder}`;
+  }
+  if (frame.tapeColor) {
+    const tape = el('span', {
+      className: 'pointer-events-none block mx-auto -mt-4 mb-1.5 w-16 h-4 rounded-sm opacity-85',
+    });
+    tape.style.backgroundColor = frame.tapeColor;
+    wrapper.appendChild(tape);
+  }
 
   if (imageUrl) {
     const img = el('img', {
@@ -69,6 +134,9 @@ function buildImageNode(
       className: frame.captionMode === 'inside' ? 'caption-inside' : 'caption-attached',
       text: trimmed,
     });
+    if (frame.frameBg && (frame.frameBg.startsWith('#1') || frame.frameBg.startsWith('#0'))) {
+      captionEl.style.color = '#F3F4F6';
+    }
     wrapper.appendChild(captionEl);
   }
 

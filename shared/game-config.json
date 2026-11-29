@@ -1,5 +1,5 @@
 {
-  "appVersion": "2.0.0",
+  "appVersion": "2.1.0",
   "membershipTtlMinutes": 120,
   "signedUrlTtlSeconds": 600,
   "cooldownSeconds": 60,
@@ -20,7 +20,97 @@
     540,
     700,
     880,
-    1080
+    1080,
+    1260,
+    1440,
+    1620,
+    1800,
+    1980,
+    2160,
+    2340,
+    2520,
+    2700,
+    2880,
+    3090,
+    3300,
+    3510,
+    3720,
+    3930,
+    4140,
+    4350,
+    4560,
+    4770,
+    4980,
+    5190,
+    5400,
+    5610,
+    5820,
+    6030,
+    6270,
+    6510,
+    6750,
+    6990,
+    7230,
+    7470,
+    7710,
+    7950,
+    8190,
+    8430,
+    8670,
+    8910,
+    9150,
+    9390,
+    9630,
+    9870,
+    10110,
+    10350,
+    10590,
+    10830,
+    11110,
+    11390,
+    11670,
+    11950,
+    12230,
+    12510,
+    12790,
+    13070,
+    13350,
+    13630,
+    13910,
+    14190,
+    14470,
+    14750,
+    15030,
+    15310,
+    15590,
+    15870,
+    16150,
+    16430,
+    16760,
+    17090,
+    17420,
+    17750,
+    18080,
+    18410,
+    18740,
+    19070,
+    19400,
+    19730,
+    20060,
+    20390,
+    20720,
+    21050,
+    21380,
+    21710,
+    22040,
+    22370,
+    22700,
+    23030,
+    23360,
+    23690,
+    24020,
+    24350,
+    24680
   ],
   "levelOverflowStepXp": 220,
   "limits": {
@@ -125,6 +215,216 @@
         "border": "#C8A24A",
         "text": "#423310",
         "styleClass": "sticky-nashi-gold"
+      },
+      {
+        "id": "matcha_milk",
+        "label": "抹茶ミルク",
+        "requiredLevel": 7,
+        "bg": "#E6F2DF",
+        "border": "#9BC489",
+        "text": "#1A4328",
+        "styleClass": "sticky-custom",
+        "pattern": "none"
+      },
+      {
+        "id": "grid_note",
+        "label": "方眼ノート紙",
+        "requiredLevel": 11,
+        "bg": "#FAFCFF",
+        "border": "#B6CCE4",
+        "text": "#22364A",
+        "styleClass": "sticky-grid-note",
+        "pattern": "grid"
+      },
+      {
+        "id": "sky_sorbet",
+        "label": "ソーダシャーベット",
+        "requiredLevel": 14,
+        "bg": "#E6F6FA",
+        "border": "#9ED4E3",
+        "text": "#1B424E",
+        "styleClass": "sticky-custom",
+        "pattern": "none"
+      },
+      {
+        "id": "kraft_paper",
+        "label": "ナチュラルクラフト紙",
+        "requiredLevel": 17,
+        "bg": "#E5CFAF",
+        "border": "#B8956A",
+        "text": "#382613",
+        "styleClass": "sticky-kraft",
+        "pattern": "kraft"
+      },
+      {
+        "id": "sakura_mist",
+        "label": "さくら霞",
+        "requiredLevel": 21,
+        "bg": "#FDF0F4",
+        "border": "#EAB8C7",
+        "text": "#4D2230",
+        "styleClass": "sticky-custom",
+        "pattern": "dots"
+      },
+      {
+        "id": "chalk_board",
+        "label": "黒板チョーク風",
+        "requiredLevel": 25,
+        "bg": "#1F3A2D",
+        "border": "#9C7A4C",
+        "text": "#F4F8F2",
+        "styleClass": "sticky-chalk",
+        "pattern": "chalk"
+      },
+      {
+        "id": "lined_memo",
+        "label": "大学ノート罫線",
+        "requiredLevel": 29,
+        "bg": "#FFFDF8",
+        "border": "#C4B89E",
+        "text": "#2B261E",
+        "styleClass": "sticky-lined",
+        "pattern": "lined"
+      },
+      {
+        "id": "lemon_tart",
+        "label": "瀬戸内レモンタルト",
+        "requiredLevel": 33,
+        "bg": "#FFFBE0",
+        "border": "#E2CF6B",
+        "text": "#473D10",
+        "styleClass": "sticky-custom",
+        "pattern": "none"
+      },
+      {
+        "id": "washi_indigo",
+        "label": "藍染め和紙",
+        "requiredLevel": 37,
+        "bg": "#EBF0F7",
+        "border": "#8CA3C4",
+        "text": "#1D2E47",
+        "styleClass": "sticky-washi",
+        "pattern": "kraft"
+      },
+      {
+        "id": "washi_kinpaku",
+        "label": "金砂子和紙",
+        "requiredLevel": 41,
+        "bg": "#FAF2DF",
+        "border": "#CFA855",
+        "text": "#3F3011",
+        "styleClass": "sticky-goldleaf",
+        "pattern": "goldleaf"
+      },
+      {
+        "id": "berry_macaron",
+        "label": "ベリーマカロン",
+        "requiredLevel": 46,
+        "bg": "#F9E6F0",
+        "border": "#DA9EC0",
+        "text": "#4A1E37",
+        "styleClass": "sticky-custom",
+        "pattern": "dots"
+      },
+      {
+        "id": "cafe_mocha",
+        "label": "カフェモカメモ",
+        "requiredLevel": 52,
+        "bg": "#EFE4D8",
+        "border": "#B6987D",
+        "text": "#362619",
+        "styleClass": "sticky-custom",
+        "pattern": "lined"
+      },
+      {
+        "id": "mint_choco",
+        "label": "チョコミントドット",
+        "requiredLevel": 57,
+        "bg": "#DFF7F0",
+        "border": "#6A4E3B",
+        "text": "#2E2018",
+        "styleClass": "sticky-custom",
+        "pattern": "dots"
+      },
+      {
+        "id": "night_constellation",
+        "label": "夜空の星図",
+        "requiredLevel": 60,
+        "bg": "#131B36",
+        "border": "#6F86CC",
+        "text": "#EEF3FF",
+        "styleClass": "sticky-stars",
+        "pattern": "stars"
+      },
+      {
+        "id": "autumn_maple",
+        "label": "秋色メープル",
+        "requiredLevel": 66,
+        "bg": "#FBE9DC",
+        "border": "#D9946C",
+        "text": "#4A2612",
+        "styleClass": "sticky-custom",
+        "pattern": "none"
+      },
+      {
+        "id": "emerald_glass",
+        "label": "翠玉ガラス紙",
+        "requiredLevel": 72,
+        "bg": "#E1F7EE",
+        "border": "#5AC49A",
+        "text": "#10402E",
+        "styleClass": "sticky-custom",
+        "pattern": "grid"
+      },
+      {
+        "id": "pastel_holo",
+        "label": "プリズムホログラム",
+        "requiredLevel": 75,
+        "bg": "#F4EEFF",
+        "border": "#A78BFA",
+        "text": "#2D1B54",
+        "styleClass": "sticky-holo",
+        "pattern": "holo"
+      },
+      {
+        "id": "velvet_wine",
+        "label": "ベルベットワイン",
+        "requiredLevel": 83,
+        "bg": "#3B1624",
+        "border": "#D48A9E",
+        "text": "#FCEEF2",
+        "styleClass": "sticky-custom",
+        "pattern": "stars"
+      },
+      {
+        "id": "cyber_terminal",
+        "label": "電脳ターミナル",
+        "requiredLevel": 88,
+        "bg": "#0C1A12",
+        "border": "#6EE787",
+        "text": "#C7F9CC",
+        "styleClass": "sticky-custom",
+        "pattern": "grid"
+      },
+      {
+        "id": "celestial_dawn",
+        "label": "暁のオーロラ紙",
+        "requiredLevel": 94,
+        "bg": "#FFF0F5",
+        "border": "#F59E0B",
+        "text": "#3B1D36",
+        "styleClass": "sticky-holo",
+        "pattern": "holo"
+      },
+      {
+        "id": "imperial_nashi",
+        "label": "黄金梨箔メモ",
+        "requiredLevel": 98,
+        "bg": "#FFF7D6",
+        "border": "#EAB308",
+        "text": "#3B2806",
+        "styleClass": "sticky-goldleaf",
+        "pattern": "goldleaf"
       }
     ],
     "frame": [
@@ -162,6 +462,166 @@
         "requiredLevel": 5,
         "captionMode": "attached",
         "styleClass": "frame-tape-double"
+      },
+      {
+        "id": "dot_tape",
+        "label": "水玉マステ枠",
+        "requiredLevel": 8,
+        "captionMode": "attached",
+        "styleClass": "frame-dot-tape",
+        "frameBg": "#FFFFFF",
+        "frameBorder": "#DCE5D8",
+        "tapeColor": "#85C850"
+      },
+      {
+        "id": "wood_natural",
+        "label": "ナチュラル木目額縁",
+        "requiredLevel": 13,
+        "captionMode": "inside",
+        "styleClass": "frame-wood",
+        "frameBg": "#EBD5B3",
+        "frameBorder": "#9C7343",
+        "tapeColor": ""
+      },
+      {
+        "id": "film_35mm",
+        "label": "35mmシネマフィルム",
+        "requiredLevel": 15,
+        "captionMode": "inside",
+        "styleClass": "frame-film",
+        "frameBg": "#1C1C1E",
+        "frameBorder": "#3A3A3E",
+        "tapeColor": ""
+      },
+      {
+        "id": "gingham_pink",
+        "label": "赤チェックマステ枠",
+        "requiredLevel": 19,
+        "captionMode": "attached",
+        "styleClass": "frame-gingham",
+        "frameBg": "#FFFDFB",
+        "frameBorder": "#F0C4C8",
+        "tapeColor": "#E57373"
+      },
+      {
+        "id": "stamp_post",
+        "label": "エアメール切手風枠",
+        "requiredLevel": 24,
+        "captionMode": "inside",
+        "styleClass": "frame-airmail",
+        "frameBg": "#FAF8F5",
+        "frameBorder": "#5C85B8",
+        "tapeColor": ""
+      },
+      {
+        "id": "botanical_leaf",
+        "label": "深緑ボタニカル枠",
+        "requiredLevel": 28,
+        "captionMode": "inside",
+        "styleClass": "frame-botanical",
+        "frameBg": "#EFF8EC",
+        "frameBorder": "#3B7A4A",
+        "tapeColor": ""
+      },
+      {
+        "id": "sakura_petal",
+        "label": "春桜ペタル枠",
+        "requiredLevel": 34,
+        "captionMode": "inside",
+        "styleClass": "frame-sakura",
+        "frameBg": "#FFF5F8",
+        "frameBorder": "#F4A6BE",
+        "tapeColor": ""
+      },
+      {
+        "id": "marine_summer",
+        "label": "サマーマリン枠",
+        "requiredLevel": 39,
+        "captionMode": "attached",
+        "styleClass": "frame-marine",
+        "frameBg": "#F0FAFF",
+        "frameBorder": "#4FA8D8",
+        "tapeColor": "#38BDF8"
+      },
+      {
+        "id": "antique_bronze",
+        "label": "アンティーク銅額縁",
+        "requiredLevel": 44,
+        "captionMode": "inside",
+        "styleClass": "frame-antique",
+        "frameBg": "#F5ECE0",
+        "frameBorder": "#8C583A",
+        "tapeColor": ""
+      },
+      {
+        "id": "neon_cyber_frame",
+        "label": "サイバーネオン枠",
+        "requiredLevel": 49,
+        "captionMode": "inside",
+        "styleClass": "frame-neon",
+        "frameBg": "#101A15",
+        "frameBorder": "#85C850",
+        "tapeColor": ""
+      },
+      {
+        "id": "washi_frame",
+        "label": "抹茶和紙フレーム",
+        "requiredLevel": 55,
+        "captionMode": "inside",
+        "styleClass": "frame-matcha",
+        "frameBg": "#EEF5E8",
+        "frameBorder": "#5B8C4A",
+        "tapeColor": ""
+      },
+      {
+        "id": "starry_frame",
+        "label": "ミッドナイト星枠",
+        "requiredLevel": 63,
+        "captionMode": "inside",
+        "styleClass": "frame-starry",
+        "frameBg": "#151C33",
+        "frameBorder": "#8DA4EF",
+        "tapeColor": ""
+      },
+      {
+        "id": "lace_ribbon",
+        "label": "クラシカルリボン枠",
+        "requiredLevel": 69,
+        "captionMode": "attached",
+        "styleClass": "frame-ribbon",
+        "frameBg": "#FFF9FB",
+        "frameBorder": "#E5B3C7",
+        "tapeColor": "#F472B6"
+      },
+      {
+        "id": "holo_prism_frame",
+        "label": "プリズムホログラム枠",
+        "requiredLevel": 78,
+        "captionMode": "inside",
+        "styleClass": "frame-holo",
+        "frameBg": "#F7F3FF",
+        "frameBorder": "#A78BFA",
+        "tapeColor": ""
+      },
+      {
+        "id": "obsidian_gold",
+        "label": "黒曜＆金線フレーム",
+        "requiredLevel": 86,
+        "captionMode": "inside",
+        "styleClass": "frame-obsidian",
+        "frameBg": "#171512",
+        "frameBorder": "#D4AF37",
+        "tapeColor": ""
+      },
+      {
+        "id": "royal_gold_frame",
+        "label": "ロイヤル金箔額縁",
+        "requiredLevel": 95,
+        "captionMode": "inside",
+        "styleClass": "frame-royal-gold",
+        "frameBg": "#FFF8DC",
+        "frameBorder": "#EAB308",
+        "tapeColor": ""
       }
     ],
     "pen": [
@@ -217,6 +677,139 @@
           "#1B4D2E",
           "#5DA63E",
           "#85C850"
+        ]
+      },
+      {
+        "id": "berry_pink",
+        "label": "ベリーピンク",
+        "requiredLevel": 4,
+        "color": "#EC4899",
+        "isGradient": false
+      },
+      {
+        "id": "marigold",
+        "label": "マリーゴールド",
+        "requiredLevel": 9,
+        "color": "#F59E0B",
+        "isGradient": false
+      },
+      {
+        "id": "violet_ink",
+        "label": "すみれインク",
+        "requiredLevel": 16,
+        "color": "#8B5CF6",
+        "isGradient": false
+      },
+      {
+        "id": "mint_marker",
+        "label": "ミントマーカー",
+        "requiredLevel": 22,
+        "color": "#10B981",
+        "isGradient": false
+      },
+      {
+        "id": "sunset_grad",
+        "label": "夕焼けグラデ",
+        "requiredLevel": 27,
+        "color": "#F97316",
+        "isGradient": true,
+        "gradientStops": [
+          "#EF4444",
+          "#F97316",
+          "#FACC15"
+        ]
+      },
+      {
+        "id": "turquoise",
+        "label": "ターコイズブルー",
+        "requiredLevel": 32,
+        "color": "#06B6D4",
+        "isGradient": false
+      },
+      {
+        "id": "sakura_grad",
+        "label": "春風さくらグラデ",
+        "requiredLevel": 38,
+        "color": "#F472B6",
+        "isGradient": true,
+        "gradientStops": [
+          "#F9A8D4",
+          "#F472B6",
+          "#C084FC"
+        ]
+      },
+      {
+        "id": "crimson_red",
+        "label": "クリムゾンレッド",
+        "requiredLevel": 43,
+        "color": "#DC2626",
+        "isGradient": false
+      },
+      {
+        "id": "rainbow_prism",
+        "label": "レインボープリズム",
+        "requiredLevel": 50,
+        "color": "#8B5CF6",
+        "isGradient": true,
+        "gradientStops": [
+          "#EF4444",
+          "#22C55E",
+          "#3B82F6"
+        ]
+      },
+      {
+        "id": "ocean_grad",
+        "label": "深海オーシャングラデ",
+        "requiredLevel": 58,
+        "color": "#0284C7",
+        "isGradient": true,
+        "gradientStops": [
+          "#0EA5E9",
+          "#2563EB",
+          "#4F46E5"
+        ]
+      },
+      {
+        "id": "neon_lime_pen",
+        "label": "エレクトリック梨ライム",
+        "requiredLevel": 65,
+        "color": "#84CC16",
+        "isGradient": false
+      },
+      {
+        "id": "aurora_grad",
+        "label": "極光オーロラペン",
+        "requiredLevel": 73,
+        "color": "#14B8A6",
+        "isGradient": true,
+        "gradientStops": [
+          "#34D399",
+          "#38BDF8",
+          "#A855F7"
+        ]
+      },
+      {
+        "id": "rose_gold_grad",
+        "label": "ローズゴールドペン",
+        "requiredLevel": 82,
+        "color": "#F43F5E",
+        "isGradient": true,
+        "gradientStops": [
+          "#FDA4AF",
+          "#FB7185",
+          "#D97706"
+        ]
+      },
+      {
+        "id": "gold_glitter_pen",
+        "label": "黄金スパークルグラデ",
+        "requiredLevel": 91,
+        "color": "#EAB308",
+        "isGradient": true,
+        "gradientStops": [
+          "#FEF08A",
+          "#EAB308",
+          "#B45309"
         ]
       }
     ]

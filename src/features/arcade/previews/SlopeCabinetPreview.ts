@@ -1,5 +1,5 @@
 // src/features/arcade/previews/SlopeCabinetPreview.ts
-// Slope:梨 Edition の筐体CRTモニター用 2D Canvas 軽量デモ映像（Three.js 不使用・上限24fps・省電力対応）
+// 『タマコロ』の筐体CRTモニター用 2D Canvas 軽量デモ映像（Three.js 不使用・上限24fps・省電力対応）
 
 export interface CabinetPreviewOptions {
   staticOnly: boolean;

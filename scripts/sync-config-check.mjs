@@ -1,7 +1,7 @@
 // scripts/sync-config-check.mjs
-// 1. src/config/version.ts の SYSTEM_VERSION を単一の真実の源（SSOT）として関連設定へ同期・検証
-// 2. shared/game-config.json と supabase/functions/_shared/gameConfig.ts の整合検証
-// 3. shared/arcade-config.json と supabase/functions/_shared/arcadeConfig.ts の整合検証
+// 1. src/config/version.ts の SYSTEM_VERSION を単一の真実の源（SSOT）として関連設定へ同期
+// 2. shared/*.json を Edge Functions (_shared/*.ts) へ自動同期・検証
+// 3. Lv.1〜100 全段階報酬の網羅性検証
 
 import fs from 'node:fs';
 
@@ -13,7 +13,6 @@ if (!verMatch) {
 }
 const masterVersion = verMatch[1];
 
-// version.ts の1か所変更で他ファイルも自動同期する（差分があれば更新）
 const pkgRaw = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 if (pkgRaw.version !== masterVersion) {
   pkgRaw.version = masterVersion;
@@ -28,67 +27,109 @@ if (gameJson.appVersion !== masterVersion) {
   console.log(`[sync-config-check] shared/game-config.json の appVersion を ${masterVersion} に同期しました`);
 }
 
-let edgeGameTs = fs.readFileSync('supabase/functions/_shared/gameConfig.ts', 'utf8');
-const expectedEdgeVer = `appVersion: '${masterVersion}'`;
-if (!edgeGameTs.includes(expectedEdgeVer)) {
-  edgeGameTs = edgeGameTs.replace(/appVersion:\s*'[^']+'/, expectedEdgeVer);
-  fs.writeFileSync('supabase/functions/_shared/gameConfig.ts', edgeGameTs, 'utf8');
-  console.log(`[sync-config-check] Edge Functions gameConfig.ts の appVersion を ${masterVersion} に同期しました`);
+// Edge Functions 用 gameConfig.ts を自動生成同期
+const nextGameTs = `// supabase/functions/_shared/gameConfig.ts
+// shared/game-config.json から自動同期（直接編集せず shared/game-config.json を編集してください）
+
+export const GAME_CONFIG = ${JSON.stringify(gameJson, null, 2)} as const;
+`;
+const curGameTs = fs.existsSync('supabase/functions/_shared/gameConfig.ts')
+  ? fs.readFileSync('supabase/functions/_shared/gameConfig.ts', 'utf8')
+  : '';
+if (curGameTs !== nextGameTs) {
+  fs.writeFileSync('supabase/functions/_shared/gameConfig.ts', nextGameTs, 'utf8');
+  console.log('[sync-config-check] supabase/functions/_shared/gameConfig.ts を同期しました');
 }
 
-const checks = [
-  ['appVersion', expectedEdgeVer],
-  ['membershipTtlMinutes', `membershipTtlMinutes: ${gameJson.membershipTtlMinutes}`],
-  ['signedUrlTtlSeconds', `signedUrlTtlSeconds: ${gameJson.signedUrlTtlSeconds}`],
-  ['cooldownSeconds', `cooldownSeconds: ${gameJson.cooldownSeconds}`],
-  ['dailyXpPostLimit', `dailyXpPostLimit: ${gameJson.dailyXpPostLimit}`],
-  ['textMaxChars', `textMaxChars: ${gameJson.limits.textMaxChars}`],
-  ['captionMaxChars', `captionMaxChars: ${gameJson.limits.captionMaxChars}`],
-  ['maxUploadBytes', `maxUploadBytes: ${gameJson.limits.maxUploadBytes}`],
-  ['maxGifBytes', `maxGifBytes: ${gameJson.limits.maxGifBytes}`],
-];
+// Edge Functions 用 arcadeConfig.ts を自動生成同期
+const arcadeJson = JSON.parse(fs.readFileSync('shared/arcade-config.json', 'utf8'));
+const nextArcadeTs = `// supabase/functions/_shared/arcadeConfig.ts
+// shared/arcade-config.json から自動同期（直接編集せず shared/arcade-config.json を編集してください）
 
-const mismatches = [];
-for (const [key, expected] of checks) {
-  if (!edgeGameTs.includes(expected)) {
-    mismatches.push(`${key}: expected "${expected}" in supabase/functions/_shared/gameConfig.ts`);
-  }
+export interface ArcadeGameServerConfig {
+  gameId: string;
+  title: string;
+  scoreOrder: 'desc' | 'asc';
+  scoreUnit: string;
+  minValidScore: number;
+  maxScore: number;
+  maxDurationMs: number;
+  maxTheoreticalScorePerSec?: number;
+  theoreticalScoreBuffer?: number;
+  maxAllowedSpeed?: number;
+  xpDivisor: number;
+  minPlayXp: number;
+  maxPlayXp: number;
 }
 
-for (const group of ['sticky', 'frame', 'pen']) {
-  for (const item of gameJson.decorations[group]) {
-    const marker = `id: '${item.id}'`;
-    if (!edgeGameTs.includes(marker)) {
-      mismatches.push(`decorations.${group}: missing ${marker} in gameConfig.ts`);
-    }
-  }
+export const ARCADE_CONFIG: {
+  levelThresholds: number[];
+  levelOverflowStepXp: number;
+  dailyXpLimit: number;
+  dailyFirstPlayBonusXp: number;
+  newBestBonusXp: number;
+  submitCooldownSeconds: number;
+  sessionTtlMinutes: number;
+  clientSessionReuseMinutes: number;
+  games: Record<string, ArcadeGameServerConfig>;
+} = ${JSON.stringify(arcadeJson, null, 2)};
+`;
+const curArcadeTs = fs.existsSync('supabase/functions/_shared/arcadeConfig.ts')
+  ? fs.readFileSync('supabase/functions/_shared/arcadeConfig.ts', 'utf8')
+  : '';
+if (curArcadeTs !== nextArcadeTs) {
+  fs.writeFileSync('supabase/functions/_shared/arcadeConfig.ts', nextArcadeTs, 'utf8');
+  console.log('[sync-config-check] supabase/functions/_shared/arcadeConfig.ts を同期しました');
 }
 
-if (fs.existsSync('shared/arcade-config.json') && fs.existsSync('supabase/functions/_shared/arcadeConfig.ts')) {
-  const arcadeJson = JSON.parse(fs.readFileSync('shared/arcade-config.json', 'utf8'));
-  const arcadeTs = fs.readFileSync('supabase/functions/_shared/arcadeConfig.ts', 'utf8');
-  const arcadeChecks = [
-    ['dailyXpLimit', `dailyXpLimit: ${arcadeJson.dailyXpLimit}`],
-    ['dailyFirstPlayBonusXp', `dailyFirstPlayBonusXp: ${arcadeJson.dailyFirstPlayBonusXp}`],
-    ['newBestBonusXp', `newBestBonusXp: ${arcadeJson.newBestBonusXp}`],
-    ['submitCooldownSeconds', `submitCooldownSeconds: ${arcadeJson.submitCooldownSeconds}`],
-  ];
-  for (const [k, exp] of arcadeChecks) {
-    if (!arcadeTs.includes(exp)) {
-      mismatches.push(`arcade.${k}: expected "${exp}" in supabase/functions/_shared/arcadeConfig.ts`);
-    }
-  }
-  for (const gid of Object.keys(arcadeJson.games)) {
-    if (!arcadeTs.includes(`gameId: '${gid}'`)) {
-      mismatches.push(`arcade.games: missing gameId '${gid}' in arcadeConfig.ts`);
-    }
-  }
-}
-
-if (mismatches.length > 0) {
-  console.error('[sync-config-check] 設定の不一致を検出しました:');
-  for (const m of mismatches) console.error('  -', m);
+// Edge Functions 用 rewardsConfig.ts を自動生成同期＆Lv.1〜100全段階チェック
+const rewardsJson = JSON.parse(fs.readFileSync('shared/rewards-config.json', 'utf8'));
+if (
+  rewardsJson.logboardLevelThresholds.length !== 100 ||
+  rewardsJson.arcadeLevelThresholds.length !== 100
+) {
+  console.error('[sync-config-check] レベル閾値配列が100段階になっていません');
   process.exit(1);
 }
 
-console.log(`[sync-config-check] OK: バージョン v${masterVersion} ＆ 全共有設定は一致しています`);
+for (const track of ['logboard', 'arcade']) {
+  for (let lv = 1; lv <= 100; lv++) {
+    const has = rewardsJson.rewards.some((r) => r.track === track && r.level === lv);
+    if (!has) {
+      console.error(`[sync-config-check] ${track} トラックの Lv.${lv} に報酬が定義されていません`);
+      process.exit(1);
+    }
+  }
+}
+
+const nextRewardsTs = `// supabase/functions/_shared/rewardsConfig.ts
+// shared/rewards-config.json から自動同期（直接編集せず shared/rewards-config.json を編集してください）
+
+export interface ServerRewardItem {
+  id: string;
+  track: 'logboard' | 'arcade';
+  level: number;
+  rarity: string;
+  category: string;
+  label: string;
+  [key: string]: unknown;
+}
+
+export const REWARDS_CONFIG: {
+  maxLevel: number;
+  logboardLevelThresholds: number[];
+  arcadeLevelThresholds: number[];
+  rewards: ServerRewardItem[];
+} = ${JSON.stringify(rewardsJson, null, 2)};
+`;
+const curRewardsTs = fs.existsSync('supabase/functions/_shared/rewardsConfig.ts')
+  ? fs.readFileSync('supabase/functions/_shared/rewardsConfig.ts', 'utf8')
+  : '';
+if (curRewardsTs !== nextRewardsTs) {
+  fs.writeFileSync('supabase/functions/_shared/rewardsConfig.ts', nextRewardsTs, 'utf8');
+  console.log('[sync-config-check] supabase/functions/_shared/rewardsConfig.ts を同期しました');
+}
+
+console.log(
+  `[sync-config-check] OK: バージョン v${masterVersion} / Lv.1〜100報酬(${rewardsJson.rewards.length}件) ＆ 全共有設定は一致しています`,
+);

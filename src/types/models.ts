@@ -1,9 +1,11 @@
 import type { PostType, SizeTier } from '../config/gameConfig';
+import type { EquippedCosmetics } from '../config/rewards';
 
 export interface UserProfile {
   user_id: string;
   display_name: string;
   avatar_url: string | null;
+  equipped_cosmetics?: EquippedCosmetics;
   level: number;
   total_xp: number;
   total_login_days: number;
@@ -19,6 +21,7 @@ export interface BoardPost {
   user_id: string;
   author_name: string;
   author_avatar_url?: string | null;
+  author_cosmetics?: EquippedCosmetics;
   post_type: PostType;
   body_text: string;
   image_path: string | null;
@@ -37,6 +40,7 @@ export interface RecentLogItem {
   id: string;
   author_name: string;
   author_avatar_url?: string | null;
+  author_cosmetics?: EquippedCosmetics;
   post_type: PostType;
   excerpt: string;
   created_at: string;
@@ -46,6 +50,7 @@ export interface RankingEntry {
   user_id: string;
   display_name: string;
   avatar_url?: string | null;
+  equipped_cosmetics?: EquippedCosmetics;
   level: number;
   value: number;
 }
@@ -58,10 +63,27 @@ export interface RankingsPayload {
   current_streak: RankingEntry[];
 }
 
+export interface StorageBucketsBreakdown {
+  post_media_bytes: number;
+  post_media_count: number;
+  board_archives_bytes: number;
+  board_archives_count: number;
+  icchi_drawings_bytes: number;
+  icchi_drawings_count: number;
+}
+
+export interface StorageDbCounts {
+  posts: number;
+  archives: number;
+  arcade_scores: number;
+}
+
 export interface StorageUsageInfo {
   used_bytes: number;
   limit_bytes: number;
   usage_percent: number;
+  buckets?: StorageBucketsBreakdown;
+  db_counts?: StorageDbCounts;
 }
 
 export interface BoardDataPayload {
@@ -109,8 +131,13 @@ export interface PortalSummaryPayload {
     user_id: string;
     display_name: string;
     avatar_url: string | null;
+    logboard_level?: number;
+    arcade_level?: number;
+    equipped_cosmetics?: EquippedCosmetics;
   };
+  overall_rank?: number;
   latest_version: string;
+  storage_usage?: StorageUsageInfo;
   systems: Record<string, PortalSystemSummary>;
 }
 
@@ -118,6 +145,8 @@ export interface ArcadeProfileSummary {
   user_id: string;
   display_name: string;
   avatar_url: string | null;
+  logboard_level?: number;
+  equipped_cosmetics?: EquippedCosmetics;
   arcade_level: number;
   arcade_xp: number;
   total_plays: number;
@@ -135,6 +164,7 @@ export interface ArcadeRankingEntry {
   user_id: string;
   display_name: string;
   avatar_url?: string | null;
+  equipped_cosmetics?: EquippedCosmetics;
   arcade_level: number;
   value: number;
   achieved_at?: string;

@@ -1,16 +1,18 @@
 // src/features/arcade/games/slope/SlopeGame.ts
-// オリジナル3Dエンドレスランナー『Slope:梨 Edition』本体
+// オリジナル3Dエンドレスランナー『タマコロ』本体（内部 game_id: slope_nashi 維持で既存ハイスコア完全互換）
 // ・固定タイムステップ物理（1/120秒）で 60Hz / 120Hz / 144Hz モニター間の速度差・すり抜けを完全防止
-// ・無料枠節約：10m未満の序盤落下や「ベスト未更新＆日次XP上限到達済み」はスコア送信をスキップし、未消費 session_id を再利用
-// ・離脱時は rAF / イベントリスナー / AudioContext / Three.js ジオメトリ＆マテリアル＆WebGLRenderer を100%解放
+// ・Lv.1〜100 報酬のボールスキン＆走行トレイル（軌跡エフェクト）をリアルタイム反映
+// ・離脱時は rAF / イベントリスナー / AudioContext / Three.js リソースを100%解放
 
 import * as THREE from 'three';
 import { ApiError } from '../../../../api/edgeApi';
 import { startArcadeSession, submitArcadeScore } from '../../../../api/portalArcadeApi';
 import { ARCADE_CONFIG } from '../../../../config/arcadeConfig';
+import { getCachedCosmetics, getRewardById } from '../../../../config/rewards';
 import type { ArcadeSessionPayload, ArcadeSubmitResult } from '../../../../types/models';
 import { clearChildren, el } from '../../../../utils/dom';
 import { launchConfetti, showToast } from '../../../layout/ToastAndConfetti';
+import { openLevelUpRewardsModal } from '../../../rewards/RewardsModal';
 import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { SlopeAudio } from './SlopeAudio';
 import { SlopeCourseGenerator, type CourseSegment } from './SlopeCourseGenerator';
@@ -153,7 +155,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   if (!checkWebGLAvailable()) {
     playState = 'fatal_error';
     renderFatalOverlay(
-      'お使いのブラウザ・端末で WebGL（3D描画）が有効になっていないため、『Slope:梨 Edition』を起動できませんでした。ブラウザのハードウェアアクセラレーション設定をご確認のうえ再度お試しください。',
+      'お使いのブラウザ・端末で WebGL（3D描画）が有効になっていないため、『タマコロ』を起動できませんでした。ブラウザのハードウェアアクセラレーション設定をご確認のうえ再度お試しください。',
     );
     return {
       unmount: () => {
@@ -198,25 +200,50 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   dirLight.position.set(12, 28, 18);
   scene.add(ambientLight, dirLight);
 
-  // 梨カラー3Dプレイヤーボール（ワイヤーフレーム二重構造で回転が視覚的に気持ちよく分かる設計）
+  // 装着中のタマコロ用ボールスキン＆走行トレイルを取得
+  const equipped = ctx.equippedCosmetics ?? getCachedCosmetics();
+  const skinReward = getRewardById(equipped.tamakoroSkinId);
+  const trailReward = getRewardById(equipped.tamakoroTrailId);
+  const isRainbowSkin = Boolean(skinReward?.rainbow);
+  const isRainbowTrail = Boolean(trailReward?.rainbow);
+
+  // 梨カラー3Dプレイヤーボール（ワイヤーフレーム二重構造＋報酬スキン反映）
   const ballGroup = new THREE.Group();
   const ballCoreGeo = new THREE.IcosahedronGeometry(BALL_RADIUS, 2);
   const ballCoreMat = new THREE.MeshLambertMaterial({
-    color: 0x8fd14f,
-    emissive: 0x1d4d26,
+    color: new THREE.Color(skinReward?.coreColor || '#8fd14f'),
+    emissive: new THREE.Color(skinReward?.emissiveColor || '#1d4d26'),
   });
   const ballWireGeo = new THREE.IcosahedronGeometry(BALL_RADIUS * 1.015, 1);
   const ballWireMat = new THREE.MeshBasicMaterial({
-    color: 0xe6ffad,
+    color: new THREE.Color(skinReward?.wireColor || '#e6ffad'),
     wireframe: true,
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.68,
   });
   ballGroup.add(
     new THREE.Mesh(ballCoreGeo, ballCoreMat),
     new THREE.Mesh(ballWireGeo, ballWireMat),
   );
   scene.add(ballGroup);
+
+  // 走行トレイル（軌跡パーティクルリングプール：報酬装備中または標準の控えめ残光）
+  const TRAIL_COUNT = 16;
+  const trailGeo = new THREE.SphereGeometry(BALL_RADIUS * 0.48, 8, 8);
+  const trailMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(trailReward?.trailColor || '#85c850'),
+    transparent: true,
+    opacity: trailReward ? 0.55 : 0.18,
+  });
+  const trailNodes: Array<{ mesh: THREE.Mesh; life: number }> = [];
+  for (let i = 0; i < TRAIL_COUNT; i++) {
+    const m = new THREE.Mesh(trailGeo, trailMat);
+    m.visible = false;
+    scene.add(m);
+    trailNodes.push({ mesh: m, life: 0 });
+  }
+  let trailSpawnTimer = 0;
+  let trailCursor = 0;
 
   const course = new SlopeCourseGenerator(scene);
 
@@ -322,6 +349,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
     ballGroup.position.set(ballX, ballY, ballZ);
     ballGroup.rotation.set(0, 0, 0);
+    trailSpawnTimer = 0;
+    for (const tn of trailNodes) {
+      tn.life = 0;
+      tn.mesh.visible = false;
+    }
 
     camera.fov = 64;
     camera.updateProjectionMatrix();
@@ -551,6 +583,36 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   function updateCameraAndHud(dt: number): void {
     ballGroup.position.set(ballX, ballY, ballZ);
 
+    // レインボースキン＆走行トレイル更新
+    if (isRainbowSkin) {
+      const hue = (simTimeSec * 0.45) % 1;
+      ballCoreMat.color.setHSL(hue, 0.85, 0.58);
+      ballWireMat.color.setHSL((hue + 0.35) % 1, 0.95, 0.82);
+    }
+    if (isRainbowTrail) {
+      trailMat.color.setHSL((simTimeSec * 0.6) % 1, 0.9, 0.62);
+    }
+
+    if (playState === 'playing') {
+      trailSpawnTimer += dt;
+      if (trailSpawnTimer >= 0.028) {
+        trailSpawnTimer = 0;
+        const slot = trailNodes[trailCursor];
+        trailCursor = (trailCursor + 1) % TRAIL_COUNT;
+        slot.life = 1.0;
+        slot.mesh.visible = true;
+        slot.mesh.position.set(ballX, ballY - BALL_RADIUS * 0.25, ballZ + BALL_RADIUS * 0.7);
+        slot.mesh.scale.setScalar(1);
+      }
+    }
+    for (const tn of trailNodes) {
+      if (tn.life > 0) {
+        tn.life = Math.max(0, tn.life - dt * 3.4);
+        tn.mesh.scale.setScalar(Math.max(0.05, tn.life));
+        if (tn.life <= 0.02) tn.mesh.visible = false;
+      }
+    }
+
     // スピードに連動した自然なFOV拡大と滑らかな追従カメラ
     const speedRatio = Math.min(1, (vz - BASE_START_SPEED) / (HARD_MAX_SPEED - BASE_START_SPEED));
     const targetFov = 63 + speedRatio * 11;
@@ -601,11 +663,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
               el('span', {
                 className:
                   'self-center rounded-full bg-[#163822] border border-[#85C850] px-3 py-0.5 text-[11px] font-black text-[#C7F99B]',
-                text: 'ORIGINAL 3D ENDLESS RUNNER',
+                text: 'ORIGINAL 3D BALL RUNNER',
               }),
               el('h2', {
                 className: 'text-2xl font-black arcade-neon-sign',
-                text: 'Slope:梨 Edition',
+                text: 'タマコロ',
               }),
               el('p', {
                 className: 'text-xs text-[#CDEBD5] leading-relaxed',
@@ -838,6 +900,13 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         audio.playLevelUp();
         launchConfetti();
         showToast(`Arcade Lv.${res.new_level} にレベルアップしました！`, 'success', 4500);
+        openLevelUpRewardsModal({
+          track: 'arcade',
+          oldLevel: res.old_level,
+          newLevel: res.new_level,
+          equippedCosmetics: ctx.equippedCosmetics ?? getCachedCosmetics(),
+          onCosmeticsUpdated: (next) => ctx.onCosmeticsUpdated?.(next),
+        });
       } else if (res.is_new_best) {
         launchConfetti();
       }
@@ -1112,6 +1181,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       ballCoreMat.dispose();
       ballWireGeo.dispose();
       ballWireMat.dispose();
+      trailGeo.dispose();
+      trailMat.dispose();
       scene.clear();
       renderer.dispose();
 

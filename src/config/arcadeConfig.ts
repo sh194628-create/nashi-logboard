@@ -3,6 +3,8 @@
 
 import rawArcadeConfig from '../../shared/arcade-config.json';
 
+export const MAX_ARCADE_LEVEL = 100;
+
 export interface ArcadeGameRuleConfig {
   gameId: string;
   title: string;
@@ -34,21 +36,21 @@ export const ARCADE_CONFIG = rawArcadeConfig as {
 export function getArcadeLevelFloor(level: number): number {
   const list = ARCADE_CONFIG.levelThresholds;
   if (level <= 1) return 0;
-  if (level <= list.length) return list[level - 1];
-  const base = list[list.length - 1];
-  return base + (level - list.length) * ARCADE_CONFIG.levelOverflowStepXp;
+  const clamped = Math.min(level, list.length);
+  return list[clamped - 1] ?? 0;
 }
 
 export function getArcadeNextLevelThreshold(level: number): number {
   const list = ARCADE_CONFIG.levelThresholds;
-  if (level < list.length) {
-    return list[level];
+  if (level >= list.length) {
+    return list[list.length - 1];
   }
-  const base = list[list.length - 1];
-  return base + (level - list.length + 1) * ARCADE_CONFIG.levelOverflowStepXp;
+  return list[level];
 }
 
 export function getArcadeLevelProgressPercent(level: number, totalXp: number): number {
+  const list = ARCADE_CONFIG.levelThresholds;
+  if (level >= list.length) return 100;
   const floor = getArcadeLevelFloor(level);
   const next = getArcadeNextLevelThreshold(level);
   if (next <= floor) return 100;

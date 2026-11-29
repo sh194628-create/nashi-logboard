@@ -14,6 +14,7 @@ export interface StickyDeco {
   border: string;
   text: string;
   styleClass: string;
+  pattern?: string;
 }
 
 export interface FrameDeco {
@@ -22,6 +23,9 @@ export interface FrameDeco {
   requiredLevel: number;
   captionMode: 'inside' | 'attached';
   styleClass: string;
+  frameBg?: string;
+  frameBorder?: string;
+  tapeColor?: string;
 }
 
 export interface PenDeco {

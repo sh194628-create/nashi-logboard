@@ -19,6 +19,107 @@
   color: rgb(var(--c-beige-900));
 }
 
+/* レベル報酬コスメティック演出＆Portal着せ替えテーマ群 */
+@keyframes cosmeticPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.18); }
+}
+
+.cosmetic-pulse-ring,
+.cosmetic-pulse-badge {
+  animation: cosmeticPulse 2.4s ease-in-out infinite;
+}
+
+.portal-root.portal-theme-sunset {
+  background-color: #FCEBDD;
+  background-image: linear-gradient(160deg, #FDE8D7 0%, #F9D5C6 50%, #F4EAD8 100%);
+}
+html.dark .portal-root.portal-theme-sunset {
+  background-image: linear-gradient(160deg, #2D1814 0%, #241922 60%, #181613 100%);
+}
+
+.portal-root.portal-theme-matcha {
+  background-color: #E7F0E2;
+  background-image: linear-gradient(160deg, #EAF3E4 0%, #DCEBD4 100%);
+}
+html.dark .portal-root.portal-theme-matcha {
+  background-image: linear-gradient(160deg, #132217 0%, #192B1E 100%);
+}
+
+.portal-root.portal-theme-sakura {
+  background-image: linear-gradient(160deg, #FFF0F5 0%, #FCE4EC 60%, #FBF7EE 100%);
+}
+html.dark .portal-root.portal-theme-sakura {
+  background-image: linear-gradient(160deg, #291521 0%, #1E161C 100%);
+}
+
+.portal-root.portal-theme-latte {
+  background-image: linear-gradient(160deg, #F5E8D7 0%, #EAD6BE 100%);
+}
+html.dark .portal-root.portal-theme-latte {
+  background-image: linear-gradient(160deg, #282018 0%, #1C1712 100%);
+}
+
+.portal-root.portal-theme-ocean {
+  background-image: linear-gradient(160deg, #E3F6FC 0%, #D4EEF9 60%, #F4F9FC 100%);
+}
+html.dark .portal-root.portal-theme-ocean {
+  background-image: linear-gradient(160deg, #0E2230 0%, #121D26 100%);
+}
+
+.portal-root.portal-theme-autumn {
+  background-image: linear-gradient(160deg, #FBE9D7 0%, #F5D5B8 100%);
+}
+html.dark .portal-root.portal-theme-autumn {
+  background-image: linear-gradient(160deg, #2B1B10 0%, #1D1510 100%);
+}
+
+.portal-root.portal-theme-starry,
+.portal-root.portal-theme-arcade,
+.portal-root.portal-theme-cyber,
+.portal-root.portal-theme-synth,
+.portal-root.portal-theme-arena {
+  background-image:
+    radial-gradient(rgba(133, 200, 80, 0.22) 1.5px, transparent 1.5px),
+    linear-gradient(160deg, #ECE9FA 0%, #E0F2FE 100%);
+  background-size: 26px 26px, 100% 100%;
+}
+html.dark .portal-root.portal-theme-starry,
+html.dark .portal-root.portal-theme-arcade,
+html.dark .portal-root.portal-theme-cyber,
+html.dark .portal-root.portal-theme-synth,
+html.dark .portal-root.portal-theme-arena {
+  background-image:
+    radial-gradient(rgba(167, 243, 208, 0.24) 1.5px, transparent 1.5px),
+    linear-gradient(160deg, #0D1426 0%, #0A1E1A 100%);
+  background-size: 26px 26px, 100% 100%;
+}
+
+.portal-root.portal-theme-botanical,
+.portal-root.portal-theme-snow,
+.portal-root.portal-theme-lavender,
+.portal-root.portal-theme-library,
+.portal-root.portal-theme-aurora,
+.portal-root.portal-theme-goldharvest,
+.portal-root.portal-theme-royal {
+  background-image:
+    radial-gradient(rgba(234, 179, 8, 0.22) 1.5px, transparent 1.5px),
+    linear-gradient(145deg, #FFFBEB 0%, #F3F8EC 55%, #FEF3C7 100%);
+  background-size: 24px 24px, 100% 100%;
+}
+html.dark .portal-root.portal-theme-botanical,
+html.dark .portal-root.portal-theme-snow,
+html.dark .portal-root.portal-theme-lavender,
+html.dark .portal-root.portal-theme-library,
+html.dark .portal-root.portal-theme-aurora,
+html.dark .portal-root.portal-theme-goldharvest,
+html.dark .portal-root.portal-theme-royal {
+  background-image:
+    radial-gradient(rgba(250, 204, 21, 0.22) 1.5px, transparent 1.5px),
+    linear-gradient(145deg, #241D0B 0%, #142218 55%, #1E1912 100%);
+  background-size: 24px 24px, 100% 100%;
+}
+
 .portal-container {
   width: 100%;
   max-width: 980px;

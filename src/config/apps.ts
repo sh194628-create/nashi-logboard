@@ -56,7 +56,7 @@ export const APPS_REGISTRY: readonly NashiAppDefinition[] = [
     name: '梨Arcade',
     tagline: '深夜のネオンゲームセンター',
     description:
-      'オリジナル3Dランナー『Slope:梨 Edition』などのミニゲームでハイスコアとArcadeレベルを競えます。',
+      '『タマコロ』『ナシパク』『一致するまで終われまテン（最大20人）』で遊んでハイスコアとArcadeレベルを競えます。',
     icon: '🕹️',
     badgeText: 'ゲームセンター',
     supportsLevel: true,

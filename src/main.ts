@@ -51,6 +51,8 @@ import { openChangelogModal } from './features/changelog/ChangelogModal';
 import { renderHeaderBar } from './features/layout/HeaderBar';
 import { openMobileDrawer } from './features/layout/MobileDrawer';
 import { launchConfetti, showToast } from './features/layout/ToastAndConfetti';
+import { openLevelUpRewardsModal, openRewardsModal } from './features/rewards/RewardsModal';
+import { getCachedCosmetics, setCachedCosmetics } from './config/rewards';
 
 // 起動時に保存済みテーマ（ライト / ダーク）を即時適用
 initTheme();
@@ -496,6 +498,18 @@ async function handleConfirmDraft(): Promise<void> {
     if (res.rewards.leveled_up) {
       launchConfetti();
       showToast(`レベルアップ！ Lv.${res.rewards.new_level} になりました！`, 'success', 5000);
+      openLevelUpRewardsModal({
+        track: 'logboard',
+        oldLevel: res.rewards.old_level,
+        newLevel: res.rewards.new_level,
+        equippedCosmetics: getState().me?.equipped_cosmetics ?? getCachedCosmetics(),
+        onCosmeticsUpdated: (next) => {
+          const curMe = getState().me;
+          if (curMe) setState({ me: { ...curMe, equipped_cosmetics: next } });
+          prevSidebarKey = '';
+          renderApp();
+        },
+      });
     } else if (res.rewards.is_first_today) {
       showToast(
         `投稿完了！ +${res.rewards.post_xp}pt ＋ 初投稿ボーナス +${res.rewards.login_bonus_xp}pt`,
@@ -562,6 +576,30 @@ const handleToggleTheme = () => {
   renderApp();
   return next;
 };
+
+function openLogboardRewardsModal(): void {
+  const cur = getState();
+  if (!cur.me) return;
+  if (cur.me.equipped_cosmetics) {
+    setCachedCosmetics(cur.me.equipped_cosmetics);
+  }
+  openRewardsModal({
+    displayName: cur.me.display_name,
+    avatarUrl: cur.me.avatar_url,
+    logboardLevel: cur.me.level,
+    logboardXp: cur.me.total_xp,
+    arcadeLevel: 1,
+    arcadeXp: 0,
+    equippedCosmetics: cur.me.equipped_cosmetics ?? getCachedCosmetics(),
+    initialTrack: 'logboard',
+    onCosmeticsUpdated: (next) => {
+      const m = getState().me;
+      if (m) setState({ me: { ...m, equipped_cosmetics: next } });
+      prevSidebarKey = '';
+      renderApp();
+    },
+  });
+}
 
 function ensureAuthenticatedShell(): void {
   if (shellMounted) return;
@@ -717,6 +755,7 @@ function renderApp(): void {
             rankingTab: cur.rankingTab,
             onOpenPortal: () => void navigateToApp('portal', 'push'),
             onOpenArcade: () => void navigateToApp('arcade', 'push'),
+            onOpenRewards: () => openLogboardRewardsModal(),
             onToggleTheme: handleToggleTheme,
             onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
             onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
@@ -778,7 +817,8 @@ function renderApp(): void {
   }
 
   // 5. PCサイドバー差分更新
-  const sidebarKey = `${me.level}|${me.total_xp}|${me.today_xp_posts}|${me.current_streak}|${me.total_login_days}|${st.sidebarTab}|${st.rankingTab}|${st.recentLogs.length}|${st.recentLogs[0]?.id ?? ''}|${st.storageUsage?.used_bytes ?? 0}`;
+  const cosmeticsKey = JSON.stringify(me.equipped_cosmetics ?? {});
+  const sidebarKey = `${me.level}|${me.total_xp}|${me.today_xp_posts}|${me.current_streak}|${me.total_login_days}|${cosmeticsKey}|${st.sidebarTab}|${st.rankingTab}|${st.recentLogs.length}|${st.recentLogs[0]?.id ?? ''}|${st.storageUsage?.used_bytes ?? 0}`;
   if (sidebarSlot && sidebarKey !== prevSidebarKey) {
     prevSidebarKey = sidebarKey;
     clearChildren(sidebarSlot);
@@ -792,6 +832,7 @@ function renderApp(): void {
         rankingTab: st.rankingTab,
         onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
         onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
+        onOpenRewards: () => openLogboardRewardsModal(),
       }),
     );
   }

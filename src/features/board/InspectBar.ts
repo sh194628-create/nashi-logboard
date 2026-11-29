@@ -1,5 +1,9 @@
 import type { BoardPost } from '../../types/models';
-import { renderUserAvatar } from '../../utils/avatar';
+import {
+  renderStyledDisplayName,
+  renderUserAvatar,
+  renderUserTitleBadge,
+} from '../../utils/avatar';
 import { el } from '../../utils/dom';
 import { formatJstDateTime } from '../../utils/time';
 
@@ -44,6 +48,8 @@ export function renderInspectBar(
   });
   closeBtn.addEventListener('click', onClose);
 
+  const authorBadge = renderUserTitleBadge(post.author_cosmetics, true);
+
   const metaRow = el('div', {
     className: 'flex items-center justify-between gap-2 flex-wrap',
     children: [
@@ -54,11 +60,18 @@ export function renderInspectBar(
             className: 'rounded-full bg-nashi-100 text-nashi-800 px-2.5 py-0.5 text-xs font-black',
             text: TYPE_LABELS[post.post_type],
           }),
-          renderUserAvatar(post.author_name, post.author_avatar_url, 'w-6 h-6 text-[11px]'),
-          el('span', {
-            className: 'text-sm font-black text-beige-900',
-            text: post.author_name,
-          }),
+          renderUserAvatar(
+            post.author_name,
+            post.author_avatar_url,
+            'w-6 h-6 text-[11px]',
+            post.author_cosmetics,
+          ),
+          renderStyledDisplayName(
+            post.author_name,
+            post.author_cosmetics,
+            'text-sm font-black text-beige-900',
+          ),
+          authorBadge,
           el('span', {
             className: 'text-xs text-beige-700',
             text: formatJstDateTime(post.created_at),
@@ -82,7 +95,8 @@ export function renderInspectBar(
     children: [
       metaRow,
       el('p', {
-        className: 'text-sm text-beige-900 font-medium whitespace-pre-wrap break-words leading-relaxed',
+        className:
+          'text-sm text-beige-900 font-medium whitespace-pre-wrap break-words leading-relaxed',
         text: bodyContent,
       }),
     ],

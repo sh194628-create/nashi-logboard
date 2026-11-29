@@ -22,6 +22,7 @@ export function openMobileDrawer(params: {
   rankingTab: RankingTab;
   onOpenPortal: () => void;
   onOpenArcade: () => void;
+  onOpenRewards?: () => void;
   onToggleTheme: () => ThemeMode;
   onChangeSidebarTab: (tab: SidebarTab) => void;
   onChangeRankingTab: (tab: RankingTab) => void;
@@ -106,6 +107,12 @@ export function openMobileDrawer(params: {
           params.onChangeRankingTab(t);
           rerenderSidebar();
         },
+        onOpenRewards: params.onOpenRewards
+          ? () => {
+              close();
+              params.onOpenRewards?.();
+            }
+          : undefined,
       }),
     );
   };

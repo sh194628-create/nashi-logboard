@@ -226,16 +226,17 @@ async function compositeBoardPng(supabase, posts) {
             ctx.shadowBlur = 20;
             ctx.shadowOffsetY = 8;
             drawRoundedRect(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 10);
-            ctx.fillStyle = frame.id === 'gold' ? '#FBF0CB' : '#FFFFFF';
+            ctx.fillStyle = frame.frameBg || (frame.id === 'gold' ? '#FBF0CB' : '#FFFFFF');
             ctx.fill();
             ctx.shadowColor = 'transparent';
             ctx.lineWidth = frame.id === 'gold' ? 4 : 3;
             ctx.strokeStyle =
-              frame.id === 'gold'
+              frame.frameBorder ||
+              (frame.id === 'gold'
                 ? '#C8A24A'
                 : frame.id === 'tape_green' || frame.id === 'tape_double'
                   ? '#C4E6B4'
-                  : '#DCCAB0';
+                  : '#DCCAB0');
             ctx.stroke();
 
             ctx.drawImage(img, -innerW / 2, -cardH / 2 + pad, innerW, imgH);
@@ -248,13 +249,18 @@ async function compositeBoardPng(supabase, posts) {
               ctx.fillStyle = 'rgba(93, 166, 62, 0.76)';
               ctx.fillRect(-cardW / 2 + 8, -cardH / 2 - 12, 68, 22);
               ctx.fillRect(cardW / 2 - 76, -cardH / 2 - 12, 68, 22);
+            } else if (frame.tapeColor) {
+              ctx.fillStyle = frame.tapeColor;
+              ctx.fillRect(-44, -cardH / 2 - 12, 88, 22);
             }
 
             // キャプション描画（枠内下部余白 or 画像直下ベージュ欄一体表示）
             if (capLines.length > 0) {
               ctx.textBaseline = 'top';
               if (frame.captionMode === 'inside') {
-                ctx.fillStyle = '#494034';
+                const isDarkFrame =
+                  frame.frameBg && (frame.frameBg.startsWith('#1') || frame.frameBg.startsWith('#0'));
+                ctx.fillStyle = isDarkFrame ? '#F3F4F6' : '#494034';
                 ctx.textAlign = 'center';
                 capLines.forEach((line, idx) => {
                   ctx.fillText(line, 0, -cardH / 2 + pad + imgH + 12 + idx * lineH);

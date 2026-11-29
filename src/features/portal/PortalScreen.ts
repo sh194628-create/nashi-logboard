@@ -1,5 +1,5 @@
 // src/features/portal/PortalScreen.ts
-// 梨Portal（中継ハブ・各システムレベルまとめ・初期表示ページ設定・更新履歴導線）
+// 梨Portal（中継ハブ・総合梨ランク・Lv1〜100報酬着せ替え・サーバー全体ストレージモニター・初期ページ設定）
 // 画面表示時に1回のみサマリーを取得し、不要なポーリングを一切行わない省エネ設計
 
 import { ApiError } from '../../api/edgeApi';
@@ -11,19 +11,185 @@ import {
   type NashiAppId,
 } from '../../config/apps';
 import { ENV } from '../../config/env';
+import {
+  getCachedCosmetics,
+  getNextRewardForTrack,
+  getOverallRankBadge,
+  getRewardById,
+  getUnlockedRewardsCount,
+  setCachedCosmetics,
+  type EquippedCosmetics,
+} from '../../config/rewards';
 import { DISPLAY_VERSION } from '../../config/version';
 import { getState, hasUnreadChangelog, setState } from '../../state/store';
-import type { PortalSummaryPayload } from '../../types/models';
-import { renderUserAvatar } from '../../utils/avatar';
+import type { PortalSummaryPayload, StorageUsageInfo } from '../../types/models';
+import {
+  renderStyledDisplayName,
+  renderUserAvatar,
+  renderUserTitleBadge,
+} from '../../utils/avatar';
 import { clearChildren, el } from '../../utils/dom';
 import { getTheme, toggleTheme } from '../../utils/theme';
 import { openChangelogModal } from '../changelog/ChangelogModal';
 import { showToast } from '../layout/ToastAndConfetti';
+import { openRewardsModal } from '../rewards/RewardsModal';
+import { formatMegabytes, renderStorageAlertBanner } from '../sidebar/StorageAlertBanner';
 
 export interface PortalScreenCallbacks {
   onNavigateApp: (appId: NashiAppId) => void;
   onAuthError: (err: ApiError) => void;
   onLogout: () => void;
+}
+
+function renderWholeServerStorageSection(usage: StorageUsageInfo | null | undefined): HTMLElement {
+  if (!usage) {
+    return el('section', {
+      className:
+        'rounded-3xl bg-beige-50 border-2 border-beige-300 p-4 sm:p-5 shadow-sm flex flex-col gap-2',
+      children: [
+        el('h2', {
+          className: 'text-sm font-black text-beige-900',
+          text: '💾 サーバー全体のストレージ使用状況',
+        }),
+        el('p', {
+          className: 'text-xs font-bold text-beige-700',
+          text: 'ストレージ情報を読み込んでいます...',
+        }),
+      ],
+    });
+  }
+
+  const pct = Math.min(100, Math.max(0, usage.usage_percent));
+  const remainBytes = Math.max(0, usage.limit_bytes - usage.used_bytes);
+  const barColor =
+    pct >= 92
+      ? 'bg-red-500'
+      : pct >= 80
+        ? 'bg-amber-500'
+        : 'bg-gradient-to-r from-nashi-700 to-nashi-400';
+
+  const statusPill =
+    pct >= 92
+      ? { label: '🚨 容量逼迫（残りわずか）', cls: 'bg-red-100 text-red-900 border-red-400' }
+      : pct >= 80
+        ? { label: '⚠️ 注意（80%以上）', cls: 'bg-amber-100 text-amber-900 border-amber-400' }
+        : { label: '🟢 余裕あり（健全）', cls: 'bg-nashi-100 text-nashi-800 border-nashi-300' };
+
+  const totalBar = el('div', { className: `h-3 rounded-full transition-all ${barColor}` });
+  totalBar.style.width = `${pct}%`;
+
+  const buckets = usage.buckets;
+  const dbCounts = usage.db_counts;
+
+  const breakdownGrid = el('div', {
+    className: 'grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-1',
+  });
+
+  const bucketItems = [
+    {
+      title: '📌 梨LogBoard メディア',
+      bytes: buckets?.post_media_bytes ?? usage.used_bytes,
+      sub:
+        buckets !== undefined
+          ? `画像・GIF・手書き ${buckets.post_media_count} ファイル`
+          : '投稿メディア合計',
+    },
+    {
+      title: '🖼️ 定期アーカイブ保管庫',
+      bytes: buckets?.board_archives_bytes ?? 0,
+      sub:
+        buckets !== undefined
+          ? `スナップショット ${buckets.board_archives_count} 世代（WebP）`
+          : '毎日20時スナップショット',
+    },
+    {
+      title: '🎨 終われまテン 一時手書き',
+      bytes: buckets?.icchi_drawings_bytes ?? 0,
+      sub:
+        buckets !== undefined
+          ? `一時ファイル ${buckets.icchi_drawings_count} 件（終了後自動削除）`
+          : '12時間経過で自動削除',
+    },
+  ];
+
+  for (const b of bucketItems) {
+    const sharePct =
+      usage.limit_bytes > 0
+        ? Math.min(100, Math.round((b.bytes / usage.limit_bytes) * 1000) / 10)
+        : 0;
+    breakdownGrid.appendChild(
+      el('div', {
+        className: 'rounded-2xl bg-white border border-beige-300 p-3 flex flex-col gap-1',
+        children: [
+          el('div', {
+            className: 'flex items-center justify-between gap-1',
+            children: [
+              el('span', { className: 'text-xs font-black text-beige-900', text: b.title }),
+              el('span', {
+                className: 'text-xs font-black text-nashi-700 tabular-nums',
+                text: formatMegabytes(b.bytes),
+              }),
+            ],
+          }),
+          el('div', {
+            className: 'flex items-center justify-between text-[10px] font-bold text-beige-700',
+            children: [
+              el('span', { text: b.sub }),
+              el('span', { text: `${sharePct}%` }),
+            ],
+          }),
+        ],
+      }),
+    );
+  }
+
+  return el('section', {
+    className:
+      'rounded-3xl bg-beige-50 border-2 border-beige-300 p-4 sm:p-5 shadow-sm flex flex-col gap-3',
+    children: [
+      el('div', {
+        className: 'flex items-center justify-between gap-2 flex-wrap',
+        children: [
+          el('div', {
+            className: 'flex flex-col gap-0.5',
+            children: [
+              el('h2', {
+                className: 'text-sm font-black text-beige-900',
+                text: '💾 サーバー全体のストレージ・データ使用状況',
+              }),
+              el('p', {
+                className: 'text-[11px] font-bold text-beige-700',
+                text: `使用中 ${formatMegabytes(usage.used_bytes)} / 上限目安 ${formatMegabytes(usage.limit_bytes)}（残り約 ${formatMegabytes(remainBytes)}）`,
+              }),
+            ],
+          }),
+          el('span', {
+            className: `rounded-full border px-2.5 py-0.5 text-xs font-black ${statusPill.cls}`,
+            text: `${statusPill.label} ${usage.usage_percent}%`,
+          }),
+        ],
+      }),
+      el('div', {
+        className: 'w-full h-3 rounded-full bg-beige-200 overflow-hidden',
+        children: [totalBar],
+      }),
+      breakdownGrid,
+      dbCounts
+        ? el('div', {
+            className:
+              'pt-1 flex items-center justify-between gap-2 flex-wrap text-[11px] font-bold text-beige-700',
+            children: [
+              el('span', {
+                text: `DBレコード集計：ボード累計投稿 ${dbCounts.posts}件 ／ アーカイブ ${dbCounts.archives}件 ／ Arcadeベスト記録 ${dbCounts.arcade_scores}件`,
+              }),
+              el('span', {
+                text: '※埋もれた古い画像や一時マルチ部屋は自動クリーンアップされます',
+              }),
+            ],
+          })
+        : null,
+    ],
+  });
 }
 
 export function mountPortalScreen(
@@ -36,6 +202,14 @@ export function mountPortalScreen(
   let loading = !initialSummary;
   let loadError: string | null = null;
 
+  let equipped: EquippedCosmetics =
+    initialSummary?.me.equipped_cosmetics ??
+    getState().me?.equipped_cosmetics ??
+    getCachedCosmetics();
+
+  if (initialSummary?.me.equipped_cosmetics) {
+    setCachedCosmetics(initialSummary.me.equipped_cosmetics);
+  }
   if (initialSummary?.latest_version) {
     setState({ latestVersion: initialSummary.latest_version });
   }
@@ -53,6 +227,10 @@ export function mountPortalScreen(
       const res = await fetchPortalSummary();
       if (unmounted) return;
       summaryData = res;
+      if (res.me.equipped_cosmetics) {
+        equipped = res.me.equipped_cosmetics;
+        setCachedCosmetics(equipped);
+      }
       if (res.latest_version) {
         setState({ latestVersion: res.latest_version });
       }
@@ -75,6 +253,14 @@ export function mountPortalScreen(
     if (unmounted) return;
     clearChildren(root);
 
+    // Portalテーマ着せ替えクラスの反映
+    const themeReward = getRewardById(equipped.portalThemeId);
+    const portalThemeClass =
+      themeReward && themeReward.category === 'portal_theme' && themeReward.themeClass
+        ? themeReward.themeClass
+        : '';
+    root.className = `portal-root ${portalThemeClass}`.trim();
+
     const st = getState();
     const theme = getTheme();
     const unread = hasUnreadChangelog();
@@ -84,11 +270,54 @@ export function mountPortalScreen(
       summaryData?.me.display_name ?? st.me?.display_name ?? 'メンバー';
     const avatarUrl = summaryData?.me.avatar_url ?? st.me?.avatar_url ?? null;
 
-    // 1. ヘッダー（無加工 1:1 ロゴ＋統一バージョン＋更新履歴＋テーマ切替＋ログアウト）
+    const lbLv =
+      summaryData?.systems?.logboard?.level ??
+      summaryData?.me.logboard_level ??
+      st.me?.level ??
+      1;
+    const lbXp =
+      summaryData?.systems?.logboard?.total_xp ?? st.me?.total_xp ?? 0;
+    const arcLv =
+      summaryData?.systems?.arcade?.level ?? summaryData?.me.arcade_level ?? 1;
+    const arcXp = summaryData?.systems?.arcade?.total_xp ?? 0;
+
+    const overallRank = summaryData?.overall_rank ?? lbLv + arcLv;
+    const rankBadge = getOverallRankBadge(overallRank);
+    const unlockedStats = getUnlockedRewardsCount(lbLv, arcLv);
+
+    const openCosmetics = (initialTrack?: 'logboard' | 'arcade') => {
+      openRewardsModal({
+        displayName,
+        avatarUrl,
+        logboardLevel: lbLv,
+        logboardXp: lbXp,
+        arcadeLevel: arcLv,
+        arcadeXp: arcXp,
+        equippedCosmetics: equipped,
+        initialTrack,
+        onCosmeticsUpdated: (next) => {
+          equipped = next;
+          if (st.me) {
+            setState({ me: { ...st.me, equipped_cosmetics: next } });
+          }
+          render();
+        },
+      });
+    };
+
+    // 1. ヘッダー
     const logoImg = el('img', {
       className: 'brand-logo-img w-10 h-10 rounded-xl shrink-0',
       attrs: { src: ENV.logoUrl, alt: '梨Portal ロゴ' },
     });
+
+    const rewardsHeaderBtn = el('button', {
+      className:
+        'rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 py-1.5 text-xs font-black text-nashi-800 transition',
+      text: `🎁 報酬・着せ替え (${unlockedStats.unlocked}/${unlockedStats.total})`,
+      attrs: { type: 'button' },
+    });
+    rewardsHeaderBtn.addEventListener('click', () => openCosmetics());
 
     const themeBtn = el('button', {
       className:
@@ -162,53 +391,75 @@ export function mountPortalScreen(
         }),
         el('nav', {
           className: 'flex items-center gap-1.5 sm:gap-2 flex-wrap',
-          children: [themeBtn, changelogBtn, logoutBtn],
+          children: [rewardsHeaderBtn, themeBtn, changelogBtn, logoutBtn],
         }),
       ],
     });
 
-    // 2. ウェルカムバー
+    // 容量逼迫時の上部アラートバナー
+    const storageUsage = summaryData?.storage_usage ?? st.storageUsage ?? null;
+    const storageAlertEl = renderStorageAlertBanner(storageUsage);
+
+    // 2. マイプロフィール＆総合梨ランク＆着せ替えカード
+    const myTitle = renderUserTitleBadge(equipped);
+    const dressUpBtn = el('button', {
+      className:
+        'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 hover:brightness-105 text-white px-4 py-2 text-xs sm:text-sm font-black shadow-sm transition',
+      text: '🎁 報酬カタログ＆着せ替え',
+      attrs: { type: 'button' },
+    });
+    dressUpBtn.addEventListener('click', () => openCosmetics());
+
     const welcomeBar = el('section', {
       className:
         'rounded-3xl bg-beige-50 border-2 border-beige-300 p-4 sm:p-5 shadow-sm flex items-center justify-between gap-3 flex-wrap',
       children: [
         el('div', {
-          className: 'flex items-center gap-3 min-w-0',
+          className: 'flex items-center gap-3.5 min-w-0',
           children: [
-            renderUserAvatar(displayName, avatarUrl, 'w-11 h-11 text-base'),
+            renderUserAvatar(displayName, avatarUrl, 'w-12 h-12 text-base', equipped),
             el('div', {
-              className: 'min-w-0',
+              className: 'min-w-0 flex flex-col gap-1',
               children: [
-                el('p', {
-                  className: 'text-sm sm:text-base font-black text-beige-900 truncate',
-                  text: `ようこそ、${displayName} さん！`,
+                el('div', {
+                  className: 'flex items-center gap-2 flex-wrap',
+                  children: [
+                    renderStyledDisplayName(
+                      `ようこそ、${displayName} さん！`,
+                      equipped,
+                      'text-sm sm:text-base font-black text-beige-900 truncate',
+                    ),
+                    myTitle,
+                  ],
                 }),
-                el('p', {
-                  className: 'text-xs font-bold text-beige-700 mt-0.5',
-                  text: '遊びたい梨システムを選ぶか、自分のレベル進捗・初期表示ページを確認できます。',
+                el('div', {
+                  className: 'flex items-center gap-2 flex-wrap',
+                  children: [
+                    el('span', {
+                      className: `rounded-full border px-2.5 py-0.5 text-[11px] font-black ${rankBadge.colorClass}`,
+                      text: `${rankBadge.grade}（総合梨ランク ${overallRank}）`,
+                    }),
+                    el('span', {
+                      className: 'text-xs font-bold text-beige-700',
+                      text: `解放済み報酬 ${unlockedStats.unlocked} / ${unlockedStats.total}`,
+                    }),
+                  ],
                 }),
               ],
             }),
           ],
         }),
-        el('span', {
-          className:
-            'rounded-full bg-nashi-100 text-nashi-800 border border-nashi-200 px-3 py-1 text-xs font-black',
-          text: `システム共通 ${DISPLAY_VERSION}`,
-        }),
+        dressUpBtn,
       ],
     });
 
-    // 3. システム選択カード（梨LogBoard / 梨Arcade）
+    // 3. システム選択カード
     const appCardsGrid = el('div', {
       className: 'grid grid-cols-1 sm:grid-cols-2 gap-4',
     });
 
     for (const app of APPS_REGISTRY.filter((a) => a.showInPortalCards)) {
-      const sysSummary = summaryData?.systems?.[app.id];
-      const fallbackLevel =
-        app.id === 'logboard' && st.me ? st.me.level : 1;
-      const lv = sysSummary?.level ?? fallbackLevel;
+      const lv = app.id === 'logboard' ? lbLv : arcLv;
 
       const openBtn = el('button', {
         className:
@@ -238,7 +489,7 @@ export function mountPortalScreen(
                     ? el('span', {
                         className:
                           'rounded-lg bg-beige-200 text-beige-900 px-2.5 py-0.5 text-xs font-black',
-                        text: `現在 Lv.${lv}`,
+                        text: lv >= 100 ? 'Lv.100 MAX' : `現在 Lv.${lv}`,
                       })
                     : null,
                 ],
@@ -274,7 +525,7 @@ export function mountPortalScreen(
       ],
     });
 
-    // 4. 各システムの現在レベル・XP進捗まとめ（supportsLevel 対応システムすべて自動描画）
+    // 4. 各システムの現在レベル・XP進捗＋「次のレベル報酬プレビュー」
     const levelCardsContainer = el('div', {
       className: 'grid grid-cols-1 sm:grid-cols-2 gap-3',
     });
@@ -289,17 +540,16 @@ export function mountPortalScreen(
       );
     } else {
       for (const app of APPS_REGISTRY.filter((a) => a.supportsLevel)) {
+        const track: 'logboard' | 'arcade' = app.id === 'logboard' ? 'logboard' : 'arcade';
         const sys = summaryData?.systems?.[app.id];
-        const level =
-          sys?.level ?? (app.id === 'logboard' && st.me ? st.me.level : 1);
-        const totalXp =
-          sys?.total_xp ?? (app.id === 'logboard' && st.me ? st.me.total_xp : 0);
+        const level = track === 'logboard' ? lbLv : arcLv;
+        const totalXp = track === 'logboard' ? lbXp : arcXp;
         const subLabel =
           sys?.sub_metric_label ??
-          (app.id === 'logboard' ? '連続ログイン' : '記録');
+          (app.id === 'logboard' ? '連続ログイン' : 'タマコロ 自己ベスト');
         const subVal =
           sys?.sub_metric_value ??
-          (app.id === 'logboard' && st.me ? `${st.me.current_streak}日` : '-');
+          (app.id === 'logboard' && st.me ? `${st.me.current_streak}日` : '0m');
 
         const prog = app.getLevelProgress
           ? app.getLevelProgress(level, totalXp)
@@ -310,6 +560,28 @@ export function mountPortalScreen(
             'h-2.5 rounded-full bg-gradient-to-r from-nashi-700 to-nashi-400 transition-all',
         });
         fillBar.style.width = `${prog.percent}%`;
+
+        const nextReward = getNextRewardForTrack(track, level);
+        const remPt = Math.max(0, prog.next - totalXp);
+
+        const nextPreviewBtn = el('button', {
+          className:
+            'mt-1 w-full rounded-xl bg-beige-100 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-left text-[11px] font-bold text-beige-900 flex items-center justify-between gap-2 transition',
+          attrs: { type: 'button' },
+          children: [
+            el('span', {
+              className: 'truncate',
+              text: nextReward
+                ? `🎁 次 Lv.${nextReward.level} 報酬: ${nextReward.label}`
+                : '👑 Lv.100 全報酬コンプリート達成！',
+            }),
+            el('span', {
+              className: 'shrink-0 text-nashi-700 font-black',
+              text: nextReward ? `あと ${remPt}pt →` : '一覧 →',
+            }),
+          ],
+        });
+        nextPreviewBtn.addEventListener('click', () => openCosmetics(track));
 
         levelCardsContainer.appendChild(
           el('div', {
@@ -325,7 +597,7 @@ export function mountPortalScreen(
                   el('span', {
                     className:
                       'rounded-xl bg-nashi-700 text-white px-2.5 py-0.5 text-xs font-black',
-                    text: `Lv.${level}`,
+                    text: level >= 100 ? 'Lv.100 MAX' : `Lv.${level} / 100`,
                   }),
                 ],
               }),
@@ -337,10 +609,16 @@ export function mountPortalScreen(
                 className:
                   'flex items-center justify-between text-[11px] font-bold text-beige-700',
                 children: [
-                  el('span', { text: `累計 ${totalXp} / 次Lv ${prog.next} pt` }),
+                  el('span', {
+                    text:
+                      level >= 100
+                        ? `累計 ${totalXp} pt（カンスト達成）`
+                        : `累計 ${totalXp} / 次Lv ${prog.next} pt`,
+                  }),
                   el('span', { text: `${subLabel}: ${subVal}` }),
                 ],
               }),
+              nextPreviewBtn,
             ],
           }),
         );
@@ -363,15 +641,15 @@ export function mountPortalScreen(
       className: 'flex flex-col gap-2.5',
       children: [
         el('div', {
-          className: 'flex items-center justify-between px-1',
+          className: 'flex items-center justify-between px-1 flex-wrap gap-1',
           children: [
             el('h2', {
               className: 'text-sm font-black text-beige-900',
-              text: '📊 システム別レベル・進捗まとめ',
+              text: '📊 システム別レベル（Lv.1〜100）＆ 次の解放報酬',
             }),
             el('span', {
               className: 'text-[11px] font-bold text-beige-700',
-              text: '※LogBoardとArcadeのXPは独立管理です',
+              text: '※全100レベルすべてに専用報酬があります',
             }),
           ],
         }),
@@ -386,7 +664,10 @@ export function mountPortalScreen(
       ],
     });
 
-    // 5. 初期表示ページ設定（localStorage・端末ごと保存）
+    // 5. サーバー全体のストレージ使用状況モニター（全体版）
+    const storageSection = renderWholeServerStorageSection(storageUsage);
+
+    // 6. 初期表示ページ設定
     const optionsGrid = el('div', {
       className: 'grid grid-cols-1 sm:grid-cols-3 gap-2.5',
     });
@@ -464,7 +745,15 @@ export function mountPortalScreen(
 
     const bodyContainer = el('main', {
       className: 'portal-container',
-      children: [welcomeBar, appsSection, levelsSection, settingsSection, footer],
+      children: [
+        storageAlertEl,
+        welcomeBar,
+        appsSection,
+        levelsSection,
+        storageSection,
+        settingsSection,
+        footer,
+      ],
     });
 
     root.appendChild(header);

@@ -1,6 +1,5 @@
 // src/features/arcade/ArcadeScreen.ts
-// 梨Arcade ロビー画面（深夜のゲームセンター演出・立体アーケード筐体UI・ランキングモーダル・遅延ゲーム起動）
-// ロビー段階では Three.js を一切読み込まず、2D軽量デモも画面外・裏タブ・ゲーム起動中・省エネ時に自動停止する
+// 梨Arcade ロビー画面（3台筐体ロビー・Lv1〜100報酬着せ替え導線・複数モード別ランキング・遅延ゲーム起動）
 
 import { ApiError } from '../../api/edgeApi';
 import { fetchArcadeDashboard } from '../../api/portalArcadeApi';
@@ -11,14 +10,26 @@ import {
 } from '../../config/arcadeConfig';
 import type { NashiAppId } from '../../config/apps';
 import { ENV } from '../../config/env';
+import {
+  getCachedCosmetics,
+  getNextRewardForTrack,
+  setCachedCosmetics,
+  type EquippedCosmetics,
+} from '../../config/rewards';
 import { DISPLAY_VERSION } from '../../config/version';
 import { getState, hasUnreadChangelog } from '../../state/store';
 import type { ArcadeDashboardPayload, ArcadeRankingEntry } from '../../types/models';
-import { renderUserAvatar } from '../../utils/avatar';
+import {
+  renderStyledDisplayName,
+  renderUserAvatar,
+  renderUserTitleBadge,
+} from '../../utils/avatar';
 import { clearChildren, el } from '../../utils/dom';
 import { openChangelogModal } from '../changelog/ChangelogModal';
 import { showToast } from '../layout/ToastAndConfetti';
+import { openRewardsModal } from '../rewards/RewardsModal';
 import {
+  ALL_LEADERBOARD_MODES,
   ARCADE_GAMES,
   ARCADE_LOBBY_CONFIG,
   type ArcadeGameDefinition,
@@ -56,10 +67,17 @@ export function mountArcadeScreen(
   let launchingGameId: string | null = null;
   let ecoMode = getInitialEcoPreference();
 
-  // 現在起動中のフルスクリーンミニゲーム
+  let equipped: EquippedCosmetics =
+    initialDashboard?.me.equipped_cosmetics ??
+    getState().me?.equipped_cosmetics ??
+    getCachedCosmetics();
+
+  if (initialDashboard?.me.equipped_cosmetics) {
+    setCachedCosmetics(initialDashboard.me.equipped_cosmetics);
+  }
+
   let activeGame: ArcadeGameInstance | null = null;
 
-  // 各筐体の軽量2Dデモ管理（IntersectionObserver + visibilitychange で厳格に省電力制御）
   const activePreviews = new Map<
     HTMLCanvasElement,
     { ctrl: CabinetPreviewController; inViewport: boolean }
@@ -121,9 +139,13 @@ export function mountArcadeScreen(
     renderLobby();
 
     try {
-      const data = await fetchArcadeDashboard(ARCADE_GAMES[0]?.gameId ?? 'slope_nashi');
+      const data = await fetchArcadeDashboard('slope_nashi');
       if (unmounted) return;
       dashboard = data;
+      if (data.me.equipped_cosmetics) {
+        equipped = data.me.equipped_cosmetics;
+        setCachedCosmetics(equipped);
+      }
       loading = false;
       renderLobby();
     } catch (err) {
@@ -134,7 +156,7 @@ export function mountArcadeScreen(
       }
       loading = false;
       loadError =
-        'ロビーデータの取得に失敗しました（DBマイグレーション未適用時は練習プレイのみ動作します）。';
+        'ロビーデータの取得に失敗しました（DBマイグレーション未適用時は一部機能が制限されます）。';
       renderLobby();
     }
   };
@@ -144,7 +166,6 @@ export function mountArcadeScreen(
     launchingGameId = gameDef.gameId;
     renderLobby();
 
-    // ゲーム起動前にロビーの全2Dデモを完全停止
     cleanupPreviews();
 
     try {
@@ -157,10 +178,16 @@ export function mountArcadeScreen(
       const myXp = dashboard?.me.arcade_xp ?? 0;
       const dailyEarned = dashboard?.me.daily_xp_earned ?? 0;
       const dailyLimit = dashboard?.me.daily_xp_limit ?? ARCADE_CONFIG.dailyXpLimit;
+      const lbLevel = dashboard?.me.logboard_level ?? getState().me?.level ?? 1;
+      const myUserId = dashboard?.me.user_id ?? getState().me?.user_id ?? '';
 
       clearChildren(gameMountLayer);
       activeGame = mod.mountGame({
         container: gameMountLayer,
+        myUserId,
+        logboardLevel: lbLevel,
+        equippedCosmetics: equipped,
+        allBests: dashboard?.my_bests ?? {},
         initialBestScore: myBest,
         initialArcadeLevel: myLevel,
         initialArcadeXp: myXp,
@@ -168,6 +195,14 @@ export function mountArcadeScreen(
         dailyXpLimit: dailyLimit,
         onDashboardUpdated: (nextDash) => {
           dashboard = nextDash;
+          if (nextDash.me.equipped_cosmetics) {
+            equipped = nextDash.me.equipped_cosmetics;
+            setCachedCosmetics(equipped);
+          }
+        },
+        onCosmeticsUpdated: (nextCos) => {
+          equipped = nextCos;
+          if (dashboard) dashboard.me.equipped_cosmetics = nextCos;
         },
         onBestOrXpUpdated: (patch) => {
           if (!dashboard) return;
@@ -175,8 +210,9 @@ export function mountArcadeScreen(
           if (patch.arcadeXp !== undefined) dashboard.me.arcade_xp = patch.arcadeXp;
           if (patch.dailyXpEarned !== undefined) dashboard.me.daily_xp_earned = patch.dailyXpEarned;
           if (patch.bestScore !== undefined) {
-            const prev = dashboard.my_bests[gameDef.gameId];
-            dashboard.my_bests[gameDef.gameId] = {
+            const targetGid = patch.gameId ?? gameDef.gameId;
+            const prev = dashboard.my_bests[targetGid];
+            dashboard.my_bests[targetGid] = {
               best_score: patch.bestScore,
               play_count: (prev?.play_count ?? 0) + 1,
               achieved_at: new Date().toISOString(),
@@ -207,7 +243,7 @@ export function mountArcadeScreen(
     });
     const close = () => overlay.remove();
 
-    let currentTab = initialTab; // gameId or '__level__'
+    let currentTab = initialTab; // mode.gameId or '__level__'
     let modalLoading = false;
     const cachedGameRankings = new Map<string, ArcadeRankingEntry[]>();
     if (dashboard) {
@@ -231,7 +267,7 @@ export function mountArcadeScreen(
       clearChildren(listHost);
 
       const tabDefs: Array<{ id: string; label: string }> = [
-        ...ARCADE_GAMES.map((g) => ({ id: g.gameId, label: `🕹️ ${g.title}` })),
+        ...ALL_LEADERBOARD_MODES.map((m) => ({ id: m.gameId, label: m.label })),
         { id: '__level__', label: '🌟 Arcade 総合レベル' },
       ];
 
@@ -267,7 +303,7 @@ export function mountArcadeScreen(
       }
 
       const isLevelTab = currentTab === '__level__';
-      const gameDef = ARCADE_GAMES.find((g) => g.gameId === currentTab);
+      const modeSpec = ALL_LEADERBOARD_MODES.find((m) => m.gameId === currentTab);
       const entries = isLevelTab
         ? (dashboard?.level_ranking ?? [])
         : (cachedGameRankings.get(currentTab) ?? []);
@@ -290,9 +326,11 @@ export function mountArcadeScreen(
         const isMe = entry.user_id === myId;
         const valueLabel = isLevelTab
           ? `${entry.value} pt`
-          : gameDef
-            ? gameDef.formatScore(entry.value)
+          : modeSpec
+            ? modeSpec.formatScore(entry.value)
             : `${entry.value}`;
+
+        const titleBadge = renderUserTitleBadge(entry.equipped_cosmetics, true);
 
         listHost.appendChild(
           el('div', {
@@ -307,13 +345,25 @@ export function mountArcadeScreen(
                     className: 'w-6 text-center text-xs font-black text-[#F4C95D] shrink-0',
                     text: medal,
                   }),
-                  renderUserAvatar(entry.display_name, entry.avatar_url, 'w-8 h-8 text-xs'),
+                  renderUserAvatar(
+                    entry.display_name,
+                    entry.avatar_url,
+                    'w-8 h-8 text-xs',
+                    entry.equipped_cosmetics,
+                  ),
                   el('div', {
-                    className: 'min-w-0',
+                    className: 'min-w-0 flex flex-col gap-0.5',
                     children: [
-                      el('p', {
-                        className: 'text-xs sm:text-sm font-black text-[#F0FFF2] truncate',
-                        text: entry.display_name,
+                      el('div', {
+                        className: 'flex items-center gap-1.5 flex-wrap',
+                        children: [
+                          renderStyledDisplayName(
+                            entry.display_name,
+                            entry.equipped_cosmetics,
+                            'text-xs sm:text-sm font-black text-[#F0FFF2] truncate',
+                          ),
+                          titleBadge,
+                        ],
                       }),
                       el('p', {
                         className: 'text-[10px] font-bold text-[#8EC29B]',
@@ -341,6 +391,7 @@ export function mountArcadeScreen(
         cachedGameRankings.set(targetGameId, res.game_ranking);
         if (dashboard) {
           dashboard.level_ranking = res.level_ranking;
+          dashboard.my_bests = { ...dashboard.my_bests, ...res.my_bests };
         } else {
           dashboard = res;
         }
@@ -354,7 +405,7 @@ export function mountArcadeScreen(
 
     const dialog = el('div', {
       className:
-        'w-full max-w-lg max-h-[85dvh] rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-5 flex flex-col gap-3.5 my-auto text-[#EAF7EC]',
+        'w-full max-w-xl max-h-[85dvh] rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-5 flex flex-col gap-3.5 my-auto text-[#EAF7EC]',
       children: [
         el('div', {
           className: 'flex items-center justify-between gap-2 shrink-0',
@@ -398,11 +449,32 @@ export function mountArcadeScreen(
     const avatarUrl = dashboard?.me.avatar_url ?? st.me?.avatar_url ?? null;
     const arcadeLevel = dashboard?.me.arcade_level ?? 1;
     const arcadeXp = dashboard?.me.arcade_xp ?? 0;
+    const lbLevel = dashboard?.me.logboard_level ?? st.me?.level ?? 1;
+    const lbXp = st.me?.total_xp ?? 0;
     const dailyEarned = dashboard?.me.daily_xp_earned ?? 0;
     const dailyLimit = dashboard?.me.daily_xp_limit ?? ARCADE_CONFIG.dailyXpLimit;
 
     const nextXp = getArcadeNextLevelThreshold(arcadeLevel);
     const progressPct = getArcadeLevelProgressPercent(arcadeLevel, arcadeXp);
+    const nextArcReward = getNextRewardForTrack('arcade', arcadeLevel);
+
+    const openArcadeCosmetics = () => {
+      openRewardsModal({
+        displayName,
+        avatarUrl,
+        logboardLevel: lbLevel,
+        logboardXp: lbXp,
+        arcadeLevel,
+        arcadeXp,
+        equippedCosmetics: equipped,
+        initialTrack: 'arcade',
+        onCosmeticsUpdated: (next) => {
+          equipped = next;
+          if (dashboard) dashboard.me.equipped_cosmetics = next;
+          renderLobby();
+        },
+      });
+    };
 
     // 1. ネオン看板風ヘッダー
     const logoImg = el('img', {
@@ -412,7 +484,7 @@ export function mountArcadeScreen(
 
     const portalBackBtn = el('button', {
       className: 'arcade-nav-btn',
-      text: '🍐 梨Portalへ戻る',
+      text: '🍐 梨Portalへ',
       attrs: { type: 'button' },
     });
     portalBackBtn.addEventListener('click', () => callbacks.onNavigateApp('portal'));
@@ -424,13 +496,17 @@ export function mountArcadeScreen(
     });
     logboardBtn.addEventListener('click', () => callbacks.onNavigateApp('logboard'));
 
+    const rewardsBtn = el('button', {
+      className: 'arcade-nav-btn',
+      text: '🎁 報酬・スキン着せ替え',
+      attrs: { type: 'button' },
+    });
+    rewardsBtn.addEventListener('click', openArcadeCosmetics);
+
     const ecoBtn = el('button', {
       className: 'arcade-nav-btn',
       text: ecoMode ? '🔋 デモ静止中' : '✨ デモ再生中',
-      attrs: {
-        type: 'button',
-        title: '筐体モニターのデモ映像のアニメーションON/OFFを切り替えます',
-      },
+      attrs: { type: 'button' },
     });
     ecoBtn.addEventListener('click', () => {
       ecoMode = !ecoMode;
@@ -494,21 +570,23 @@ export function mountArcadeScreen(
         }),
         el('nav', {
           className: 'flex items-center gap-1.5 flex-wrap',
-          children: [portalBackBtn, logboardBtn, ecoBtn, changelogBtn],
+          children: [portalBackBtn, logboardBtn, rewardsBtn, ecoBtn, changelogBtn],
         }),
       ],
     });
 
-    // 2. 現在の Arcade レベル・XP バー
+    // 2. 現在の Arcade レベル・XP バー＋次レベル報酬プレビュー
     const xpFill = el('div', { className: 'arcade-xp-fill' });
     xpFill.style.width = `${progressPct}%`;
 
     const levelRankBtn = el('button', {
       className: 'arcade-nav-btn shrink-0',
-      text: '🏆 総合レベル順位',
+      text: '🏆 全ランキング一覧',
       attrs: { type: 'button' },
     });
     levelRankBtn.addEventListener('click', () => openRankingModal('__level__'));
+
+    const myTitleBadge = renderUserTitleBadge(equipped);
 
     const statusBanner = el('section', {
       className: 'arcade-status-banner flex flex-col gap-2.5',
@@ -519,21 +597,26 @@ export function mountArcadeScreen(
             el('div', {
               className: 'flex items-center gap-3 min-w-0',
               children: [
-                renderUserAvatar(displayName, avatarUrl, 'w-10 h-10 text-sm'),
+                renderUserAvatar(displayName, avatarUrl, 'w-10 h-10 text-sm', equipped),
                 el('div', {
                   className: 'min-w-0',
                   children: [
                     el('div', {
                       className: 'flex items-center gap-2 flex-wrap',
                       children: [
-                        el('span', {
-                          className: 'text-sm sm:text-base font-black text-white truncate',
-                          text: displayName,
-                        }),
+                        renderStyledDisplayName(
+                          displayName,
+                          equipped,
+                          'text-sm sm:text-base font-black text-white truncate',
+                        ),
+                        myTitleBadge,
                         el('span', {
                           className:
                             'rounded-lg bg-[#2E723C] border border-[#85C850] text-white px-2.5 py-0.5 text-xs font-black',
-                          text: `Arcade Lv.${arcadeLevel}`,
+                          text:
+                            arcadeLevel >= 100
+                              ? 'Arcade Lv.100 MAX'
+                              : `Arcade Lv.${arcadeLevel} / 100`,
                         }),
                       ],
                     }),
@@ -541,13 +624,18 @@ export function mountArcadeScreen(
                       className: 'text-[11px] font-bold text-[#A5CEAF] mt-0.5',
                       text: loading
                         ? 'プレイヤーデータを同期中...'
-                        : `全ミニゲームのプレイ経験値が合流します（1日上限 ${dailyLimit}pt）`,
+                        : nextArcReward
+                          ? `🎁 次 Lv.${nextArcReward.level} 解放: ${nextArcReward.label}（あと ${Math.max(0, nextXp - arcadeXp)}pt）`
+                          : '👑 Lv.100 全Arcade報酬コンプリート！',
                     }),
                   ],
                 }),
               ],
             }),
-            levelRankBtn,
+            el('div', {
+              className: 'flex items-center gap-1.5',
+              children: [levelRankBtn],
+            }),
           ],
         }),
         el('div', {
@@ -557,14 +645,19 @@ export function mountArcadeScreen(
         el('div', {
           className: 'flex items-center justify-between text-[11px] font-bold text-[#B3DAC0]',
           children: [
-            el('span', { text: `累計 ${arcadeXp} / 次Lv ${nextXp} pt` }),
+            el('span', {
+              text:
+                arcadeLevel >= 100
+                  ? `累計 ${arcadeXp} pt (MAX)`
+                  : `累計 ${arcadeXp} / 次Lv ${nextXp} pt`,
+            }),
             el('span', { text: `本日獲得XP: ${dailyEarned} / ${dailyLimit} pt` }),
           ],
         }),
       ],
     });
 
-    // 3. アーケード筐体（キャビネット）選択グリッド
+    // 3. アーケード筐体（キャビネット）3台選択グリッド
     const cabinetGrid = el('div', { className: 'arcade-cabinet-grid' });
 
     if ('IntersectionObserver' in window) {
@@ -585,8 +678,9 @@ export function mountArcadeScreen(
 
     for (const game of ARCADE_GAMES) {
       const myBestObj = dashboard?.my_bests?.[game.gameId];
-      const bestLabel =
-        myBestObj && myBestObj.best_score > 0
+      const bestLabel = game.isMultiplayerParty
+        ? '2〜20 PLAYERS'
+        : myBestObj && myBestObj.best_score > 0
           ? `BEST ${game.formatScore(myBestObj.best_score)}`
           : 'NO RECORD';
       const isLaunching = launchingGameId === game.gameId;
@@ -612,7 +706,11 @@ export function mountArcadeScreen(
 
       const playBtn = el('button', {
         className: 'arcade-play-btn',
-        text: isLaunching ? '起動しています...' : '▶ プレイする',
+        text: isLaunching
+          ? '起動しています...'
+          : game.isMultiplayerParty
+            ? '▶ ルーム一覧を開く・参加する'
+            : '▶ プレイする',
         attrs: { type: 'button' },
       });
       if (isLaunching) playBtn.setAttribute('disabled', 'true');
@@ -620,10 +718,14 @@ export function mountArcadeScreen(
 
       const rankBtn = el('button', {
         className: 'arcade-rank-btn',
-        text: '🏆 ランキングを見る',
+        text: game.isMultiplayerParty
+          ? '🌟 Arcade 総合レベル順位を見る'
+          : '🏆 ランキングを見る',
         attrs: { type: 'button' },
       });
-      rankBtn.addEventListener('click', () => openRankingModal(game.gameId));
+      rankBtn.addEventListener('click', () =>
+        openRankingModal(game.isMultiplayerParty ? '__level__' : game.gameId),
+      );
 
       const dotGreen = el('span', { className: 'arcade-deco-dot' });
       dotGreen.style.backgroundColor = '#85C850';
@@ -633,7 +735,6 @@ export function mountArcadeScreen(
       const cabinet = el('article', {
         className: 'arcade-cabinet',
         children: [
-          // (1) 上部マーキー看板
           el('div', {
             className: 'arcade-marquee',
             children: [
@@ -662,12 +763,10 @@ export function mountArcadeScreen(
               }),
             ],
           }),
-          // (2) 中央CRTモニター
           el('div', {
             className: 'arcade-crt-bezel',
             children: [crtScreen],
           }),
-          // 説明＆操作ガイド
           el('div', {
             className: 'px-1 flex flex-col gap-1',
             children: [
@@ -681,7 +780,6 @@ export function mountArcadeScreen(
               }),
             ],
           }),
-          // (3) 下部コントロールパネル
           el('div', {
             className: 'arcade-deck mt-auto',
             children: [
@@ -694,7 +792,7 @@ export function mountArcadeScreen(
                   }),
                   el('span', {
                     className: 'text-[10px] font-black tracking-widest text-[#77A884]',
-                    text: '1P CREDIT FREE',
+                    text: game.isMultiplayerParty ? 'ONLINE 2-20P' : '1P CREDIT FREE',
                   }),
                   el('span', {
                     className: 'arcade-deco-buttons',
@@ -711,20 +809,13 @@ export function mountArcadeScreen(
 
       cabinetGrid.appendChild(cabinet);
 
-      // 2D軽量デモをマウント
       const previewCtrl = game.mountPreview(previewCanvas, { staticOnly: ecoMode });
       activePreviews.set(previewCanvas, { ctrl: previewCtrl, inViewport: true });
       intersectionObserver?.observe(previewCanvas);
     }
 
-    // 消灯した COMING SOON 空き筐体プレースホルダー（設定でON/OFF可能）
     if (ARCADE_LOBBY_CONFIG.showComingSoonCabinets) {
       for (const soon of ARCADE_LOBBY_CONFIG.comingSoonCabinets) {
-        const offDot1 = el('span', { className: 'arcade-deco-dot' });
-        offDot1.style.backgroundColor = '#27342C';
-        const offDot2 = el('span', { className: 'arcade-deco-dot' });
-        offDot2.style.backgroundColor = '#27342C';
-
         cabinetGrid.appendChild(
           el('article', {
             className: 'arcade-cabinet arcade-cabinet--coming-soon',
@@ -733,87 +824,10 @@ export function mountArcadeScreen(
               el('div', {
                 className: 'arcade-marquee',
                 children: [
-                  el('div', {
-                    className: 'flex items-center justify-between gap-2',
-                    children: [
-                      el('span', {
-                        className:
-                          'rounded bg-[#0A100C] border border-[#2A3B30] px-2 py-0.5 text-[10px] font-bold text-[#6F8777]',
-                        text: soon.genreBadge,
-                      }),
-                      el('span', {
-                        className: 'text-[10px] font-bold text-[#53695B]',
-                        text: 'STANDBY',
-                      }),
-                    ],
-                  }),
-                  el('h2', {
-                    className: 'arcade-marquee-title mt-0.5',
-                    text: soon.title,
-                  }),
-                  el('p', {
-                    className: 'text-[10px] font-bold text-[#52685A] tracking-wider',
-                    text: 'CABINET OFFLINE',
-                  }),
+                  el('h2', { className: 'arcade-marquee-title', text: soon.title }),
                 ],
               }),
-              el('div', {
-                className: 'arcade-crt-bezel',
-                children: [
-                  el('div', {
-                    className:
-                      'arcade-crt-screen flex flex-col items-center justify-center gap-1.5 p-4 text-center',
-                    children: [
-                      el('span', {
-                        className: 'text-sm font-black tracking-widest text-[#567060]',
-                        text: 'COMING SOON',
-                      }),
-                      el('span', {
-                        className: 'text-[11px] font-bold text-[#445B4D]',
-                        text: '調整中・今後の追加予定',
-                      }),
-                      el('div', { className: 'arcade-crt-scanlines' }),
-                    ],
-                  }),
-                ],
-              }),
-              el('div', {
-                className: 'px-1',
-                children: [
-                  el('p', {
-                    className: 'text-xs text-[#6B8373] leading-relaxed',
-                    text: soon.description,
-                  }),
-                ],
-              }),
-              el('div', {
-                className: 'arcade-deck mt-auto opacity-60',
-                children: [
-                  el('div', {
-                    className: 'arcade-deck-deco',
-                    children: [
-                      el('span', {
-                        className: 'arcade-stick',
-                        children: [el('span', { className: 'arcade-stick-ball' })],
-                      }),
-                      el('span', {
-                        className: 'text-[10px] font-bold tracking-widest text-[#4B6153]',
-                        text: 'PREPARING',
-                      }),
-                      el('span', {
-                        className: 'arcade-deco-buttons',
-                        children: [offDot1, offDot2],
-                      }),
-                    ],
-                  }),
-                  el('button', {
-                    className:
-                      'w-full rounded-xl border border-[#24362B] bg-[#0B130E] py-2.5 text-xs font-black text-[#587061] cursor-not-allowed',
-                    text: '準備中（選択できません）',
-                    attrs: { type: 'button', disabled: 'true' },
-                  }),
-                ],
-              }),
+              el('p', { className: 'text-xs text-[#6B8373] p-2', text: soon.description }),
             ],
           }),
         );
@@ -833,15 +847,15 @@ export function mountArcadeScreen(
             })
           : null,
         el('div', {
-          className: 'flex items-center justify-between px-1',
+          className: 'flex items-center justify-between px-1 flex-wrap gap-1',
           children: [
             el('h2', {
               className: 'text-sm sm:text-base font-black arcade-neon-sign',
-              text: '🕹️ ゲーム筐体セレクト',
+              text: '🕹️ アーケード筐体セレクト（全3台稼働中）',
             }),
             el('span', {
               className: 'text-[11px] font-bold text-[#8EC29B]',
-              text: 'Three.js は3Dゲーム起動時のみ読み込まれます',
+              text: '各ゲーム本体は起動時のみ遅延ロードされます',
             }),
           ],
         }),

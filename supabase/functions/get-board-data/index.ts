@@ -50,7 +50,7 @@ Deno.serve(async (req: Request) => {
     const [postsRes, topicsRes, rankingsRes, todayXpRes, latestChangelogRes, storageUsageRes] = await Promise.all([
       admin
         .from('posts')
-        .select('id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name, avatar_url)')
+        .select('id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name, avatar_url, equipped_cosmetics)')
         .order('z_index', { ascending: false })
         .limit(maxBoardPosts),
       admin
@@ -114,14 +114,26 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    const myCosmeticsRes = await admin
+      .from('profiles')
+      .select('equipped_cosmetics')
+      .eq('user_id', member.profile.user_id)
+      .maybeSingle();
+    const myCosmetics = (myCosmeticsRes.data?.equipped_cosmetics ?? {}) as Record<string, string>;
+
     const posts = rawPosts.map((p) => {
-      const prof = p.profiles as { display_name?: string; avatar_url?: string | null } | null;
+      const prof = p.profiles as {
+        display_name?: string;
+        avatar_url?: string | null;
+        equipped_cosmetics?: Record<string, string> | null;
+      } | null;
       const imagePath = typeof p.image_path === 'string' ? p.image_path : null;
       return {
         id: p.id,
         user_id: p.user_id,
         author_name: prof?.display_name ?? 'メンバー',
         author_avatar_url: prof?.avatar_url ?? null,
+        author_cosmetics: prof?.equipped_cosmetics ?? {},
         post_type: p.post_type,
         body_text: p.body_text ?? '',
         image_path: imagePath,
@@ -160,6 +172,7 @@ Deno.serve(async (req: Request) => {
         id: p.id,
         author_name: p.author_name,
         author_avatar_url: p.author_avatar_url,
+        author_cosmetics: p.author_cosmetics,
         post_type: p.post_type,
         excerpt: String(p.body_text || '').slice(0, 36),
         created_at: p.created_at,
@@ -171,6 +184,7 @@ Deno.serve(async (req: Request) => {
           user_id: member.profile.user_id,
           display_name: member.profile.display_name,
           avatar_url: member.profile.avatar_url,
+          equipped_cosmetics: myCosmetics,
           level: member.profile.level,
           total_xp: member.profile.total_xp,
           total_login_days: member.profile.total_login_days,
