@@ -294,9 +294,12 @@ Deno.serve(async (req: Request) => {
     }
 
     // 投稿種別ごとの厳密検証（文字数・Lv解放デコ資格・画像マジックバイト）
+    // TwitterモードはYouTube等のURLを含められるよう最大200文字（DB制約 char_length <= 200 に厳密準拠）
+    const twitterMaxChars = GAME_CONFIG.limits.twitterMaxChars ?? 200;
     if (postType === 'text') {
       const charCount = countGraphemes(trimmedText);
-      if (charCount === 0 || charCount > GAME_CONFIG.limits.textMaxChars) {
+      const maxChars = boardMode === 'twitter' ? twitterMaxChars : GAME_CONFIG.limits.textMaxChars;
+      if (charCount === 0 || charCount > maxChars || trimmedText.length > 200) {
         return jsonResponse({ error: 'INVALID_TEXT_LENGTH' }, 400, cors);
       }
       const sticky = GAME_CONFIG.decorations.sticky.find((d) => d.id === decoId);
@@ -306,8 +309,8 @@ Deno.serve(async (req: Request) => {
       }
     } else if (postType === 'image') {
       const maxImgChars =
-        boardMode === 'twitter' ? GAME_CONFIG.limits.textMaxChars : GAME_CONFIG.limits.captionMaxChars;
-      if (countGraphemes(trimmedText) > maxImgChars) {
+        boardMode === 'twitter' ? twitterMaxChars : GAME_CONFIG.limits.captionMaxChars;
+      if (countGraphemes(trimmedText) > maxImgChars || trimmedText.length > 200) {
         return jsonResponse({ error: 'CAPTION_TOO_LONG' }, 400, cors);
       }
       const frame = GAME_CONFIG.decorations.frame.find((d) => d.id === decoId);

@@ -54,6 +54,7 @@ export const GAME_CONFIG = rawConfig as {
   limits: {
     canvasSize: number;
     textMaxChars: number;
+    twitterMaxChars: number;
     captionMaxChars: number;
     maxUploadBytes: number;
     maxGifBytes: number;

@@ -14,6 +14,11 @@ import { clearChildren, el, svgEl } from '../../utils/dom';
 import { countChars } from '../../utils/emoji';
 import { stripExifAndResize } from '../../utils/exifStrip';
 import { formatJstDateTime, formatRelativeTime } from '../../utils/time';
+import {
+  buildLinkedTextFragment,
+  buildUrlPreviewCards,
+  extractDetectedLinks,
+} from '../../utils/urlLinks';
 import { openImageLightboxModal } from '../board/ImageLightboxModal';
 import { createEmojiPicker } from '../composer/EmojiPicker';
 import { showToast } from '../layout/ToastAndConfetti';
@@ -101,6 +106,8 @@ export function createTwitterModeView(callbacks: {
       'flex-1 min-h-0 w-full max-w-2xl mx-auto flex flex-col gap-2.5 px-2 sm:px-3 py-1.5 overflow-hidden',
   });
 
+  const maxTwitterChars = GAME_CONFIG.limits.twitterMaxChars ?? 200;
+
   // 1. オリジナル会話投稿コンポーザー
   const replyBannerHost = el('div');
 
@@ -109,15 +116,18 @@ export function createTwitterModeView(callbacks: {
       'w-full rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2.5 text-sm font-medium text-beige-900 focus:border-nashi-600 focus:outline-none resize-none',
     attrs: {
       rows: '3',
-      maxlength: String(GAME_CONFIG.limits.textMaxChars * 4),
-      placeholder: 'いまのひとことをつぶやこう（確定時に通常ボードへ手動配置します）',
+      maxlength: String(maxTwitterChars * 3),
+      placeholder:
+        'いまのひとことや YouTube・WebのURL を貼ろう（確定時に通常ボードへ手動配置します）',
     },
   });
 
   const charCounter = el('span', {
     className: 'text-xs font-bold text-beige-700 tabular-nums',
-    text: `0 / ${GAME_CONFIG.limits.textMaxChars}`,
+    text: `0 / ${maxTwitterChars}`,
   });
+
+  const linkDetectPreviewHost = el('div');
 
   const fileInput = el('input', {
     className: 'hidden',
@@ -177,11 +187,12 @@ export function createTwitterModeView(callbacks: {
   });
 
   const syncComposerState = () => {
-    const textLen = countChars(textarea.value.trim());
-    const over = textLen > GAME_CONFIG.limits.textMaxChars;
+    const trimmed = textarea.value.trim();
+    const textLen = countChars(trimmed);
+    const over = textLen > maxTwitterChars || trimmed.length > 200;
     const hasContent = textLen > 0 || Boolean(attachedFile);
 
-    charCounter.textContent = `${countChars(textarea.value)} / ${GAME_CONFIG.limits.textMaxChars}`;
+    charCounter.textContent = `${countChars(textarea.value)} / ${maxTwitterChars}`;
     charCounter.className = over
       ? 'text-xs font-black text-red-600 tabular-nums'
       : 'text-xs font-bold text-beige-700 tabular-nums';
@@ -194,6 +205,24 @@ export function createTwitterModeView(callbacks: {
           ? '返信を配置へ →'
           : '通常ボードへ配置 →';
 
+    // 入力中のURL / YouTubeリンク検出フィードバック
+    clearChildren(linkDetectPreviewHost);
+    const detectedLinks = extractDetectedLinks(trimmed);
+    if (detectedLinks.length > 0) {
+      const ytCount = detectedLinks.filter((l) => l.youtube !== null).length;
+      const webCount = detectedLinks.length - ytCount;
+      const parts: string[] = [];
+      if (ytCount > 0) parts.push(`▶ YouTube動画 ${ytCount}件（タイムライン上でプレビュー再生できます）`);
+      if (webCount > 0) parts.push(`🔗 Webリンク ${webCount}件（クリック可能なリンクカードになります）`);
+      linkDetectPreviewHost.appendChild(
+        el('div', {
+          className:
+            'rounded-xl bg-nashi-50 border border-nashi-300 px-3 py-1.5 text-[11px] font-bold text-nashi-800 flex items-center gap-1.5 flex-wrap',
+          text: parts.join(' ／ '),
+        }),
+      );
+    }
+
     clearChildren(replyBannerHost);
     if (replyTarget) {
       const cancelReplyBtn = el('button', {
@@ -204,7 +233,8 @@ export function createTwitterModeView(callbacks: {
       });
       cancelReplyBtn.addEventListener('click', () => {
         replyTarget = null;
-        textarea.placeholder = 'いまのひとことをつぶやこう（確定時に通常ボードへ手動配置します）';
+        textarea.placeholder =
+          'いまのひとことや YouTube・WebのURL を貼ろう（確定時に通常ボードへ手動配置します）';
         syncComposerState();
       });
 
@@ -293,7 +323,7 @@ export function createTwitterModeView(callbacks: {
   submitToBoardBtn.addEventListener('click', () => {
     const text = textarea.value.trim();
     const len = countChars(text);
-    if (len > GAME_CONFIG.limits.textMaxChars) return;
+    if (len > maxTwitterChars || text.length > 200) return;
     if (len === 0 && !attachedFile) return;
 
     const coords = replyTarget ? computeNearParentPosition(replyTarget) : { x: 600, y: 600 };
@@ -335,6 +365,7 @@ export function createTwitterModeView(callbacks: {
     children: [
       replyBannerHost,
       textarea,
+      linkDetectPreviewHost,
       mediaPreviewHost,
       el('div', {
         className: 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2',
@@ -487,6 +518,18 @@ export function createTwitterModeView(callbacks: {
         mediaEl = imgBtn;
       }
 
+      const trimmedBody = post.body_text.trim();
+      let bodyEl: HTMLElement | null = null;
+      if (trimmedBody) {
+        const pEl = el('p', {
+          className:
+            'text-sm font-medium text-beige-900 whitespace-pre-wrap break-words leading-relaxed',
+        });
+        pEl.appendChild(buildLinkedTextFragment(trimmedBody));
+        bodyEl = pEl;
+      }
+      const linkPreviewCardsEl = trimmedBody ? buildUrlPreviewCards(trimmedBody) : null;
+
       const titleBadge = renderUserTitleBadge(post.author_cosmetics, true);
 
       const card = el('article', {
@@ -524,13 +567,8 @@ export function createTwitterModeView(callbacks: {
                   }),
                 ],
               }),
-              post.body_text.trim()
-                ? el('p', {
-                    className:
-                      'text-sm font-medium text-beige-900 whitespace-pre-wrap break-words leading-relaxed',
-                    text: post.body_text.trim(),
-                  })
-                : null,
+              bodyEl,
+              linkPreviewCardsEl,
               mediaEl,
               el('div', {
                 className: 'pt-1 flex items-center gap-2 flex-wrap',

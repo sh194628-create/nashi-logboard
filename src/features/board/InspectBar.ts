@@ -6,6 +6,7 @@ import {
 } from '../../utils/avatar';
 import { el } from '../../utils/dom';
 import { formatJstDateTime } from '../../utils/time';
+import { buildLinkedTextFragment, buildUrlPreviewCards } from '../../utils/urlLinks';
 
 const TYPE_LABELS: Record<BoardPost['post_type'], string> = {
   text: '付箋',
@@ -94,21 +95,24 @@ export function renderInspectBar(
     ],
   });
 
-  const bodyContent =
-    post.body_text.trim() ||
-    (post.post_type === 'image' ? '（キャプションなし）' : '（手書き投稿）');
+  const trimmedBody = post.body_text.trim();
+  const bodyEl = el('p', {
+    className:
+      'text-sm text-beige-900 font-medium whitespace-pre-wrap break-words leading-relaxed',
+  });
+  if (trimmedBody) {
+    bodyEl.appendChild(buildLinkedTextFragment(trimmedBody));
+  } else {
+    bodyEl.textContent = post.post_type === 'image' ? '（キャプションなし）' : '（手書き投稿）';
+  }
+  const urlCardsEl = trimmedBody
+    ? buildUrlPreviewCards(trimmedBody, { compact: true, maxCards: 1 })
+    : null;
 
   const card = el('div', {
     className:
       'rounded-2xl bg-beige-50 border-2 border-nashi-500 shadow-soft px-4 py-3 flex flex-col gap-1.5',
-    children: [
-      metaRow,
-      el('p', {
-        className:
-          'text-sm text-beige-900 font-medium whitespace-pre-wrap break-words leading-relaxed',
-        text: bodyContent,
-      }),
-    ],
+    children: [metaRow, bodyEl, urlCardsEl],
   });
 
   wrap.appendChild(card);

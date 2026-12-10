@@ -28,9 +28,32 @@ const GRAVITY = 34.0;
 const BASE_START_SPEED = 17.5;
 const MAX_BASE_SPEED = 40.5;
 const HARD_MAX_SPEED = 46.5; // サーバー許容上限82および理論50m/sより安全な余裕を持たせる
-const STEER_ACCEL = 54.0;
-const STEER_MAX_VX = 14.5;
-const STEER_DAMPING = 7.5;
+const STEER_ACCEL = 66.0;
+const STEER_MAX_VX = 15.8;
+const STEER_DAMPING = 13.0;
+const COUNTER_STEER_MULTIPLIER = 2.45; // 切り返し時の慣性打ち消しブースト
+
+type SteerSensitivityId = 'gentle' | 'normal' | 'sharp';
+const SENS_STORAGE_KEY = 'nashi_slope_steer_sens_v1';
+const SENS_PRESETS: Record<
+  SteerSensitivityId,
+  { label: string; accelMul: number; maxVxMul: number }
+> = {
+  gentle: { label: 'ゆるやか', accelMul: 0.84, maxVxMul: 0.85 },
+  normal: { label: '標準', accelMul: 1.0, maxVxMul: 1.0 },
+  sharp: { label: 'きびきび', accelMul: 1.24, maxVxMul: 1.18 },
+};
+const SENS_ORDER: SteerSensitivityId[] = ['gentle', 'normal', 'sharp'];
+
+function loadSavedSensitivity(): SteerSensitivityId {
+  try {
+    const raw = localStorage.getItem(SENS_STORAGE_KEY);
+    if (raw === 'gentle' || raw === 'normal' || raw === 'sharp') return raw;
+  } catch {
+    // ignore
+  }
+  return 'normal';
+}
 
 type PlayState = 'ready' | 'playing' | 'paused' | 'gameover' | 'fatal_error';
 
@@ -98,6 +121,24 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   });
 
   const audio = new SlopeAudio();
+  let sensitivity: SteerSensitivityId = loadSavedSensitivity();
+
+  const sensBtn = el('button', {
+    className: 'arcade-nav-btn slope-hud-interactive',
+    text: `🕹️ 感度:${SENS_PRESETS[sensitivity].label}`,
+    attrs: { type: 'button', title: '左右ステアリングの操作感度を切り替え' },
+  });
+  sensBtn.addEventListener('click', () => {
+    const nextIdx = (SENS_ORDER.indexOf(sensitivity) + 1) % SENS_ORDER.length;
+    sensitivity = SENS_ORDER[nextIdx]!;
+    sensBtn.textContent = `🕹️ 感度:${SENS_PRESETS[sensitivity].label}`;
+    try {
+      localStorage.setItem(SENS_STORAGE_KEY, sensitivity);
+    } catch {
+      // ignore
+    }
+    showToast(`タマコロ操作感度を「${SENS_PRESETS[sensitivity].label}」に変更しました`, 'info', 1800);
+  });
 
   const muteBtn = el('button', {
     className: 'arcade-nav-btn slope-hud-interactive',
@@ -151,7 +192,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           }),
           el('div', {
             className: 'flex items-center gap-1.5 flex-wrap justify-end',
-            children: [reactionBar.toggleBtnEl, muteBtn, pauseBtn, exitBtn],
+            children: [reactionBar.toggleBtnEl, sensBtn, muteBtn, pauseBtn, exitBtn],
           }),
         ],
       }),
@@ -160,19 +201,18 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     ],
   });
 
-  // スマホ向け左右タッチガイド
+  // スマホ向け左右タッチガイド（押下・スライド方向に応じてリアルタイム点灯）
+  const leftTouchGuideEl = el('div', {
+    className: 'slope-pill text-xs font-black text-[#C7F99B] transition-all',
+    text: '◀ 左長押し / 左スライド',
+  });
+  const rightTouchGuideEl = el('div', {
+    className: 'slope-pill text-xs font-black text-[#C7F99B] transition-all',
+    text: '右長押し / 右スライド ▶',
+  });
   const touchHintEl = el('div', {
     className: 'slope-touch-hint',
-    children: [
-      el('div', {
-        className: 'slope-pill text-xs font-black text-[#C7F99B]',
-        text: '◀ 左半分長押しで左へ',
-      }),
-      el('div', {
-        className: 'slope-pill text-xs font-black text-[#C7F99B]',
-        text: '右半分長押しで右へ ▶',
-      }),
-    ],
+    children: [leftTouchGuideEl, rightTouchGuideEl],
   });
 
   const overlayHost = el('div');
@@ -348,24 +388,47 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let lastRafMs = 0;
   let rafId: number | null = null;
 
-  // 入力状態（キーボード＆マルチタッチ両対応）
+  // 入力状態（後押し優先キーボード ＆ 左右長押し＋指スライド両対応タッチ）
+  interface ActiveTouchState {
+    startX: number;
+    currentX: number;
+    mode: 'side' | 'drag';
+    side: 'left' | 'right';
+    dragAxis: number;
+  }
   const keysHeld = new Set<string>();
-  const activeTouches = new Map<number, 'left' | 'right'>();
+  let lastKeySteerDir: -1 | 1 | 0 = 0;
+  const activeTouches = new Map<number, ActiveTouchState>();
 
   function getSteerAxis(): number {
-    let left = keysHeld.has('ArrowLeft') || keysHeld.has('KeyA');
-    let right = keysHeld.has('ArrowRight') || keysHeld.has('KeyD');
-    for (const side of activeTouches.values()) {
-      if (side === 'left') left = true;
-      if (side === 'right') right = true;
+    const leftKey = keysHeld.has('ArrowLeft') || keysHeld.has('KeyA');
+    const rightKey = keysHeld.has('ArrowRight') || keysHeld.has('KeyD');
+
+    let keyAxis = 0;
+    if (leftKey && rightKey) {
+      keyAxis = lastKeySteerDir;
+    } else if (leftKey) {
+      keyAxis = -1;
+    } else if (rightKey) {
+      keyAxis = 1;
     }
-    if (left && !right) return -1;
-    if (right && !left) return 1;
-    return 0;
+    if (keyAxis !== 0) return keyAxis;
+
+    // タッチ入力：指スライド中は滑らかアナログ操舵、タップ長押しは左右即応
+    let latestTouch: ActiveTouchState | null = null;
+    for (const st of activeTouches.values()) {
+      latestTouch = st;
+    }
+    if (!latestTouch) return 0;
+    if (latestTouch.mode === 'drag') {
+      return latestTouch.dragAxis;
+    }
+    return latestTouch.side === 'left' ? -1 : 1;
   }
 
   function clearInputs(): void {
     keysHeld.clear();
+    lastKeySteerDir = 0;
     activeTouches.clear();
   }
 
@@ -538,13 +601,28 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       maxRecordedSpeed = vz;
     }
 
-    // 横ステアリング物理
+    // 横ステアリング物理（切り返しブースト＋感度調整＋ピタッと止まる指数減衰）
     const steer = getSteerAxis();
-    if (steer !== 0) {
-      vx += steer * STEER_ACCEL * dt;
-      vx = Math.max(-STEER_MAX_VX, Math.min(STEER_MAX_VX, vx));
+    const sensPreset = SENS_PRESETS[sensitivity];
+    const maxVx = STEER_MAX_VX * sensPreset.maxVxMul;
+    const baseAccel = STEER_ACCEL * sensPreset.accelMul;
+
+    if (Math.abs(steer) > 0.02) {
+      // 現在の移動方向と逆方向へ入力した瞬間は切り返しブーストでスパッと反転
+      const isCounterSteering = vx !== 0 && Math.sign(steer) !== Math.sign(vx);
+      const accel = isCounterSteering ? baseAccel * COUNTER_STEER_MULTIPLIER : baseAccel;
+      const targetVx = steer * maxVx;
+      const delta = targetVx - vx;
+      const maxStep = accel * dt;
+      if (Math.abs(delta) <= maxStep) {
+        vx = targetVx;
+      } else {
+        vx += Math.sign(delta) * maxStep;
+      }
+      vx = Math.max(-maxVx, Math.min(maxVx, vx));
     } else {
-      vx *= Math.max(0, 1 - STEER_DAMPING * dt);
+      vx *= Math.exp(-STEER_DAMPING * dt);
+      if (Math.abs(vx) < 0.08) vx = 0;
     }
 
     // 前進＆横移動
@@ -585,10 +663,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }
       const halfWidth = seg.width * 0.5;
 
-      // 横幅内判定（エッジギリギリでの自然な落下境界）
-      if (Math.abs(localX) <= halfWidth + BALL_RADIUS * 0.28) {
+      // 横幅内判定（エッジギリギリでも理不尽に落ちにくい自然な粘り境界）
+      if (Math.abs(localX) <= halfWidth + BALL_RADIUS * 0.36) {
         const footY = ballY - BALL_RADIUS;
-        if (footY <= surfaceY + 0.22 && footY >= surfaceY - 0.95 && vy <= 3.0) {
+        if (footY <= surfaceY + 0.24 && footY >= surfaceY - 1.0 && vy <= 3.0) {
           ballY = surfaceY + BALL_RADIUS;
           // 下り坂に沿って浮き上がらず吸い付く下向き速度成分
           const slopeDownVy = -vz * ((seg.yStart - seg.yEnd) / seg.length);
@@ -597,9 +675,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           lastGroundedSurfaceY = surfaceY;
           lastGroundedZ = ballZ;
 
-          // バンク傾斜による自然な横重力成分
+          // バンク傾斜による自然な横重力成分（操作で十分踏ん張れるバランス）
           if (seg.rollAngle !== 0) {
-            vx -= Math.sin(seg.rollAngle) * GRAVITY * 0.42 * dt;
+            vx -= Math.sin(seg.rollAngle) * GRAVITY * 0.34 * dt;
           }
           break;
         }
@@ -824,6 +902,15 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     const shownScore = Math.floor(maxDistanceMeters);
     scoreValueEl.textContent = `${shownScore}m`;
     speedValueEl.textContent = `SPD ${Math.round(vz)}`;
+
+    // タッチ操作ガイドのリアルタイム点灯フィードバック
+    const curSteer = getSteerAxis();
+    leftTouchGuideEl.style.borderColor =
+      curSteer < -0.1 ? 'rgba(232, 255, 174, 0.95)' : 'rgba(133, 200, 80, 0.4)';
+    leftTouchGuideEl.style.transform = curSteer < -0.1 ? 'scale(1.04)' : 'scale(1)';
+    rightTouchGuideEl.style.borderColor =
+      curSteer > 0.1 ? 'rgba(232, 255, 174, 0.95)' : 'rgba(133, 200, 80, 0.4)';
+    rightTouchGuideEl.style.transform = curSteer > 0.1 ? 'scale(1.04)' : 'scale(1)';
   }
 
   // オーバーレイUI群（Start / Pause / GameOver / FatalError）
@@ -883,8 +970,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 className:
                   'rounded-xl bg-[#07120C] border border-[#244931] p-3 text-left text-xs font-bold text-[#AEE0BB] flex flex-col gap-1',
                 children: [
-                  el('p', { text: '💻 PC操作: ← → キー または A / D キー（Pで一時停止）' }),
-                  el('p', { text: '📱 スマホ操作: 画面の左半分 / 右半分をタッチ押し続け' }),
+                  el('p', { text: '💻 PC操作: ← → キー または A / D キー（切り返し即応・Pで一時停止）' }),
+                  el('p', {
+                    text: '📱 スマホ操作: 左右タップ長押し または 画面を左右スライドで微調整OK（右上で感度変更可）',
+                  }),
                   el('p', {
                     className: 'text-[#F4C95D] mt-0.5',
                     text: `🏆 現在の自己ベスト: ${bestScore}m ｜ Arcade Lv.${arcadeLevel}`,
@@ -1257,29 +1346,65 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
     if (playState === 'playing') {
       keysHeld.add(e.code);
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        lastKeySteerDir = -1;
+      } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        lastKeySteerDir = 1;
+      }
     }
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
     keysHeld.delete(e.code);
-  };
-
-  const updatePointerSide = (pointerId: number, clientX: number) => {
-    const rect = canvasWrap.getBoundingClientRect();
-    const midX = rect.left + rect.width * 0.5;
-    activeTouches.set(pointerId, clientX < midX ? 'left' : 'right');
+    const leftStill = keysHeld.has('ArrowLeft') || keysHeld.has('KeyA');
+    const rightStill = keysHeld.has('ArrowRight') || keysHeld.has('KeyD');
+    if (leftStill && !rightStill) {
+      lastKeySteerDir = -1;
+    } else if (rightStill && !leftStill) {
+      lastKeySteerDir = 1;
+    } else if (!leftStill && !rightStill) {
+      lastKeySteerDir = 0;
+    }
   };
 
   const onPointerDown = (e: PointerEvent) => {
     if (playState !== 'playing') return;
     e.preventDefault();
     audio.unlock();
-    updatePointerSide(e.pointerId, e.clientX);
+    const rect = canvasWrap.getBoundingClientRect();
+    const midX = rect.left + rect.width * 0.5;
+    activeTouches.set(e.pointerId, {
+      startX: e.clientX,
+      currentX: e.clientX,
+      mode: 'side',
+      side: e.clientX < midX ? 'left' : 'right',
+      dragAxis: 0,
+    });
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (playState !== 'playing' || !activeTouches.has(e.pointerId)) return;
-    updatePointerSide(e.pointerId, e.clientX);
+    if (playState !== 'playing') return;
+    const st = activeTouches.get(e.pointerId);
+    if (!st) return;
+
+    const rect = canvasWrap.getBoundingClientRect();
+    const dx = e.clientX - st.startX;
+    st.currentX = e.clientX;
+    st.side = e.clientX < rect.left + rect.width * 0.5 ? 'left' : 'right';
+
+    // 18px以上横スライドしたら滑らかなアナログ操舵モードへ自動移行
+    if (st.mode === 'side' && Math.abs(dx) >= 18) {
+      st.mode = 'drag';
+    }
+    if (st.mode === 'drag') {
+      const fullRangePx = Math.max(58, Math.min(110, rect.width * 0.22));
+      const raw = dx / fullRangePx;
+      st.dragAxis = Math.max(-1, Math.min(1, raw));
+      // 画面端まで大きく振り切ったときは基準点を少し追従させて即座に逆方向へ戻しやすくする
+      if (Math.abs(dx) > fullRangePx * 1.15) {
+        st.startX = e.clientX - Math.sign(dx) * fullRangePx * 1.05;
+      }
+    }
   };
 
   const onPointerEnd = (e: PointerEvent) => {

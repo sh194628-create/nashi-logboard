@@ -120,6 +120,7 @@ export const GAME_CONFIG = {
     "canvasSize": 1200,
     "visibleBoardPosts": 400,
     "textMaxChars": 120,
+    "twitterMaxChars": 200,
     "captionMaxChars": 80,
     "maxUploadBytes": 5242880,
     "maxGifBytes": 3145728,
