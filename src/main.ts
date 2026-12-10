@@ -1,6 +1,4 @@
-import '@fontsource/noto-sans-jp/400.css';
-import '@fontsource/noto-sans-jp/700.css';
-import '@fontsource/noto-sans-jp/900.css';
+import '@fontsource-variable/noto-sans-jp';
 import './styles/main.css';
 import './styles/portal-arcade.css';
 import {
@@ -42,31 +40,17 @@ import { getTheme, initTheme, toggleTheme } from './utils/theme';
 import { renderLoginGate } from './features/auth/LoginGate';
 import { createBoardCanvas, type BoardCanvasController } from './features/board/BoardCanvas';
 import { renderInspectBar } from './features/board/InspectBar';
-import { openImageLightboxModal } from './features/board/ImageLightboxModal';
-import { openTextPostModal } from './features/composer/TextPostModal';
-import { openImagePostModal } from './features/composer/ImagePostModal';
-import { openDrawPostModal } from './features/composer/DrawPostModal';
 import { createFooterBar, type FooterBarController } from './features/composer/DraftToolbar';
 import { renderTopicBanner } from './features/sidebar/TopicBanner';
 import { renderStorageAlertBanner } from './features/sidebar/StorageAlertBanner';
 import { renderSidebarContent } from './features/sidebar/SidebarContent';
-import { openArchiveModal } from './features/archive/ArchiveModal';
-import { openChangelogModal } from './features/changelog/ChangelogModal';
 import { renderHeaderBar } from './features/layout/HeaderBar';
-import { openMobileDrawer } from './features/layout/MobileDrawer';
 import { launchConfetti, showToast } from './features/layout/ToastAndConfetti';
-import { openLevelUpRewardsModal, openRewardsModal } from './features/rewards/RewardsModal';
 import { getCachedCosmetics, setCachedCosmetics } from './config/rewards';
 import { computeSetlogLogicalContext } from './api/setlogApi';
 import { renderModeSwitcherBar } from './features/board-modes/ModeSwitcherBar';
-import {
-  createSetlogModeView,
-  type SetlogModeController,
-} from './features/board-modes/SetlogModeView';
-import {
-  createTwitterModeView,
-  type TwitterModeController,
-} from './features/board-modes/TwitterModeView';
+import type { SetlogModeController } from './features/board-modes/SetlogModeView';
+import type { TwitterModeController } from './features/board-modes/TwitterModeView';
 
 // 起動時に保存済みテーマ（ライト / ダーク）を即時適用
 initTheme();
@@ -87,7 +71,9 @@ let navigationSeq = 0;
 let boardCanvas: BoardCanvasController | null = null;
 let footerBar: FooterBarController | null = null;
 let setlogView: SetlogModeController | null = null;
+let setlogLoading = false;
 let twitterView: TwitterModeController | null = null;
+let twitterLoading = false;
 let realtimeHandle: BoardRealtimeHandle | null = null;
 let realtimeConnected = false;
 
@@ -152,10 +138,12 @@ function destroyAuthenticatedShell(): void {
     setlogView.destroy();
     setlogView = null;
   }
+  setlogLoading = false;
   if (twitterView) {
     twitterView.destroy();
     twitterView = null;
   }
+  twitterLoading = false;
   footerBar = null;
   shellMounted = false;
   headerSlot = null;
@@ -573,17 +561,19 @@ async function handleConfirmDraft(): Promise<void> {
     if (res.rewards.leveled_up) {
       launchConfetti();
       showToast(`レベルアップ！ Lv.${res.rewards.new_level} になりました！`, 'success', 5000);
-      openLevelUpRewardsModal({
-        track: 'logboard',
-        oldLevel: res.rewards.old_level,
-        newLevel: res.rewards.new_level,
-        equippedCosmetics: getState().me?.equipped_cosmetics ?? getCachedCosmetics(),
-        onCosmeticsUpdated: (next) => {
-          const curMe = getState().me;
-          if (curMe) setState({ me: { ...curMe, equipped_cosmetics: next } });
-          prevSidebarKey = '';
-          renderApp();
-        },
+      void import('./features/rewards/RewardsModal').then(({ openLevelUpRewardsModal }) => {
+        openLevelUpRewardsModal({
+          track: 'logboard',
+          oldLevel: res.rewards.old_level,
+          newLevel: res.rewards.new_level,
+          equippedCosmetics: getState().me?.equipped_cosmetics ?? getCachedCosmetics(),
+          onCosmeticsUpdated: (next) => {
+            const curMe = getState().me;
+            if (curMe) setState({ me: { ...curMe, equipped_cosmetics: next } });
+            prevSidebarKey = '';
+            renderApp();
+          },
+        });
       });
     } else if (res.rewards.is_first_today) {
       showToast(
@@ -672,21 +662,24 @@ function openLogboardRewardsModal(): void {
   if (cur.me.equipped_cosmetics) {
     setCachedCosmetics(cur.me.equipped_cosmetics);
   }
-  openRewardsModal({
-    displayName: cur.me.display_name,
-    avatarUrl: cur.me.avatar_url,
-    logboardLevel: cur.me.level,
-    logboardXp: cur.me.total_xp,
-    arcadeLevel: 1,
-    arcadeXp: 0,
-    equippedCosmetics: cur.me.equipped_cosmetics ?? getCachedCosmetics(),
-    initialTrack: 'logboard',
-    onCosmeticsUpdated: (next) => {
-      const m = getState().me;
-      if (m) setState({ me: { ...m, equipped_cosmetics: next } });
-      prevSidebarKey = '';
-      renderApp();
-    },
+  const meSnap = cur.me;
+  void import('./features/rewards/RewardsModal').then(({ openRewardsModal }) => {
+    openRewardsModal({
+      displayName: meSnap.display_name,
+      avatarUrl: meSnap.avatar_url,
+      logboardLevel: meSnap.level,
+      logboardXp: meSnap.total_xp,
+      arcadeLevel: 1,
+      arcadeXp: 0,
+      equippedCosmetics: meSnap.equipped_cosmetics ?? getCachedCosmetics(),
+      initialTrack: 'logboard',
+      onCosmeticsUpdated: (next) => {
+        const m = getState().me;
+        if (m) setState({ me: { ...m, equipped_cosmetics: next } });
+        prevSidebarKey = '';
+        renderApp();
+      },
+    });
   });
 }
 
@@ -716,7 +709,9 @@ function ensureAuthenticatedShell(): void {
         (post.post_type === 'image' || post.post_type === 'draw') &&
         post.signed_image_url
       ) {
-        openImageLightboxModal(post);
+        void import('./features/board/ImageLightboxModal').then(({ openImageLightboxModal }) => {
+          openImageLightboxModal(post);
+        });
         return;
       }
       setState({ inspectedPostId: post.id });
@@ -734,15 +729,27 @@ function ensureAuthenticatedShell(): void {
   footerBar = createFooterBar({
     onOpenText: () => {
       const me = getState().me;
-      if (me) openTextPostModal(me.level, startDraft);
+      if (me) {
+        void import('./features/composer/TextPostModal').then(({ openTextPostModal }) => {
+          openTextPostModal(me.level, startDraft);
+        });
+      }
     },
     onOpenImage: () => {
       const me = getState().me;
-      if (me) openImagePostModal(me.level, startDraft);
+      if (me) {
+        void import('./features/composer/ImagePostModal').then(({ openImagePostModal }) => {
+          openImagePostModal(me.level, startDraft);
+        });
+      }
     },
     onOpenDraw: () => {
       const me = getState().me;
-      if (me) openDrawPostModal(me.level, startDraft);
+      if (me) {
+        void import('./features/composer/DrawPostModal').then(({ openDrawPostModal }) => {
+          openDrawPostModal(me.level, startDraft);
+        });
+      }
     },
     onUpdateDraft: (patch) => {
       const cur = getState().draft;
@@ -845,38 +852,56 @@ function renderApp(): void {
         onOpenPortal: () => void navigateToApp('portal', 'push'),
         onToggleTheme: () => void handleToggleTheme(),
         onRefresh: () => void handleRefresh(),
-        onOpenArchive: () => void openArchiveModal(),
-        onOpenChangelog: () =>
-          void openChangelogModal(() => {
-            prevHeaderKey = '';
-            renderApp();
-          }),
+        onOpenArchive: () => {
+          void import('./features/archive/ArchiveModal').then(({ openArchiveModal }) =>
+            openArchiveModal(),
+          );
+        },
+        onOpenChangelog: () => {
+          void import('./features/changelog/ChangelogModal').then(({ openChangelogModal }) =>
+            openChangelogModal(() => {
+              prevHeaderKey = '';
+              renderApp();
+            }),
+          );
+        },
         onOpenMobileDrawer: () => {
           const cur = getState();
           if (!cur.me) return;
-          openMobileDrawer({
-            me: cur.me,
-            latestVersion: cur.latestVersion,
-            hasUnreadChangelog: hasUnreadChangelog(),
-            theme: getTheme(),
-            recentLogs: cur.recentLogs,
-            rankings: cur.rankings,
-            storageUsage: cur.storageUsage,
-            sidebarTab: cur.sidebarTab,
-            rankingTab: cur.rankingTab,
-            onOpenPortal: () => void navigateToApp('portal', 'push'),
-            onOpenRewards: () => openLogboardRewardsModal(),
-            onToggleTheme: handleToggleTheme,
-            onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
-            onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
-            onRefresh: () => void handleRefresh(),
-            onOpenArchive: () => void openArchiveModal(),
-            onOpenChangelog: () =>
-              void openChangelogModal(() => {
-                prevHeaderKey = '';
-                renderApp();
-              }),
-            onLogout: () => void handleLogout(),
+          void import('./features/layout/MobileDrawer').then(({ openMobileDrawer }) => {
+            const latest = getState();
+            if (!latest.me) return;
+            openMobileDrawer({
+              me: latest.me,
+              latestVersion: latest.latestVersion,
+              hasUnreadChangelog: hasUnreadChangelog(),
+              theme: getTheme(),
+              recentLogs: latest.recentLogs,
+              rankings: latest.rankings,
+              storageUsage: latest.storageUsage,
+              sidebarTab: latest.sidebarTab,
+              rankingTab: latest.rankingTab,
+              onOpenPortal: () => void navigateToApp('portal', 'push'),
+              onOpenRewards: () => openLogboardRewardsModal(),
+              onToggleTheme: handleToggleTheme,
+              onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
+              onChangeRankingTab: (tab) => setState({ rankingTab: tab }),
+              onRefresh: () => void handleRefresh(),
+              onOpenArchive: () => {
+                void import('./features/archive/ArchiveModal').then(({ openArchiveModal }) =>
+                  openArchiveModal(),
+                );
+              },
+              onOpenChangelog: () => {
+                void import('./features/changelog/ChangelogModal').then(({ openChangelogModal }) =>
+                  openChangelogModal(() => {
+                    prevHeaderKey = '';
+                    renderApp();
+                  }),
+                );
+              },
+              onLogout: () => void handleLogout(),
+            });
           });
         },
         onLogout: () => void handleLogout(),
@@ -918,36 +943,72 @@ function renderApp(): void {
   footerBar?.footerEl.classList.toggle('hidden', !showNormal);
 
   if (showSetlog && setlogModeSlot) {
-    if (!setlogView) {
-      setlogView = createSetlogModeView({
-        me,
-        initialBoardPosts: st.posts,
-        cooldownRemaining: st.cooldownRemaining,
-        onStartBoardPlacement: startDraft,
-        onLocateOnBoard: (postId) =>
-          setState({ boardViewMode: 'normal', inspectedPostId: postId }),
-        onAuthError: handleAuthError,
-      });
+    if (!setlogView && !setlogLoading) {
+      setlogLoading = true;
       clearChildren(setlogModeSlot);
-      setlogModeSlot.appendChild(setlogView.rootEl);
-    } else {
+      setlogModeSlot.appendChild(
+        el('div', {
+          className: 'flex-1 flex items-center justify-center text-xs font-bold text-beige-700',
+          text: 'セットログモードを読み込んでいます...',
+        }),
+      );
+      void import('./features/board-modes/SetlogModeView')
+        .then(({ createSetlogModeView }) => {
+          setlogLoading = false;
+          if (!shellMounted || !setlogModeSlot || activeApp !== 'logboard') return;
+          const latest = getState();
+          if (!latest.me) return;
+          setlogView = createSetlogModeView({
+            me: latest.me,
+            initialBoardPosts: latest.posts,
+            cooldownRemaining: latest.cooldownRemaining,
+            onStartBoardPlacement: startDraft,
+            onLocateOnBoard: (postId) =>
+              setState({ boardViewMode: 'normal', inspectedPostId: postId }),
+            onAuthError: handleAuthError,
+          });
+          clearChildren(setlogModeSlot);
+          setlogModeSlot.appendChild(setlogView.rootEl);
+        })
+        .catch(() => {
+          setlogLoading = false;
+        });
+    } else if (setlogView) {
       setlogView.syncFromBoardPosts(st.posts, me, st.cooldownRemaining);
     }
   }
 
   if (showTwitter && twitterModeSlot) {
-    if (!twitterView) {
-      twitterView = createTwitterModeView({
-        me,
-        initialPosts: st.posts,
-        cooldownRemaining: st.cooldownRemaining,
-        onStartBoardPlacement: startDraft,
-        onLocateOnBoard: (postId) =>
-          setState({ boardViewMode: 'normal', inspectedPostId: postId }),
-      });
+    if (!twitterView && !twitterLoading) {
+      twitterLoading = true;
       clearChildren(twitterModeSlot);
-      twitterModeSlot.appendChild(twitterView.rootEl);
-    } else {
+      twitterModeSlot.appendChild(
+        el('div', {
+          className: 'flex-1 flex items-center justify-center text-xs font-bold text-beige-700',
+          text: 'Twitterモードを読み込んでいます...',
+        }),
+      );
+      void import('./features/board-modes/TwitterModeView')
+        .then(({ createTwitterModeView }) => {
+          twitterLoading = false;
+          if (!shellMounted || !twitterModeSlot || activeApp !== 'logboard') return;
+          const latest = getState();
+          if (!latest.me) return;
+          twitterView = createTwitterModeView({
+            me: latest.me,
+            initialPosts: latest.posts,
+            cooldownRemaining: latest.cooldownRemaining,
+            onStartBoardPlacement: startDraft,
+            onLocateOnBoard: (postId) =>
+              setState({ boardViewMode: 'normal', inspectedPostId: postId }),
+          });
+          clearChildren(twitterModeSlot);
+          twitterModeSlot.appendChild(twitterView.rootEl);
+        })
+        .catch(() => {
+          twitterLoading = false;
+        });
+    } else if (twitterView) {
       twitterView.update({
         posts: st.posts,
         me,
@@ -993,7 +1054,11 @@ function renderApp(): void {
       renderInspectBar(
         inspectedPost,
         () => setState({ inspectedPostId: null }),
-        (target) => openImageLightboxModal(target),
+        (target) => {
+          void import('./features/board/ImageLightboxModal').then(({ openImageLightboxModal }) => {
+            openImageLightboxModal(target);
+          });
+        },
       ),
     );
   }

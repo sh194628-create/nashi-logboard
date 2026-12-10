@@ -56,18 +56,23 @@ async function broadcastObsIfActive(eventName, payload) {
       .maybeSingle();
     if (!tok?.is_active || !tok.broadcast_channel_key) return;
 
-    const chan = supabase.channel(`obs-live-${tok.broadcast_channel_key}`);
-    await new Promise((resolve) => {
-      const timer = setTimeout(resolve, 1200);
-      chan.subscribe(async (st) => {
-        if (st === 'SUBSCRIBED') {
-          await chan.send({ type: 'broadcast', event: eventName, payload });
-          clearTimeout(timer);
-          resolve();
-        }
-      });
+    await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messages: [
+          {
+            topic: `obs-live-${tok.broadcast_channel_key}`,
+            event: eventName,
+            payload,
+          },
+        ],
+      }),
     });
-    await supabase.removeChannel(chan);
   } catch {
     // ignore
   }
@@ -271,16 +276,31 @@ function applyVoiceStateRecord(vs) {
   }
 }
 
-// Gateway WebSocket 接続管理（自動再接続・ハートビート対応）
+// Gateway WebSocket 接続管理（OP 6 RESUME・Heartbeat ACK監視・指数バックオフ再接続対応）
+const DEFAULT_GATEWAY_URL = 'wss://gateway.discord.gg/?v=10&encoding=json';
 let ws = null;
 let heartbeatTimer = null;
 let dbHeartbeatTimer = null;
 let lastSeq = null;
+let sessionId = '';
+let resumeGatewayUrl = '';
+let heartbeatAcked = true;
+let reconnectAttempts = 0;
 let shuttingDown = false;
+
+function buildGatewayUrl() {
+  if (sessionId && resumeGatewayUrl) {
+    const base = resumeGatewayUrl.replace(/\/+$/, '');
+    return base.includes('?') ? base : `${base}/?v=10&encoding=json`;
+  }
+  return DEFAULT_GATEWAY_URL;
+}
 
 function connectGateway() {
   if (shuttingDown) return;
-  ws = new WebSocket('wss://gateway.discord.gg/?v=10&encoding=json');
+  const targetUrl = buildGatewayUrl();
+  ws = new WebSocket(targetUrl);
+  heartbeatAcked = true;
 
   ws.addEventListener('message', async (ev) => {
     let pkt;
@@ -294,37 +314,81 @@ function connectGateway() {
       lastSeq = pkt.s;
     }
 
+    // OP 11: Heartbeat ACK
+    if (pkt.op === 11) {
+      heartbeatAcked = true;
+      return;
+    }
+
+    // OP 1: サーバーからの即時ハートビート要求
+    if (pkt.op === 1) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ op: 1, d: lastSeq }));
+      }
+      return;
+    }
+
     // OP 10: Hello
     if (pkt.op === 10) {
       const intervalMs = Number(pkt.d?.heartbeat_interval) || 41250;
       if (heartbeatTimer) clearInterval(heartbeatTimer);
+      heartbeatAcked = true;
       heartbeatTimer = setInterval(() => {
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ op: 1, d: lastSeq }));
+        if (!ws || ws.readyState !== WebSocket.OPEN) return;
+        if (!heartbeatAcked) {
+          console.warn('[nashi-live-bot] Heartbeat ACK 無応答のため再接続します...');
+          ws.close(4000, 'Heartbeat ACK timeout');
+          return;
         }
+        heartbeatAcked = false;
+        ws.send(JSON.stringify({ op: 1, d: lastSeq }));
       }, intervalMs);
 
-      // Identify
-      ws.send(
-        JSON.stringify({
-          op: 2,
-          d: {
-            token: DISCORD_BOT_TOKEN,
-            intents: INTENTS,
-            properties: {
-              os: process.platform,
-              browser: 'nashi-live-bot',
-              device: 'nashi-live-bot',
+      // セッション保持中は OP 6 RESUME を優先し、Identify レート制限消費を防止
+      if (sessionId && lastSeq !== null) {
+        ws.send(
+          JSON.stringify({
+            op: 6,
+            d: {
+              token: DISCORD_BOT_TOKEN,
+              session_id: sessionId,
+              seq: lastSeq,
             },
-          },
-        }),
-      );
+          }),
+        );
+      } else {
+        ws.send(
+          JSON.stringify({
+            op: 2,
+            d: {
+              token: DISCORD_BOT_TOKEN,
+              intents: INTENTS,
+              properties: {
+                os: process.platform,
+                browser: 'nashi-live-bot',
+                device: 'nashi-live-bot',
+              },
+            },
+          }),
+        );
+      }
       return;
     }
 
-    // OP 7: Reconnect / OP 9: Invalid Session
-    if (pkt.op === 7 || pkt.op === 9) {
-      ws.close();
+    // OP 7: Reconnect（セッション維持のまま再接続して RESUME）
+    if (pkt.op === 7) {
+      ws.close(4001, 'Reconnect requested');
+      return;
+    }
+
+    // OP 9: Invalid Session（d=false ならセッション破棄して次回 Identify）
+    if (pkt.op === 9) {
+      if (pkt.d !== true) {
+        sessionId = '';
+        resumeGatewayUrl = '';
+        lastSeq = null;
+      }
+      ws.close(4002, 'Invalid session');
       return;
     }
 
@@ -335,7 +399,13 @@ function connectGateway() {
 
       if (t === 'READY') {
         botUserId = String(d?.user?.id || '');
+        sessionId = String(d?.session_id || '');
+        resumeGatewayUrl = String(d?.resume_gateway_url || '');
+        reconnectAttempts = 0;
         console.log(`[nashi-live-bot] Discord Gateway 接続完了 (botUserId=${botUserId})`);
+      } else if (t === 'RESUMED') {
+        reconnectAttempts = 0;
+        console.log('[nashi-live-bot] Discord Gateway セッションを再開しました (RESUMED)');
       } else if (t === 'GUILD_CREATE' && String(d?.id) === DISCORD_GUILD_ID) {
         channelMeta.clear();
         for (const ch of d.channels || []) {
@@ -372,14 +442,27 @@ function connectGateway() {
     }
   });
 
-  ws.addEventListener('close', () => {
+  ws.addEventListener('close', (ev) => {
     if (heartbeatTimer) {
       clearInterval(heartbeatTimer);
       heartbeatTimer = null;
     }
+    // 復旧不可なクローズコード（認証失敗・Intent未許可等）ではセッションを破棄
+    if ([4004, 4010, 4011, 4012, 4013, 4014].includes(ev.code)) {
+      console.error(`[nashi-live-bot] Gateway 致命的クローズ (code=${ev.code})。トークン・Intent設定を確認してください。`);
+      sessionId = '';
+      resumeGatewayUrl = '';
+      lastSeq = null;
+    }
     if (!shuttingDown) {
-      console.warn('[nashi-live-bot] Gateway 切断。5秒後に再接続します...');
-      setTimeout(connectGateway, 5000);
+      const baseDelayMs = Math.min(60_000, 5_000 * Math.pow(2, Math.min(reconnectAttempts, 4)));
+      const jitterMs = Math.floor(Math.random() * 1_500);
+      const waitMs = baseDelayMs + jitterMs;
+      reconnectAttempts++;
+      console.warn(
+        `[nashi-live-bot] Gateway 切断 (code=${ev.code})。${Math.round(waitMs / 1000)}秒後に再接続します...`,
+      );
+      setTimeout(connectGateway, waitMs);
     }
   });
 

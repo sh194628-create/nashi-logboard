@@ -3,6 +3,7 @@
 
 import { handlePreflight, jsonResponse, resolveCorsHeaders } from '../_shared/cors.ts';
 import { createAdminClient, requireActiveMember } from '../_shared/auth.ts';
+import { sendRealtimeHttpBroadcast } from '../_shared/liveEvents.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_GAME_IDS = new Set([
@@ -67,25 +68,33 @@ Deno.serve(async (req: Request) => {
       const stageLabel = String(body.stage_label ?? '').trim().slice(0, 40);
       const nowIso = new Date().toISOString();
 
-      const { error } = await admin.from('arcade_live_sessions').upsert(
-        {
-          user_id: member.profile.user_id,
-          game_id: gameId,
-          game_title: gameTitle,
-          status,
-          score_label: scoreLabel,
-          stage_label: stageLabel,
-          last_heartbeat_at: nowIso,
-        },
-        { onConflict: 'user_id' },
-      );
+      const { data: upserted, error } = await admin
+        .from('arcade_live_sessions')
+        .upsert(
+          {
+            user_id: member.profile.user_id,
+            game_id: gameId,
+            game_title: gameTitle,
+            status,
+            score_label: scoreLabel,
+            stage_label: stageLabel,
+            last_heartbeat_at: nowIso,
+          },
+          { onConflict: 'user_id' },
+        )
+        .select('session_token')
+        .single<{ session_token: string }>();
 
       if (error) {
         console.error('arcade_live_sessions upsert error:', error);
         return jsonResponse({ error: 'SESSION_UPSERT_FAILED' }, 500, cors);
       }
 
-      return jsonResponse({ ok: true, heartbeat_at: nowIso }, 200, cors);
+      return jsonResponse(
+        { ok: true, heartbeat_at: nowIso, session_token: upserted?.session_token ?? '' },
+        200,
+        cors,
+      );
     }
 
     // 2. プレイ終了・画面離脱時の即時クリーンアップ
@@ -138,6 +147,16 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'REACTION_FAILED' }, 500, cors);
       }
 
+      const { data: targetSession } = await admin
+        .from('arcade_live_sessions')
+        .select('session_token')
+        .eq('user_id', targetUserId)
+        .maybeSingle<{ session_token: string }>();
+
+      if (!targetSession?.session_token) {
+        return jsonResponse({ error: 'TARGET_SESSION_ENDED' }, 404, cors);
+      }
+
       const reactionEvent = {
         id: crypto.randomUUID(),
         actor_user_id: member.profile.user_id,
@@ -149,23 +168,9 @@ Deno.serve(async (req: Request) => {
         created_at: new Date().toISOString(),
       };
 
-      // 観戦ルームの Realtime Broadcast へサーバー検証済みリアクションを配信
-      const chan = admin.channel(`arcade-watch-${targetUserId}`);
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(() => resolve(), 1200);
-        chan.subscribe(async (st) => {
-          if (st === 'SUBSCRIBED') {
-            await chan.send({
-              type: 'broadcast',
-              event: 'reaction',
-              payload: reactionEvent,
-            });
-            clearTimeout(timer);
-            resolve();
-          }
-        });
-      });
-      await admin.removeChannel(chan);
+      // 認証済みメンバーのみが取得できる使い捨てセッショントークン付きルームへ HTTP Broadcast API で即時配信
+      const topic = `arcade-watch-${targetUserId}-${targetSession.session_token}`;
+      await sendRealtimeHttpBroadcast(topic, 'reaction', reactionEvent);
 
       return jsonResponse({ reaction: reactionEvent }, 200, cors);
     }

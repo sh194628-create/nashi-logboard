@@ -11,6 +11,7 @@ export type ArcadeSpectatorStampId = 'clap' | 'wow' | 'cheer' | 'pear' | 'close'
 
 export interface ActiveArcadeLiveSession {
   user_id: string;
+  session_token?: string;
   display_name: string;
   avatar_url: string | null;
   equipped_cosmetics?: EquippedCosmetics;
@@ -122,8 +123,8 @@ export async function upsertArcadeWatchSession(params: {
   status: 'playing' | 'paused';
   scoreLabel: string;
   stageLabel: string;
-}): Promise<void> {
-  await callEdgeJson('arcade-spectate', {
+}): Promise<{ session_token?: string }> {
+  return callEdgeJson<{ ok: boolean; session_token?: string }>('arcade-spectate', {
     method: 'POST',
     body: {
       action: 'upsert_session',
@@ -202,12 +203,12 @@ export function subscribeArcadeLobbySessions(onRefresh: () => void): { stop: () 
     )
     .subscribe();
 
-  // タイムアウト失効（幽霊ルーム）の反映用15秒バックアップ更新
+  // タイムアウト失効（幽霊ルーム）の反映用30秒省エネバックアップ更新（通常入退室はRealtimeで即時反映）
   const pollId = window.setInterval(() => {
     if (!stopped && document.visibilityState === 'visible') {
       onRefresh();
     }
-  }, 15_000);
+  }, 30_000);
 
   return {
     stop: () => {
@@ -262,57 +263,77 @@ export function createPlayerWatchBroadcaster(params: {
     stageLabel: string;
   } | null = null;
   let initialDbRegistered = false;
+  let activeChannel: RealtimeChannel | null = null;
+  let activeSessionToken = '';
 
-  const channel: RealtimeChannel = supabase.channel(`arcade-watch-${params.myUserId}`, {
-    config: {
-      presence: { key: `player:${params.myUserId}` },
-    },
-  });
+  const openWatchChannel = (sessionToken: string) => {
+    if (stopped || !sessionToken || activeSessionToken === sessionToken) return;
+    activeSessionToken = sessionToken;
+    if (activeChannel) {
+      void supabase.removeChannel(activeChannel);
+      activeChannel = null;
+      subscribed = false;
+    }
 
-  const recountSpectators = () => {
-    const state = channel.presenceState();
-    let count = 0;
-    for (const [key, presences] of Object.entries(state)) {
-      if (key.startsWith('spectator:')) {
-        count += Array.isArray(presences) ? presences.length : 1;
+    const channel: RealtimeChannel = supabase.channel(
+      `arcade-watch-${params.myUserId}-${sessionToken}`,
+      {
+        config: {
+          presence: { key: `player:${params.myUserId}` },
+        },
+      },
+    );
+    activeChannel = channel;
+
+    const recountSpectators = () => {
+      const state = channel.presenceState();
+      let count = 0;
+      for (const [key, presences] of Object.entries(state)) {
+        if (key.startsWith('spectator:')) {
+          count += Array.isArray(presences) ? presences.length : 1;
+        }
       }
-    }
-    if (count !== spectatorCount) {
-      spectatorCount = count;
-      params.onSpectatorCountChange?.(spectatorCount);
-    }
+      if (count !== spectatorCount) {
+        spectatorCount = count;
+        params.onSpectatorCountChange?.(spectatorCount);
+      }
+    };
+
+    channel
+      .on('presence', { event: 'sync' }, recountSpectators)
+      .on('presence', { event: 'join' }, () => {
+        recountSpectators();
+        // 新規観戦者が入室したら直ちに最新盤面スナップショットを1回送信
+        if (subscribed && latestSnapshot) {
+          void channel.send({
+            type: 'broadcast',
+            event: 'state',
+            payload: { snapshot: latestSnapshot, ts: Date.now() },
+          });
+        }
+      })
+      .on('presence', { event: 'leave' }, recountSpectators)
+      .on('broadcast', { event: 'reaction' }, (msg) => {
+        if (stopped || !msg.payload) return;
+        params.onReaction(msg.payload as ArcadeReactionEvent);
+      })
+      .subscribe(async (st) => {
+        if (stopped) return;
+        if (st === 'SUBSCRIBED') {
+          subscribed = true;
+          await channel.track({ role: 'player', at: Date.now() });
+        }
+      });
   };
-
-  channel
-    .on('presence', { event: 'sync' }, recountSpectators)
-    .on('presence', { event: 'join' }, () => {
-      recountSpectators();
-      // 新規観戦者が入室したら直ちに最新盤面スナップショットを1回送信
-      if (subscribed && latestSnapshot) {
-        void channel.send({
-          type: 'broadcast',
-          event: 'state',
-          payload: { snapshot: latestSnapshot, ts: Date.now() },
-        });
-      }
-    })
-    .on('presence', { event: 'leave' }, recountSpectators)
-    .on('broadcast', { event: 'reaction' }, (msg) => {
-      if (stopped || !msg.payload) return;
-      params.onReaction(msg.payload as ArcadeReactionEvent);
-    })
-    .subscribe(async (st) => {
-      if (stopped) return;
-      if (st === 'SUBSCRIBED') {
-        subscribed = true;
-        await channel.track({ role: 'player', at: Date.now() });
-      }
-    });
 
   // 12秒ごとのハートビート（28秒タイムアウトによる幽霊ルーム自動消滅と対になる）
   const heartbeatTimer = window.setInterval(() => {
     if (stopped || !latestMeta) return;
-    void upsertArcadeWatchSession(latestMeta).catch(() => {});
+    void upsertArcadeWatchSession(latestMeta)
+      .then((res) => {
+        if (res.session_token) openWatchChannel(res.session_token);
+      })
+      .catch(() => {});
   }, 12_000);
 
   const onPageHide = () => {
@@ -329,16 +350,20 @@ export function createPlayerWatchBroadcaster(params: {
 
       if (!initialDbRegistered) {
         initialDbRegistered = true;
-        void upsertArcadeWatchSession(meta).catch(() => {});
+        void upsertArcadeWatchSession(meta)
+          .then((res) => {
+            if (res.session_token) openWatchChannel(res.session_token);
+          })
+          .catch(() => {});
       }
 
       // 観戦者がいる間のみ 110ms（約9fps）スロットルで軽量JSONを送信し、観戦者0人時は帯域を一切消費しない
       const nowMs = Date.now();
-      if (!subscribed || spectatorCount <= 0 || nowMs - lastBroadcastMs < 110) {
+      if (!subscribed || !activeChannel || spectatorCount <= 0 || nowMs - lastBroadcastMs < 110) {
         return;
       }
       lastBroadcastMs = nowMs;
-      void channel.send({
+      void activeChannel.send({
         type: 'broadcast',
         event: 'state',
         payload: { snapshot, ts: nowMs },
@@ -349,25 +374,29 @@ export function createPlayerWatchBroadcaster(params: {
       stopped = true;
       window.clearInterval(heartbeatTimer);
       window.removeEventListener('pagehide', onPageHide);
-      if (subscribed) {
-        void channel.send({
+      if (subscribed && activeChannel) {
+        void activeChannel.send({
           type: 'broadcast',
           event: 'ended',
           payload: { ts: Date.now() },
         });
       }
-      void supabase.removeChannel(channel);
+      if (activeChannel) {
+        void supabase.removeChannel(activeChannel);
+        activeChannel = null;
+      }
       void endArcadeWatchSession(true);
     },
   };
 }
 
 /**
- * 観戦者側：対象プレイヤーのルームへ接続し、盤面JSON・リアクション・切断検知を購読
+ * 観戦者側：認証取得した使い捨てセッショントークン付きルームへ接続し、盤面JSON・リアクション・切断検知を購読
  */
 export function subscribeSpectatorRoom(
   targetUserId: string,
   myUserId: string,
+  sessionToken: string | undefined,
   callbacks: {
     onState: (snapshot: ArcadeGameSpectatorSnapshot) => void;
     onReaction: (ev: ArcadeReactionEvent) => void;
@@ -379,7 +408,10 @@ export function subscribeSpectatorRoom(
   let lastPacketMs = Date.now();
   let sawPlayerPresence = false;
 
-  const channel: RealtimeChannel = supabase.channel(`arcade-watch-${targetUserId}`, {
+  const topic = sessionToken
+    ? `arcade-watch-${targetUserId}-${sessionToken}`
+    : `arcade-watch-${targetUserId}`;
+  const channel: RealtimeChannel = supabase.channel(topic, {
     config: {
       presence: { key: `spectator:${myUserId || crypto.randomUUID()}` },
     },

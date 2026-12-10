@@ -119,7 +119,7 @@ html.dark .board-wrapper {
   transform-origin: top left;
   contain: layout paint style;
   will-change: transform;
-  font-family: "Noto Sans JP", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  font-family: "Noto Sans JP Variable", "Noto Sans JP", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   font-kerning: none;

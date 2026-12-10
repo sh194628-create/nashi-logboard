@@ -11,10 +11,10 @@ export function ensureBoardFontReady(timeoutMs = 3500): Promise<void> {
     if (typeof document === 'undefined' || !('fonts' in document)) return;
     try {
       const loadTasks = Promise.all([
-        document.fonts.load('700 24px "Noto Sans JP"', '梨LogBoardあいうえお123ABC'),
-        document.fonts.load('700 32px "Noto Sans JP"', '梨LogBoardあいうえお123ABC'),
-        document.fonts.load('700 42px "Noto Sans JP"', '梨LogBoardあいうえお123ABC'),
-        document.fonts.load('700 18px "Noto Sans JP"', '14:46キャプション'),
+        document.fonts.load('700 24px "Noto Sans JP Variable"', '梨LogBoardあいうえお123ABC'),
+        document.fonts.load('700 32px "Noto Sans JP Variable"', '梨LogBoardあいうえお123ABC'),
+        document.fonts.load('700 42px "Noto Sans JP Variable"', '梨LogBoardあいうえお123ABC'),
+        document.fonts.load('700 18px "Noto Sans JP Variable"', '14:46キャプション'),
         document.fonts.ready,
       ]);
 

@@ -7,6 +7,7 @@ export default {
     extend: {
       fontFamily: {
         sans: [
+          '"Noto Sans JP Variable"',
           '"Noto Sans JP"',
           '"Hiragino Kaku Gothic ProN"',
           '"Yu Gothic"',

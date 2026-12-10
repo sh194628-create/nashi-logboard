@@ -57,6 +57,7 @@ export interface LiveDashboardPayload {
     avatar_url: string | null;
     logboard_level: number;
     equipped_cosmetics: EquippedCosmetics;
+    can_manage_live?: boolean;
     live_level: number;
     live_xp: number;
     total_comments: number;
@@ -260,6 +261,7 @@ export function subscribeObsOverlayBroadcast(
     onComment: (comment: LiveCommentItem) => void;
     onStatus: (status: LiveStatusInfo) => void;
     onRevoked: () => void;
+    onConnectionChange?: (connected: boolean) => void;
   },
 ): { stop: () => void } {
   const supabase = getSupabaseClient();
@@ -280,11 +282,15 @@ export function subscribeObsOverlayBroadcast(
     .on('broadcast', { event: 'revoked' }, () => {
       if (!stopped) callbacks.onRevoked();
     })
-    .subscribe();
+    .subscribe((st) => {
+      if (stopped) return;
+      callbacks.onConnectionChange?.(st === 'SUBSCRIBED');
+    });
 
   return {
     stop: () => {
       stopped = true;
+      callbacks.onConnectionChange?.(false);
       void supabase.removeChannel(channel);
     },
   };

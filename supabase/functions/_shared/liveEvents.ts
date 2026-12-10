@@ -20,6 +20,43 @@ export function constantTimeEqualHex(a: string, b: string): boolean {
   return diff === 0;
 }
 
+/**
+ * Supabase Realtime HTTP Broadcast REST API による超軽量即時配信
+ * （WebSocket ハンドシェイク不要・数十msで完了・Edge Function 無料枠CPU時間を大幅節約）
+ */
+export async function sendRealtimeHttpBroadcast(
+  topic: string,
+  event: string,
+  payload: Record<string, unknown>,
+): Promise<boolean> {
+  const baseUrl = (Deno.env.get('SUPABASE_URL') ?? '').trim().replace(/\/+$/, '');
+  const serviceKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
+  if (!baseUrl || !serviceKey || !topic) return false;
+
+  try {
+    const res = await fetch(`${baseUrl}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        messages: [
+          {
+            topic,
+            event,
+            payload,
+          },
+        ],
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function broadcastToObsOverlayIfActive(
   admin: SupabaseClient,
   eventName: 'comment' | 'status' | 'revoked',
@@ -34,23 +71,7 @@ export async function broadcastToObsOverlayIfActive(
 
     if (!tok?.is_active || !tok.broadcast_channel_key) return;
 
-    const chanName = `obs-live-${tok.broadcast_channel_key}`;
-    const channel = admin.channel(chanName);
-    await new Promise<void>((resolve) => {
-      const timeout = setTimeout(() => resolve(), 1200);
-      channel.subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.send({
-            type: 'broadcast',
-            event: eventName,
-            payload,
-          });
-          clearTimeout(timeout);
-          resolve();
-        }
-      });
-    });
-    await admin.removeChannel(channel);
+    await sendRealtimeHttpBroadcast(`obs-live-${tok.broadcast_channel_key}`, eventName, payload);
   } catch {
     // OBSブロードキャスト失敗時もメイン処理には影響させない
   }

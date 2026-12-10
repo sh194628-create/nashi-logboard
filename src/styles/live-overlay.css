@@ -30,7 +30,7 @@ html.obs-overlay-mode #app {
   flex-direction: column;
   pointer-events: none;
   box-sizing: border-box;
-  font-family: "Noto Sans JP", sans-serif;
+  font-family: "Noto Sans JP Variable", "Noto Sans JP", sans-serif;
 }
 
 .obs-live-root[data-anchor='bottom-left'] {

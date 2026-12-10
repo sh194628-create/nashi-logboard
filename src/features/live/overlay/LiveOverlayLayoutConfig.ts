@@ -22,7 +22,7 @@ export interface LiveOverlayLayoutSpec {
   itemGapPx: number;
   /** 上部に小さくON AIRステータスピルを表示するか */
   showStatusPill: boolean;
-  /** Broadcast未達時の軽量差分ポーリング間隔 (ミリ秒) */
+  /** Broadcast接続中の省エネ補完ポーリング間隔 (ミリ秒・45秒で無料枠を大幅節約) */
   fallbackPollIntervalMs: number;
 }
 
@@ -36,5 +36,5 @@ export const DEFAULT_LIVE_OVERLAY_LAYOUT: LiveOverlayLayoutSpec = {
   bodyFontSizePx: 17,
   itemGapPx: 10,
   showStatusPill: true,
-  fallbackPollIntervalMs: 5000,
+  fallbackPollIntervalMs: 45_000,
 };

@@ -15,6 +15,23 @@ import {
 const DISCORD_SNOWFLAKE_RE = /^\d{15,22}$/;
 const OVERLAY_TOKEN_RE = /^[0-9a-f]{64}$/i;
 
+/**
+ * 環境変数 LIVE_ADMIN_DISCORD_IDS（カンマ区切り）が設定されている場合はその管理者のみ管理操作を許可。
+ * 未設定時は従来どおり対象Discordサーバー所属メンバー全員に許可。
+ */
+function canManageLiveSettings(discordId: string | null | undefined): boolean {
+  const raw = (Deno.env.get('LIVE_ADMIN_DISCORD_IDS') ?? '').trim();
+  if (!raw) return true;
+  const allowSet = new Set(
+    raw
+      .split(',')
+      .map((s) => s.trim())
+      .filter((s) => DISCORD_SNOWFLAKE_RE.test(s)),
+  );
+  if (allowSet.size === 0) return true;
+  return Boolean(discordId && allowSet.has(discordId));
+}
+
 const graphemeSegmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 function countGraphemes(str: string): number {
   let n = 0;
@@ -96,7 +113,9 @@ async function fetchDiscordGuildChannels(): Promise<{
 }
 
 /**
- * Gateway Bot 常駐プロセスが未起動の環境でも Discord 側の最新コメント＆ステージ配信状態を安全に補完同期する（12秒スロットルでDiscordレート制限を厳守）
+ * Gateway Bot 常駐プロセスが未起動の環境でも Discord 側の最新コメント＆ステージ配信状態を安全に補完同期する
+ * ・原子的条件付き UPDATE により複数人同時アクセス時の二重 Discord API 呼び出しを完全防止
+ * ・Discord API から 429 Too Many Requests が返った場合は Retry-After を尊重して自動バックオフ
  */
 async function syncDiscordChannelMessagesRestFallback(
   admin: ReturnType<typeof createAdminClient>,
@@ -108,13 +127,26 @@ async function syncDiscordChannelMessagesRestFallback(
   const guildId = (Deno.env.get('DISCORD_GUILD_ID') ?? '').trim();
   if (!botToken || !guildId) return;
 
+  const nowMs = Date.now();
   const lastMs = lastDiscordSyncAt ? Date.parse(lastDiscordSyncAt) : 0;
-  if (Number.isFinite(lastMs) && Date.now() - lastMs < 12_000) return;
+  if (Number.isFinite(lastMs) && nowMs - lastMs < 12_000) return;
 
-  await admin
+  // 原子的ロック: 12秒以上経過している場合のみ1リクエストだけロック獲得
+  const thresholdIso = new Date(nowMs - 12_000).toISOString();
+  const { data: lockRows } = await admin
     .from('live_status')
-    .update({ last_discord_sync_at: new Date().toISOString() })
-    .eq('id', 1);
+    .update({ last_discord_sync_at: new Date(nowMs).toISOString() })
+    .eq('id', 1)
+    .or(`last_discord_sync_at.is.null,last_discord_sync_at.lt.${thresholdIso}`)
+    .select('id');
+
+  if (!lockRows || lockRows.length === 0) return;
+
+  const applyRateLimitBackoff = async (res: Response) => {
+    const retryAfterSec = Math.min(120, Math.max(15, Math.ceil(Number(res.headers.get('retry-after') ?? 30) || 30)));
+    const nextSyncIso = new Date(Date.now() + retryAfterSec * 1000).toISOString();
+    await admin.from('live_status').update({ last_discord_sync_at: nextSyncIso }).eq('id', 1);
+  };
 
   // 1. ステージチャンネルの配信検知補完（Gateway Bot未稼働時にもステージ開始を反映）
   if (watchedStageIds.length > 0) {
@@ -124,6 +156,10 @@ async function syncDiscordChannelMessagesRestFallback(
           `https://discord.com/api/v10/stage-instances/${encodeURIComponent(stageChId)}`,
           { headers: { Authorization: `Bot ${botToken}` } },
         );
+        if (siRes.status === 429) {
+          await applyRateLimitBackoff(siRes);
+          return;
+        }
         if (siRes.ok) {
           const si = (await siRes.json()) as { topic?: string; channel_id?: string };
           await admin
@@ -152,6 +188,10 @@ async function syncDiscordChannelMessagesRestFallback(
       `https://discord.com/api/v10/channels/${encodeURIComponent(commentChannelId)}/messages?limit=15`,
       { headers: { Authorization: `Bot ${botToken}` } },
     );
+    if (msgRes.status === 429) {
+      await applyRateLimitBackoff(msgRes);
+      return;
+    }
     if (!msgRes.ok) return;
 
     const messages = (await msgRes.json()) as Array<{
@@ -419,6 +459,7 @@ Deno.serve(async (req: Request) => {
             avatar_url: member.profile.avatar_url,
             logboard_level: member.profile.level,
             equipped_cosmetics: member.profile.equipped_cosmetics ?? {},
+            can_manage_live: canManageLiveSettings(member.profile.discord_id),
             live_level: lp?.live_level ?? 1,
             live_xp: lp?.live_xp ?? 0,
             total_comments: lp?.total_comments ?? 0,
@@ -600,6 +641,9 @@ Deno.serve(async (req: Request) => {
 
     // 3. 監視対象ボイス・ステージチャンネル＆コメント連携テキストチャンネル設定保存
     if (action === 'update_settings') {
+      if (!canManageLiveSettings(member.profile.discord_id)) {
+        return jsonResponse({ error: 'LIVE_ADMIN_REQUIRED' }, 403, cors);
+      }
       const rawVoice = Array.isArray(body.watched_voice_channel_ids)
         ? body.watched_voice_channel_ids
         : [];
@@ -628,6 +672,21 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'INVALID_CHANNEL_ID' }, 400, cors);
       }
 
+      // Botトークン設定済み環境では、指定された全チャンネルIDが対象ギルド内に実在する正しい種別のチャンネルか検証
+      const catalog = await fetchDiscordGuildChannels();
+      if (catalog.bot_configured) {
+        const validVoice = new Set(catalog.voice_channels.map((c) => c.id));
+        const validStage = new Set(catalog.stage_channels.map((c) => c.id));
+        const validText = new Set(catalog.text_channels.map((c) => c.id));
+        if (
+          cleanVoice.some((id) => !validVoice.has(id)) ||
+          cleanStage.some((id) => !validStage.has(id)) ||
+          (rawComment !== '' && !validText.has(rawComment))
+        ) {
+          return jsonResponse({ error: 'CHANNEL_NOT_IN_GUILD' }, 400, cors);
+        }
+      }
+
       const { data: updated, error: upErr } = await admin
         .from('live_settings')
         .update({
@@ -650,6 +709,9 @@ Deno.serve(async (req: Request) => {
 
     // 4. 配信中ステータスの手動切替補助（Bot未起動時の運用やタイトル変更にも対応）
     if (action === 'set_manual_live') {
+      if (!canManageLiveSettings(member.profile.discord_id)) {
+        return jsonResponse({ error: 'LIVE_ADMIN_REQUIRED' }, 403, cors);
+      }
       const isLive = Boolean(body.is_live);
       const streamTitle = String(body.stream_title ?? '').trim().slice(0, 100);
 
@@ -675,6 +737,9 @@ Deno.serve(async (req: Request) => {
 
     // 5. OBS透過オーバーレイ用トークン発行・再発行（256bit暗号学的乱数・DBにはSHA-256ハッシュのみ保存）
     if (action === 'issue_overlay_token') {
+      if (!canManageLiveSettings(member.profile.discord_id)) {
+        return jsonResponse({ error: 'LIVE_ADMIN_REQUIRED' }, 403, cors);
+      }
       const rawToken = generateSecureHexToken32Bytes();
       const tokenHash = await sha256Hex(rawToken);
       const channelKey = (await sha256Hex(`obs-channel:${rawToken}`)).slice(0, 32);
@@ -714,6 +779,9 @@ Deno.serve(async (req: Request) => {
 
     // 6. OBS透過オーバーレイ用トークンの即時無効化
     if (action === 'revoke_overlay_token') {
+      if (!canManageLiveSettings(member.profile.discord_id)) {
+        return jsonResponse({ error: 'LIVE_ADMIN_REQUIRED' }, 403, cors);
+      }
       await broadcastToObsOverlayIfActive(admin, 'revoked', {});
       const nowIso = new Date().toISOString();
 

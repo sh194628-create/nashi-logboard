@@ -349,13 +349,16 @@ export function mountLiveScreen(
     });
     portalBackBtn.addEventListener('click', () => callbacks.onBackToPortal());
 
-    const settingsBtn = el('button', {
-      className:
-        'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-black text-beige-900 transition',
-      text: '⚙️ チャンネル＆OBS設定',
-      attrs: { type: 'button' },
-    });
-    settingsBtn.addEventListener('click', () => {
+    const canManageLive = dashboard?.me.can_manage_live !== false;
+    const settingsBtn = canManageLive
+      ? el('button', {
+          className:
+            'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-black text-beige-900 transition',
+          text: '⚙️ チャンネル＆OBS設定',
+          attrs: { type: 'button' },
+        })
+      : null;
+    settingsBtn?.addEventListener('click', () => {
       if (!dashboard) return;
       openLiveSettingsModal({
         initialSettings: dashboard.settings,
@@ -912,11 +915,18 @@ export function mountLiveScreen(
     if (changed) syncComposerCooldownUi();
   }, 1000);
 
-  // Discord REST 補完同期用の控えめなバックグラウンド同期（20秒間隔・画面表示中のみ）
+  // Discord REST 補完同期用の省エネバックグラウンド同期
+  // ・常駐Bot稼働中かつRealtime接続中は不要なEdge Function呼び出しを完全スキップ（無料枠節約）
+  // ・Bot未稼働時のみ、配信中またはDiscordチャンネル連携ONのときに30秒間隔・画面表示中限定で補完同期
   const syncTimer = window.setInterval(() => {
-    if (document.visibilityState !== 'visible' || unmounted) return;
+    if (document.visibilityState !== 'visible' || unmounted || !dashboard) return;
+    if (realtimeConnected && dashboard.status.bot_online) return;
+    const needsDiscordRestFallback =
+      Boolean(dashboard.settings.comment_channel_id) ||
+      dashboard.settings.watched_stage_channel_ids.length > 0;
+    if (!needsDiscordRestFallback && realtimeConnected) return;
     void loadDashboard(true);
-  }, 20_000);
+  }, 30_000);
 
   void loadDashboard(false);
 

@@ -82,6 +82,7 @@ BEGIN
   FROM (
     SELECT
       ls.user_id,
+      ls.session_token,
       p.display_name,
       p.avatar_url,
       COALESCE(p.equipped_cosmetics, '{}'::jsonb) AS equipped_cosmetics,

@@ -34,10 +34,13 @@ export function mountLiveOverlayScreen(
   let destroyed = false;
   let revoked = false;
   let lastSeenId = 0;
+  let lastRenderKey = '';
+  let broadcastConnected = false;
   let currentStatus: LiveStatusInfo | null = null;
   let items: Array<{ data: LiveCommentItem; receivedAtMs: number }> = [];
   let broadcastSub: { stop: () => void } | null = null;
   let activeChannelKey = '';
+  let pollTimer: number | null = null;
 
   const root = el('div', {
     className: 'obs-live-root',
@@ -80,9 +83,11 @@ export function mountLiveOverlayScreen(
 
   const render = () => {
     if (destroyed) return;
-    clearChildren(root);
 
     if (revoked) {
+      if (lastRenderKey === 'REVOKED') return;
+      lastRenderKey = 'REVOKED';
+      clearChildren(root);
       root.appendChild(
         el('div', {
           className: 'obs-live-error-box',
@@ -100,6 +105,13 @@ export function mountLiveOverlayScreen(
           nowMs - entry.receivedAtMs <= layout.autoHideAfterSeconds * 1000,
       )
       .slice(-layout.maxVisibleItems);
+
+    const statusKey = `${Boolean(currentStatus?.is_live)}|${currentStatus?.stream_title ?? ''}`;
+    const visibleKey = visible.map((v) => v.data.id).join(',');
+    const nextRenderKey = `${statusKey}::${visibleKey}`;
+    if (nextRenderKey === lastRenderKey) return;
+    lastRenderKey = nextRenderKey;
+    clearChildren(root);
 
     if (layout.showStatusPill && currentStatus?.is_live) {
       root.appendChild(
@@ -190,6 +202,16 @@ export function mountLiveOverlayScreen(
     root.appendChild(streamBox);
   };
 
+  const scheduleNextPoll = () => {
+    if (destroyed || revoked) return;
+    if (pollTimer !== null) window.clearTimeout(pollTimer);
+    // Broadcast接続中は45秒間隔で省エネ運用、未接続時のみ15秒間隔でフォールバック
+    const delayMs = broadcastConnected
+      ? Math.max(15_000, layout.fallbackPollIntervalMs)
+      : Math.min(15_000, Math.max(8_000, layout.fallbackPollIntervalMs));
+    pollTimer = window.setTimeout(() => void pollOnce(), delayMs);
+  };
+
   const pollOnce = async () => {
     if (destroyed || revoked) return;
     try {
@@ -199,6 +221,7 @@ export function mountLiveOverlayScreen(
 
       if (res.broadcast_channel_key && res.broadcast_channel_key !== activeChannelKey) {
         activeChannelKey = res.broadcast_channel_key;
+        broadcastConnected = false;
         broadcastSub?.stop();
         broadcastSub = subscribeObsOverlayBroadcast(activeChannelKey, {
           onComment: (c) => pushComment(c),
@@ -208,8 +231,12 @@ export function mountLiveOverlayScreen(
           },
           onRevoked: () => {
             revoked = true;
+            broadcastConnected = false;
             broadcastSub?.stop();
             render();
+          },
+          onConnectionChange: (connected) => {
+            broadcastConnected = connected;
           },
         });
       }
@@ -221,21 +248,24 @@ export function mountLiveOverlayScreen(
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
         revoked = true;
+        broadcastConnected = false;
         broadcastSub?.stop();
         render();
+        return;
       }
+    } finally {
+      scheduleNextPoll();
     }
   };
 
   void pollOnce();
-  const pollTimer = window.setInterval(() => void pollOnce(), layout.fallbackPollIntervalMs);
   const fadeTimer =
     layout.autoHideAfterSeconds > 0 ? window.setInterval(() => render(), 2000) : null;
 
   return {
     unmount: () => {
       destroyed = true;
-      window.clearInterval(pollTimer);
+      if (pollTimer !== null) window.clearTimeout(pollTimer);
       if (fadeTimer !== null) window.clearInterval(fadeTimer);
       broadcastSub?.stop();
       document.documentElement.classList.remove('obs-overlay-mode');

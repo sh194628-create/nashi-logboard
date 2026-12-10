@@ -397,7 +397,11 @@ export function openArcadeSpectatorModal(params: {
     }
   };
 
-  const sub = subscribeSpectatorRoom(params.target.user_id, params.myUserId, {
+  const sub = subscribeSpectatorRoom(
+    params.target.user_id,
+    params.myUserId,
+    params.target.session_token,
+    {
     onState: (snap) => {
       latestSnapshot = snap;
       renderSnapshot();
