@@ -96,8 +96,16 @@ Deno.serve(async (req: Request) => {
           ? (body.metrics as Record<string, unknown>)
           : {};
 
+      // モード分割前の旧ブラウザタブ（shieldsBlocked / iceUsed メトリクス未送信の slope_nashi）は
+      // ギミックあり環境のため、通常モード記録の誤上書きを防ぎつつ自動的に修行モード（slope_nashi_assist）へ安全保存する
+      const isLegacyPreSplitSlopeTab =
+        gameId === 'slope_nashi' &&
+        rawMetrics.shieldsBlocked === undefined &&
+        rawMetrics.iceUsed === undefined;
+      const effectiveGameId = isLegacyPreSplitSlopeTab ? 'slope_nashi_assist' : gameId;
+
       const checked = validateGameScoreSubmission({
-        gameId,
+        gameId: effectiveGameId,
         score: rawScore,
         durationMs: rawDurationMs,
         metrics: rawMetrics,
@@ -111,7 +119,7 @@ Deno.serve(async (req: Request) => {
         'submit_arcade_score_atomic',
         {
           p_user_id: member.profile.user_id,
-          p_game_id: gameId,
+          p_game_id: effectiveGameId,
           p_session_id: sessionId,
           p_score: rawScore,
           p_duration_ms: rawDurationMs,
@@ -121,6 +129,7 @@ Deno.serve(async (req: Request) => {
           p_first_play_bonus: ARCADE_CONFIG.dailyFirstPlayBonusXp,
           p_new_best_bonus: ARCADE_CONFIG.newBestBonusXp,
           p_meta: checked.safeMeta,
+          p_session_game_id: gameId,
         },
       );
 
@@ -159,14 +168,14 @@ Deno.serve(async (req: Request) => {
           authorName: member.profile.display_name,
           authorAvatarUrl: member.profile.avatar_url,
           message: `🏆 【NEW RECORD!】${member.profile.display_name}さんが梨Arcade『${checked.config.title}』で自己ベスト新記録（${formattedScore}）を達成しました！`,
-          meta: { event: 'arcade_new_best', game_id: gameId, score: rawScore },
+          meta: { event: 'arcade_new_best', game_id: effectiveGameId, score: rawScore },
         });
       }
 
       // 実績の自動判定＆新規解除リスト取得
       const extraAchievementIds: string[] = [];
       if (
-        gameId === 'slope_nashi_assist' &&
+        effectiveGameId === 'slope_nashi_assist' &&
         (checked.safeMeta.shieldsBlocked ?? 0) >= 1 &&
         (checked.safeMeta.iceUsed ?? 0) >= 1
       ) {
@@ -186,7 +195,7 @@ Deno.serve(async (req: Request) => {
       // 更新後の最新ダッシュボード（ランキング・実績含む）も1回で一緒に返す
       const { data: dashboard } = await admin.rpc('get_arcade_dashboard', {
         p_user_id: member.profile.user_id,
-        p_game_id: gameId,
+        p_game_id: effectiveGameId,
         p_score_order: checked.config.scoreOrder,
       });
 

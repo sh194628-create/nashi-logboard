@@ -484,11 +484,16 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     bestValueEl.textContent = `BEST ${bestScores[currentMode]}m`;
   }
 
-  // セッション確保（モード別に有効な未消費セッションがあれば再利用）
-  function ensurePlaySession(targetGameId = getActiveGameId()): Promise<ArcadeSessionPayload | null> {
-    const reuseLimitMs = ARCADE_CONFIG.clientSessionReuseMinutes * 60_000;
+  // セッション確保（開始時は15分以内を再利用、終了時の送信では最大239分まで開始時のセッションを絶対に破棄せず維持する）
+  function ensurePlaySession(
+    targetGameId = getActiveGameId(),
+    forSubmit = false,
+  ): Promise<ArcadeSessionPayload | null> {
+    const maxAgeMs = forSubmit
+      ? Math.max(1, ARCADE_CONFIG.sessionTtlMinutes - 1) * 60_000
+      : ARCADE_CONFIG.clientSessionReuseMinutes * 60_000;
     const cached = cachedSessions.get(targetGameId);
-    if (cached && Date.now() - cached.issuedAtMs < reuseLimitMs) {
+    if (cached && Date.now() - cached.issuedAtMs < maxAgeMs) {
       return Promise.resolve({
         session_id: cached.sessionId,
         game_id: targetGameId,
@@ -1367,7 +1372,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       el('p', { className: 'text-[#C7F99B]', text: 'サーバーへスコアを送信しています...' }),
     );
 
-    const session = await ensurePlaySession(submittedGameId);
+    const session = await ensurePlaySession(submittedGameId, true);
     if (destroyed) return;
 
     if (!session) {
@@ -1375,9 +1380,28 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       statusBox.appendChild(
         el('p', {
           className: 'text-[#FFD599]',
-          text: 'プレイセッションの発行に失敗したため記録を保存できませんでした（DBマイグレーション適用後に保存されます）。',
+          text: 'プレイセッションの発行に失敗したため記録を保存できませんでした。下のボタンから再送信できます。',
         }),
       );
+      const retrySendBtn = el('button', {
+        className: 'mt-1.5 rounded-lg bg-[#2E723C] hover:bg-[#3A8C4A] text-white px-3 py-1.5 text-xs font-black',
+        text: '↻ 記録を再送信する',
+        attrs: { type: 'button' },
+      });
+      retrySendBtn.addEventListener('click', () => {
+        void handleScoreSubmission(
+          submittedMode,
+          submittedGameId,
+          finalScore,
+          finalDurationMs,
+          finalMaxSpeed,
+          runShieldsBlocked,
+          runIceUsed,
+          statusBox,
+          onRecordsUiRefresh,
+        );
+      });
+      statusBox.appendChild(retrySendBtn);
       return;
     }
 
@@ -1387,9 +1411,6 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       await new Promise((r) => window.setTimeout(r, 5200 - sinceLastSubmit));
       if (destroyed) return;
     }
-
-    // 消費確定のためキャッシュを破棄
-    cachedSessions.delete(submittedGameId);
 
     try {
       const response = await submitArcadeScore({
@@ -1403,6 +1424,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           iceUsed: runIceUsed,
         },
       });
+      // サーバー受理後にのみ消費済みキャッシュを破棄（通信失敗時の再送信を可能にする）
+      cachedSessions.delete(submittedGameId);
       lastSubmitCompletedMs = Date.now();
       if (destroyed) return;
 
@@ -1529,12 +1552,36 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         return;
       }
 
+      if (err instanceof ApiError && err.code === 'INVALID_OR_CONSUMED_SESSION') {
+        cachedSessions.delete(submittedGameId);
+      }
+
+      const retrySendBtn = el('button', {
+        className: 'mt-1.5 rounded-lg bg-[#2E723C] hover:bg-[#3A8C4A] text-white px-3 py-1.5 text-xs font-black',
+        text: '↻ 記録を再送信する',
+        attrs: { type: 'button' },
+      });
+      retrySendBtn.addEventListener('click', () => {
+        void handleScoreSubmission(
+          submittedMode,
+          submittedGameId,
+          finalScore,
+          finalDurationMs,
+          finalMaxSpeed,
+          runShieldsBlocked,
+          runIceUsed,
+          statusBox,
+          onRecordsUiRefresh,
+        );
+      });
+
       statusBox.appendChild(
         el('p', {
           className: 'text-[#FFD599]',
-          text: '通信エラーによりスコアを保存できませんでした。もう一度お試しください。',
+          text: `通信エラーによりスコアを保存できませんでした${err instanceof ApiError && err.code ? `（${err.code}）` : ''}。下のボタンから再送信してください。`,
         }),
       );
+      statusBox.appendChild(retrySendBtn);
     }
   }
 

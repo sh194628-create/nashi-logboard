@@ -430,8 +430,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     return mode === 'score' ? 'nashipaku_score' : 'nashipaku_time';
   }
 
-  function ensureSession(gid: string): Promise<ArcadeSessionPayload | null> {
-    const reuseMs = ARCADE_CONFIG.clientSessionReuseMinutes * 60_000;
+  function ensureSession(gid: string, forSubmit = false): Promise<ArcadeSessionPayload | null> {
+    const reuseMs = forSubmit
+      ? Math.max(1, ARCADE_CONFIG.sessionTtlMinutes - 1) * 60_000
+      : ARCADE_CONFIG.clientSessionReuseMinutes * 60_000;
     const cached = cachedSessions.get(gid);
     if (cached && Date.now() - cached.issuedAtMs < reuseMs) {
       return Promise.resolve({
@@ -1454,7 +1456,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       el('p', { className: 'text-[#C7F99B]', text: 'サーバーへ記録を送信しています...' }),
     );
 
-    const session = await ensureSession(gid);
+    const session = await ensureSession(gid, true);
     if (destroyed) return;
     if (!session) {
       clearChildren(statusBox);
@@ -1472,8 +1474,6 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       await new Promise((r) => window.setTimeout(r, 5200 - since));
       if (destroyed) return;
     }
-
-    cachedSessions.delete(gid);
 
     try {
       const response = await submitArcadeScore({
@@ -1493,6 +1493,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 totalDots: initialStageDots,
               },
       });
+      cachedSessions.delete(gid);
       lastSubmitMs = Date.now();
       if (destroyed) return;
 
