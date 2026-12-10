@@ -253,24 +253,37 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   });
   const c2d = canvas.getContext('2d')!;
 
-  // スマホ用 仮想十字パッド（D-Pad）
-  const makeDirPadBtn = (label: string, d: Dir, gridPos: string) => {
-    const b = el('button', {
-      className: `${gridPos} w-14 h-12 rounded-xl bg-[#13291C] active:bg-[#2E723C] border border-[#58A869] text-lg font-black text-[#E8FFAE] flex items-center justify-center shadow-md touch-none`,
-      text: label,
-      attrs: { type: 'button' },
+  // スマホ用 仮想十字パッド（ボタンタップ＆指を離さずスライド切替＆押しっぱなし追従に対応）
+  const dpadBtns: Record<Exclude<Dir, 'none'>, HTMLButtonElement> = {} as Record<
+    Exclude<Dir, 'none'>,
+    HTMLButtonElement
+  >;
+  let heldPadDir: Dir = 'none';
+  let activeDpadPointerId: number | null = null;
+
+  const refreshDpadHighlight = () => {
+    const activeDir = heldPadDir !== 'none' ? heldPadDir : queuedDir !== 'none' ? queuedDir : playerDir;
+    (['up', 'down', 'left', 'right'] as Array<Exclude<Dir, 'none'>>).forEach((dirKey) => {
+      const btn = dpadBtns[dirKey];
+      if (!btn) return;
+      const isLit = activeDir === dirKey;
+      btn.style.backgroundColor = isLit ? '#2E723C' : '#13291C';
+      btn.style.borderColor = isLit ? '#B8FF6B' : '#58A869';
     });
-    const press = (ev: Event) => {
-      ev.preventDefault();
-      audio.unlock();
-      queueDirection(d);
-    };
-    b.addEventListener('pointerdown', press, { passive: false });
+  };
+
+  const makeDirPadBtn = (label: string, d: Exclude<Dir, 'none'>, gridPos: string) => {
+    const b = el('button', {
+      className: `${gridPos} w-16 h-14 rounded-xl bg-[#13291C] border-2 border-[#58A869] text-lg font-black text-[#E8FFAE] flex items-center justify-center shadow-md touch-none select-none transition-colors`,
+      text: label,
+      attrs: { type: 'button', 'data-dir': d },
+    });
+    dpadBtns[d] = b;
     return b;
   };
 
   const dpadWrap = el('div', {
-    className: 'sm:hidden grid grid-cols-3 gap-1.5 pb-1 shrink-0 z-10',
+    className: 'sm:hidden grid grid-cols-3 gap-1.5 pb-1 shrink-0 z-10 touch-none select-none',
     children: [
       makeDirPadBtn('▲', 'up', 'col-start-2 row-start-1'),
       makeDirPadBtn('◀', 'left', 'col-start-1 row-start-2'),
@@ -278,6 +291,63 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       makeDirPadBtn('▶', 'right', 'col-start-3 row-start-2'),
     ],
   });
+
+  const resolveDpadDirAtPoint = (clientX: number, clientY: number): Dir => {
+    const hit = document.elementFromPoint(clientX, clientY) as HTMLElement | null;
+    const dirAttr = hit?.closest('[data-dir]')?.getAttribute('data-dir');
+    if (dirAttr === 'up' || dirAttr === 'down' || dirAttr === 'left' || dirAttr === 'right') {
+      return dirAttr;
+    }
+    const rect = dpadWrap.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height * 0.56;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    if (Math.hypot(dx, dy) < 10) return 'none';
+    if (Math.abs(dx) > Math.abs(dy)) return dx > 0 ? 'right' : 'left';
+    return dy > 0 ? 'down' : 'up';
+  };
+
+  dpadWrap.addEventListener(
+    'pointerdown',
+    (ev: PointerEvent) => {
+      ev.preventDefault();
+      audio.unlock();
+      activeDpadPointerId = ev.pointerId;
+      dpadWrap.setPointerCapture?.(ev.pointerId);
+      const d = resolveDpadDirAtPoint(ev.clientX, ev.clientY);
+      if (d !== 'none') {
+        heldPadDir = d;
+        queueDirection(d);
+        refreshDpadHighlight();
+      }
+    },
+    { passive: false },
+  );
+
+  dpadWrap.addEventListener(
+    'pointermove',
+    (ev: PointerEvent) => {
+      if (activeDpadPointerId !== ev.pointerId) return;
+      ev.preventDefault();
+      const d = resolveDpadDirAtPoint(ev.clientX, ev.clientY);
+      if (d !== 'none') {
+        heldPadDir = d;
+        queueDirection(d);
+        refreshDpadHighlight();
+      }
+    },
+    { passive: false },
+  );
+
+  const releaseDpad = (ev: PointerEvent) => {
+    if (activeDpadPointerId !== ev.pointerId) return;
+    activeDpadPointerId = null;
+    heldPadDir = 'none';
+    refreshDpadHighlight();
+  };
+  dpadWrap.addEventListener('pointerup', releaseDpad);
+  dpadWrap.addEventListener('pointercancel', releaseDpad);
 
   dpadToggleBtn.addEventListener('click', () => {
     showDpad = !showDpad;
@@ -331,8 +401,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let playerX = 9;
   let playerY = 15;
   let playerDir: Dir = 'none';
+  let lastFacingDir: Exclude<Dir, 'none'> = 'right';
   let queuedDir: Dir = 'none';
   let queuedExpireSec = 0;
+  const heldKeyStack: Array<Exclude<Dir, 'none'>> = [];
 
   let bonusPear: { active: boolean; x: number; y: number; timerSec: number; points: number } = {
     active: false,
@@ -348,7 +420,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   function queueDirection(d: Dir): void {
     if (d === 'none') return;
     queuedDir = d;
-    queuedExpireSec = 0.28; // 先行入力を0.28秒保持して角を気持ちよく曲がれるようにする
+    // 先行入力バッファを0.65秒保持して角の手前からでもストレスなく曲がれるようにする
+    queuedExpireSec = 0.65;
+    refreshDpadHighlight();
   }
 
   function currentGameId(): string {
@@ -414,8 +488,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     playerX = px;
     playerY = py;
     playerDir = 'none';
+    lastFacingDir = 'right';
     queuedDir = 'none';
     queuedExpireSec = 0;
+    heldKeyStack.length = 0;
+    heldPadDir = 'none';
+    refreshDpadHighlight();
 
     enemies = [
       {
@@ -622,59 +700,119 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
     activePlaySec += dt;
 
-    // 1. プレイヤー移動＆先行入力曲がり角スナップ
-    if (queuedDir !== 'none') {
+    // 1. プレイヤー移動＆アーケード級コーナーアシスト（押しっぱなし追従＋中心通過時スムーズ折り返し）
+    const activeHeldDir: Dir =
+      heldPadDir !== 'none'
+        ? heldPadDir
+        : heldKeyStack.length > 0
+          ? heldKeyStack[heldKeyStack.length - 1]
+          : 'none';
+    if (activeHeldDir !== 'none') {
+      queuedDir = activeHeldDir;
+      queuedExpireSec = 0.65;
+    } else if (queuedDir !== 'none') {
       queuedExpireSec -= dt;
       if (queuedExpireSec <= 0) {
         queuedDir = 'none';
       }
     }
 
-    const playerSpeed = Math.min(8.2, 6.3 + (stageNum - 1) * 0.22);
-    const stepDist = playerSpeed * dt;
+    const playerSpeed = Math.min(8.4, 6.5 + (stageNum - 1) * 0.22);
+    let remainingDist = playerSpeed * dt;
 
     const nearTileX = Math.round(playerX);
     const nearTileY = Math.round(playerY);
     const distToCenter = Math.hypot(playerX - nearTileX, playerY - nearTileY);
 
-    if (queuedDir !== 'none' && queuedDir !== playerDir) {
+    const tryApplyQueuedTurn = (snapLimit: number): boolean => {
+      if (queuedDir === 'none' || queuedDir === playerDir) return false;
       const qv = DIR_VEC[queuedDir];
-      if (queuedDir === OPPOSITE_DIR[playerDir]) {
+      // 反対方向（180度反転）はどの位置からでも即座に反転
+      if (playerDir !== 'none' && queuedDir === OPPOSITE_DIR[playerDir]) {
         playerDir = queuedDir;
-        queuedDir = 'none';
-      } else if (distToCenter <= 0.36 && isWalkableForPlayer(nearTileX + qv.x, nearTileY + qv.y)) {
-        playerX = nearTileX;
-        playerY = nearTileY;
-        playerDir = queuedDir;
-        queuedDir = 'none';
+        lastFacingDir = queuedDir;
+        if (activeHeldDir === 'none') queuedDir = 'none';
+        refreshDpadHighlight();
+        return true;
       }
-    }
+      const cx = Math.round(playerX);
+      const cy = Math.round(playerY);
+      const dist = Math.hypot(playerX - cx, playerY - cy);
+      if (dist <= snapLimit && isWalkableForPlayer(cx + qv.x, cy + qv.y)) {
+        // 曲がり角へスナップしつつ、余剰進行分を滑らかに新方向へ引き継ぐ
+        playerX = cx;
+        playerY = cy;
+        playerDir = queuedDir;
+        lastFacingDir = queuedDir;
+        if (activeHeldDir === 'none') queuedDir = 'none';
+        refreshDpadHighlight();
+        return true;
+      }
+      return false;
+    };
+
+    // 停止中または角付近での即時ターン（許容幅0.46で引っかかりを大幅軽減）
+    tryApplyQueuedTurn(playerDir === 'none' ? 0.52 : 0.46);
 
     if (playerDir !== 'none') {
       const dv = DIR_VEC[playerDir];
-      let nextX = playerX + dv.x * stepDist;
-      let nextY = playerY + dv.y * stepDist;
+      const curTileX = Math.round(playerX);
+      const curTileY = Math.round(playerY);
+
+      // 移動中にタイル中心をまたぐ瞬間に先行予約方向へ曲がれる場合は、中心で綺麗に折り返して余剰距離を新方向へ流し込む
+      if (queuedDir !== 'none' && queuedDir !== playerDir && queuedDir !== OPPOSITE_DIR[playerDir]) {
+        const qv = DIR_VEC[queuedDir];
+        const nextCenterX = dv.x > 0 ? Math.ceil(playerX) : dv.x < 0 ? Math.floor(playerX) : curTileX;
+        const nextCenterY = dv.y > 0 ? Math.ceil(playerY) : dv.y < 0 ? Math.floor(playerY) : curTileY;
+        const distToNextCenter =
+          dv.x !== 0 ? Math.abs(nextCenterX - playerX) : Math.abs(nextCenterY - playerY);
+
+        if (
+          distToNextCenter <= remainingDist + 0.08 &&
+          isWalkableForPlayer(nextCenterX + qv.x, nextCenterY + qv.y)
+        ) {
+          playerX = nextCenterX;
+          playerY = nextCenterY;
+          remainingDist = Math.max(0, remainingDist - distToNextCenter);
+          playerDir = queuedDir;
+          lastFacingDir = queuedDir;
+          if (activeHeldDir === 'none') queuedDir = 'none';
+          refreshDpadHighlight();
+        }
+      }
+
+      const activeDv = DIR_VEC[playerDir];
+      let nextX = playerX + activeDv.x * remainingDist;
+      let nextY = playerY + activeDv.y * remainingDist;
 
       // 横ワープトンネル
       if (nextX < -0.45) nextX += COLS;
       if (nextX >= COLS - 0.55) nextX -= COLS;
 
-      const checkX = dv.x !== 0 ? Math.round(playerX) + dv.x : Math.round(playerX);
-      const checkY = dv.y !== 0 ? Math.round(playerY) + dv.y : Math.round(playerY);
+      const checkTileX = Math.round(playerX);
+      const checkTileY = Math.round(playerY);
+      const aheadX = activeDv.x !== 0 ? checkTileX + activeDv.x : checkTileX;
+      const aheadY = activeDv.y !== 0 ? checkTileY + activeDv.y : checkTileY;
 
-      if (!isWalkableForPlayer(checkX, checkY)) {
+      if (!isWalkableForPlayer(aheadX, aheadY)) {
         // 壁の手前で中心にピタッと止める
-        if (dv.x > 0 && nextX > Math.round(playerX)) nextX = Math.round(playerX);
-        if (dv.x < 0 && nextX < Math.round(playerX)) nextX = Math.round(playerX);
-        if (dv.y > 0 && nextY > Math.round(playerY)) nextY = Math.round(playerY);
-        if (dv.y < 0 && nextY < Math.round(playerY)) nextY = Math.round(playerY);
+        if (activeDv.x > 0 && nextX > checkTileX) nextX = checkTileX;
+        if (activeDv.x < 0 && nextX < checkTileX) nextX = checkTileX;
+        if (activeDv.y > 0 && nextY > checkTileY) nextY = checkTileY;
+        if (activeDv.y < 0 && nextY < checkTileY) nextY = checkTileY;
       }
 
-      if (dv.x !== 0) nextY += (Math.round(playerY) - nextY) * Math.min(1, dt * 18);
-      if (dv.y !== 0) nextX += (Math.round(playerX) - nextX) * Math.min(1, dt * 18);
+      // 通路中央への自動センタリングを強めて角での引っかかりを防止
+      if (activeDv.x !== 0) nextY += (Math.round(playerY) - nextY) * Math.min(1, dt * 26);
+      if (activeDv.y !== 0) nextX += (Math.round(playerX) - nextX) * Math.min(1, dt * 26);
 
       playerX = nextX;
       playerY = nextY;
+
+      // 壁に突き当たって止まった瞬間にもう一度ターン予約を即評価
+      if (distToCenter <= 0.46) {
+        tryApplyQueuedTurn(0.46);
+      }
     }
 
     // 2. ドット＆黄金パワー梨＆ボーナス梨の取得判定
@@ -1427,6 +1565,14 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     }
   }
 
+  const keyCodeToDir = (code: string): Exclude<Dir, 'none'> | null => {
+    if (code === 'ArrowLeft' || code === 'KeyA') return 'left';
+    if (code === 'ArrowRight' || code === 'KeyD') return 'right';
+    if (code === 'ArrowUp' || code === 'KeyW') return 'up';
+    if (code === 'ArrowDown' || code === 'KeyS') return 'down';
+    return null;
+  };
+
   // キーボード＆スワイプ操作イベント
   const onKeyDown = (e: KeyboardEvent) => {
     const tag = document.activeElement?.tagName;
@@ -1453,11 +1599,29 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       return;
     }
 
-    if (playState !== 'playing') return;
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') queueDirection('left');
-    else if (e.code === 'ArrowRight' || e.code === 'KeyD') queueDirection('right');
-    else if (e.code === 'ArrowUp' || e.code === 'KeyW') queueDirection('up');
-    else if (e.code === 'ArrowDown' || e.code === 'KeyS') queueDirection('down');
+    const dir = keyCodeToDir(e.code);
+    if (!dir) return;
+    if (!heldKeyStack.includes(dir)) {
+      heldKeyStack.push(dir);
+    }
+    if (playState === 'playing') {
+      queueDirection(dir);
+    }
+  };
+
+  const onKeyUp = (e: KeyboardEvent) => {
+    const dir = keyCodeToDir(e.code);
+    if (!dir) return;
+    const idx = heldKeyStack.indexOf(dir);
+    if (idx >= 0) heldKeyStack.splice(idx, 1);
+    refreshDpadHighlight();
+  };
+
+  const onWindowBlur = () => {
+    heldKeyStack.length = 0;
+    heldPadDir = 'none';
+    activeDpadPointerId = null;
+    refreshDpadHighlight();
   };
 
   let swipeOrigin: { x: number; y: number } | null = null;
@@ -1465,6 +1629,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     if (playState !== 'playing') return;
     e.preventDefault();
     audio.unlock();
+    canvas.setPointerCapture?.(e.pointerId);
     swipeOrigin = { x: e.clientX, y: e.clientY };
   };
 
@@ -1472,7 +1637,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     if (!swipeOrigin || playState !== 'playing') return;
     const dx = e.clientX - swipeOrigin.x;
     const dy = e.clientY - swipeOrigin.y;
-    if (Math.hypot(dx, dy) < 16) return;
+    // 高感度（11px）で指を離さず連続ターン可能にする
+    if (Math.hypot(dx, dy) < 11) return;
     if (Math.abs(dx) > Math.abs(dy)) {
       queueDirection(dx > 0 ? 'right' : 'left');
     } else {
@@ -1493,6 +1659,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   };
 
   window.addEventListener('keydown', onKeyDown, { passive: false });
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', onWindowBlur);
   document.addEventListener('visibilitychange', onVisibilityChange);
   canvas.addEventListener('pointerdown', onCanvasPointerDown, { passive: false });
   canvas.addEventListener('pointermove', onCanvasPointerMove, { passive: true });
@@ -1550,7 +1718,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           dotsCompact,
           px: Math.round(playerX * 100) / 100,
           py: Math.round(playerY * 100) / 100,
-          pdir: playerDir,
+          pdir: playerDir !== 'none' ? playerDir : lastFacingDir,
           bodyColor: skinItem?.bodyColor || '#B8E968',
           bonusActive: bonusPear.active,
           bx: bonusPear.x,
@@ -1585,6 +1753,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       reactionBar.destroy();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas.removeEventListener('pointerdown', onCanvasPointerDown);
       canvas.removeEventListener('pointermove', onCanvasPointerMove);

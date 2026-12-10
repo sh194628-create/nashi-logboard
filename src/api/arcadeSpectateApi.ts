@@ -313,6 +313,14 @@ export function createPlayerWatchBroadcaster(params: {
         }
       })
       .on('presence', { event: 'leave' }, recountSpectators)
+      .on('broadcast', { event: 'request_state' }, () => {
+        if (stopped || !subscribed || !latestSnapshot) return;
+        void channel.send({
+          type: 'broadcast',
+          event: 'state',
+          payload: { snapshot: latestSnapshot, ts: Date.now() },
+        });
+      })
       .on('broadcast', { event: 'reaction' }, (msg) => {
         if (stopped || !msg.payload) return;
         params.onReaction(msg.payload as ArcadeReactionEvent);
@@ -322,6 +330,13 @@ export function createPlayerWatchBroadcaster(params: {
         if (st === 'SUBSCRIBED') {
           subscribed = true;
           await channel.track({ role: 'player', at: Date.now() });
+          if (latestSnapshot) {
+            void channel.send({
+              type: 'broadcast',
+              event: 'state',
+              payload: { snapshot: latestSnapshot, ts: Date.now() },
+            });
+          }
         }
       });
   };
@@ -447,6 +462,12 @@ export function subscribeSpectatorRoom(
       if (stopped) return;
       if (st === 'SUBSCRIBED') {
         await channel.track({ role: 'spectator', at: Date.now() });
+        // 接続完了直後に現在盤面スナップショットを明示要求（非フレームループ型ゲームでも即時表示！）
+        void channel.send({
+          type: 'broadcast',
+          event: 'request_state',
+          payload: { ts: Date.now() },
+        });
       }
     });
 

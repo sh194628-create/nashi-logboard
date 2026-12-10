@@ -236,6 +236,53 @@ export async function finishIcchiGame(roomId: string): Promise<IcchiRoomDetailPa
 }
 
 /**
+ * ロビー画面用：部屋の作成・状態変化・解散をリアルタイム検知する軽量購読
+ */
+export function subscribeIcchiLobby(onChanged: () => void): { stop: () => void } {
+  const supabase = getSupabaseClient();
+  let stopped = false;
+  let debounceTimer: number | null = null;
+
+  const scheduleRefresh = () => {
+    if (stopped) return;
+    if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+    debounceTimer = window.setTimeout(() => {
+      debounceTimer = null;
+      if (!stopped) onChanged();
+    }, 350);
+  };
+
+  const channel: RealtimeChannel = supabase
+    .channel('icchi-lobby-rooms')
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'arcade_icchi_rooms',
+      },
+      scheduleRefresh,
+    )
+    .subscribe();
+
+  // 万一Realtimeイベントが欠落しても確実に反映するための12秒バックアップ同期（タブ表示中のみ）
+  const pollId = window.setInterval(() => {
+    if (!stopped && document.visibilityState === 'visible') {
+      onChanged();
+    }
+  }, 12_000);
+
+  return {
+    stop: () => {
+      stopped = true;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      window.clearInterval(pollId);
+      void supabase.removeChannel(channel);
+    },
+  };
+}
+
+/**
  * 1ルーム専用の軽量Realtime購読（退室・画面離脱時に確実に removeChannel して同時接続数を節約）
  */
 export function subscribeIcchiRoom(params: {

@@ -326,18 +326,40 @@ Deno.serve(async (req: Request) => {
         await cleanupStaleIcchiRooms(admin);
 
         const threeHoursAgo = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
-        const { data: rooms } = await admin
+        const { data: rooms, error: roomsErr } = await admin
           .from('arcade_icchi_rooms')
           .select(
-            'id, room_title, host_user_id, status, selected_genres, win_mode, target_clears, time_limit_sec, round_number, clear_count, player_count, updated_at, profiles!inner(display_name, avatar_url)',
+            'id, room_title, host_user_id, status, selected_genres, win_mode, target_clears, time_limit_sec, round_number, clear_count, player_count, updated_at',
           )
           .in('status', ['waiting', 'answering', 'revealing'])
           .gt('updated_at', threeHoursAgo)
           .order('created_at', { ascending: false })
           .limit(20);
 
-        const formattedRooms = ((rooms ?? []) as Array<Record<string, unknown>>).map((r) => {
-          const prof = r.profiles as { display_name?: string; avatar_url?: string | null } | null;
+        if (roomsErr) {
+          console.error('arcade_icchi_rooms lobby query error:', roomsErr);
+        }
+
+        const roomList = (rooms ?? []) as Array<Record<string, unknown>>;
+        const hostIds = Array.from(
+          new Set(roomList.map((r) => String(r.host_user_id ?? '')).filter(Boolean)),
+        );
+        const hostMap = new Map<string, { display_name?: string; avatar_url?: string | null }>();
+        if (hostIds.length > 0) {
+          const { data: hostProfs } = await admin
+            .from('profiles')
+            .select('user_id, display_name, avatar_url')
+            .in('user_id', hostIds);
+          for (const hp of hostProfs ?? []) {
+            hostMap.set(String(hp.user_id), {
+              display_name: hp.display_name,
+              avatar_url: hp.avatar_url,
+            });
+          }
+        }
+
+        const formattedRooms = roomList.map((r) => {
+          const prof = hostMap.get(String(r.host_user_id ?? ''));
           return {
             id: r.id,
             room_title: r.room_title,

@@ -241,14 +241,42 @@ function drawNashipakuSpectatorCanvas(
     ctx.fill();
   }
 
-  // プレイヤー
+  // プレイヤー（進行方向 pdir に合わせて向き回転＋口パク開閉＋目＆梨の葉っぱ描画）
   const px = offX + (snap.px + 0.5) * tile;
   const py = offY + (snap.py + 0.5) * tile;
+  const pr = tile * 0.43;
+  let facingAngle = 0;
+  if (snap.pdir === 'left') facingAngle = Math.PI;
+  else if (snap.pdir === 'up') facingAngle = -Math.PI / 2;
+  else if (snap.pdir === 'down') facingAngle = Math.PI / 2;
+
+  const isMoving = snap.playState === 'playing' && snap.pdir !== 'none';
+  const mouthAngle = isMoving
+    ? (0.08 + Math.abs(Math.sin(performance.now() * 0.015)) * 0.22) * Math.PI
+    : 0.16 * Math.PI;
+
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(facingAngle);
   ctx.fillStyle = snap.bodyColor || '#B8E968';
   ctx.beginPath();
-  ctx.arc(px, py, tile * 0.42, 0.2 * Math.PI, 1.8 * Math.PI);
-  ctx.lineTo(px, py);
+  ctx.arc(0, 0, pr, mouthAngle, Math.PI * 2 - mouthAngle);
+  ctx.lineTo(0, 0);
   ctx.closePath();
+  ctx.fill();
+
+  // 目（左向きのときは上下反転しないようY座標を補正）
+  const eyeY = snap.pdir === 'left' ? pr * 0.36 : -pr * 0.36;
+  ctx.fillStyle = '#123820';
+  ctx.beginPath();
+  ctx.arc(pr * 0.16, eyeY, Math.max(1.8, pr * 0.16), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 上部の小さな梨の葉っぱ
+  ctx.fillStyle = '#4ADE80';
+  ctx.beginPath();
+  ctx.ellipse(px + pr * 0.18, py - pr * 0.92, pr * 0.28, pr * 0.14, -0.4, 0, Math.PI * 2);
   ctx.fill();
 
   // 4体のライバル敵キャラ

@@ -18,6 +18,7 @@ import {
   startIcchiRound,
   submitIcchiDrawingAnswer,
   submitIcchiTextAnswer,
+  subscribeIcchiLobby,
   subscribeIcchiRoom,
   type IcchiLobbyRoomItem,
   type IcchiPlayerInfo,
@@ -163,15 +164,28 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   const maxUnlockLevel = Math.max(ctx.logboardLevel ?? 1, ctx.initialArcadeLevel ?? 1);
 
   const reactionBar = createPlayerReactionBar();
-  const watchBroadcaster = createPlayerWatchBroadcaster({
-    myUserId,
-    onReaction: (ev) => reactionBar.pushReaction(ev),
-    onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
-  });
+  let watchBroadcaster: ReturnType<typeof createPlayerWatchBroadcaster> | null = null;
+  const ensureWatchBroadcaster = () => {
+    if (!watchBroadcaster) {
+      watchBroadcaster = createPlayerWatchBroadcaster({
+        myUserId,
+        onReaction: (ev) => reactionBar.pushReaction(ev),
+        onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
+      });
+    }
+    return watchBroadcaster;
+  };
+  const stopWatchBroadcaster = () => {
+    if (watchBroadcaster) {
+      watchBroadcaster.stop();
+      watchBroadcaster = null;
+    }
+  };
 
   let availableGenres: string[] = [...DEFAULT_GENRES];
   let lobbyRooms: IcchiLobbyRoomItem[] = [];
   let lobbyLoading = true;
+  let lobbySub: { stop: () => void } | null = null;
   let showCreateForm = false;
 
   // 新規部屋作成フォーム状態
@@ -217,6 +231,22 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     }
   };
 
+  const stopLobbyRealtime = () => {
+    if (lobbySub) {
+      lobbySub.stop();
+      lobbySub = null;
+    }
+  };
+
+  const startLobbyRealtime = () => {
+    if (lobbySub || destroyed || roomDetail) return;
+    lobbySub = subscribeIcchiLobby(() => {
+      if (!destroyed && !roomDetail) {
+        void loadLobby(true);
+      }
+    });
+  };
+
   // 制限時間カウントダウン用1秒タイマー
   let deadlineTriggeredForRound = -1;
   const timerInterval = window.setInterval(() => {
@@ -247,9 +277,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     void refreshCurrentRoomSilently();
   }, 18_000);
 
-  async function loadLobby(): Promise<void> {
-    lobbyLoading = true;
-    render();
+  async function loadLobby(silent = false): Promise<void> {
+    if (!silent) {
+      lobbyLoading = true;
+      render();
+    }
     try {
       const res = await fetchIcchiLobby();
       if (destroyed) return;
@@ -260,13 +292,18 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         ctx.onAuthError(err);
         return;
       }
-      showToast(
-        'ルーム一覧の取得に失敗しました（DBマイグレーション 0015 未適用の可能性があります）。',
-        'error',
-      );
+      if (!silent) {
+        showToast(
+          'ルーム一覧の取得に失敗しました（DBマイグレーション 0015 未適用の可能性があります）。',
+          'error',
+        );
+      }
     } finally {
       lobbyLoading = false;
-      render();
+      if (!destroyed && !roomDetail) {
+        startLobbyRealtime();
+        render();
+      }
     }
   }
 
@@ -400,6 +437,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   }
 
   async function enterRoom(detail: IcchiRoomDetailPayload): Promise<void> {
+    stopLobbyRealtime();
     lastCelebratedClearCount = detail.room.clear_count;
     activeAnswerRound = -1;
     applyRoomDetail(detail);
@@ -413,6 +451,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     }
     const rid = roomDetail.room.id;
     stopRealtime();
+    stopWatchBroadcaster();
     roomDetail = null;
     await leaveIcchiRoom(rid);
     if (!destroyed) {
@@ -1683,7 +1722,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       );
     }
 
-    watchBroadcaster.publishState(
+    ensureWatchBroadcaster().publishState(
       {
         kind: 'icchi',
         roomTitle: rm.room_title,
@@ -1716,7 +1755,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   return {
     unmount: () => {
       destroyed = true;
-      watchBroadcaster.stop();
+      stopLobbyRealtime();
+      stopWatchBroadcaster();
       reactionBar.destroy();
       window.clearInterval(timerInterval);
       window.clearInterval(backupSyncInterval);
