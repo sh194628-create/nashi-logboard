@@ -469,7 +469,7 @@ export function openArcadeSpectatorModal(params: {
   // 短文応援コメント送信
   const commentInput = el('input', {
     className:
-      'flex-1 rounded-xl border border-[#3E7B4E] bg-[#07120C] px-3 py-1.5 text-xs font-bold text-[#EAF7EC]',
+      'min-w-0 flex-1 rounded-xl border border-[#3E7B4E] bg-[#07120C] px-3 py-1.5 text-xs font-bold text-[#EAF7EC]',
     attrs: {
       type: 'text',
       maxlength: '120',

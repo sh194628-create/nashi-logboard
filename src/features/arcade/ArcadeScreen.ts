@@ -159,16 +159,16 @@ export function mountArcadeScreen(
         className: 'flex items-center justify-between gap-2 flex-wrap',
         children: [
           el('div', {
-            className: 'flex items-center gap-2',
+            className: 'flex items-center gap-2 min-w-0',
             children: [
               el('span', {
                 className:
                   watchable.length > 0
-                    ? 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse inline-block'
-                    : 'w-2.5 h-2.5 rounded-full bg-[#44684E] inline-block',
+                    ? 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse inline-block shrink-0'
+                    : 'w-2.5 h-2.5 rounded-full bg-[#44684E] inline-block shrink-0',
               }),
               el('h2', {
-                className: 'text-xs sm:text-sm font-black text-[#E8FFAE]',
+                className: 'text-xs sm:text-sm font-black text-[#E8FFAE] leading-snug break-words',
                 text: `👀 現在プレイ中のメンバー（リアルタイム観戦：${watchable.length}人）`,
               }),
             ],

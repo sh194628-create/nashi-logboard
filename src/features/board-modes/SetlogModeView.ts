@@ -604,7 +604,7 @@ export function createSetlogModeView(callbacks: {
 
     const prevDayBtn = el('button', {
       className:
-        'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 py-1.5 text-xs font-black transition',
+        'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 py-1.5 text-[11px] sm:text-xs font-black transition',
       text: '◀ 前日',
       attrs: { type: 'button' },
     });
@@ -615,7 +615,7 @@ export function createSetlogModeView(callbacks: {
 
     const nextDayBtn = el('button', {
       className:
-        'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 py-1.5 text-xs font-black transition disabled:opacity-40',
+        'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 py-1.5 text-[11px] sm:text-xs font-black transition disabled:opacity-40',
       text: '翌日 ▶',
       attrs: { type: 'button' },
     });
@@ -629,8 +629,8 @@ export function createSetlogModeView(callbacks: {
     const todayBtn = !isToday
       ? el('button', {
           className:
-            'rounded-xl bg-nashi-100 border border-nashi-300 text-nashi-800 px-2.5 py-1.5 text-xs font-black',
-          text: '今日へ戻る',
+            'shrink-0 whitespace-nowrap rounded-xl bg-nashi-100 border border-nashi-300 text-nashi-800 px-2 py-1.5 text-[11px] sm:text-xs font-black',
+          text: '今日',
           attrs: { type: 'button' },
         })
       : null;
@@ -642,8 +642,8 @@ export function createSetlogModeView(callbacks: {
 
     const slideshowBtn = el('button', {
       className:
-        'rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-black text-beige-900 transition disabled:opacity-40',
-      text: `🎞️ ミニスライドショー (${dayPosts.length})`,
+        'flex-1 sm:flex-none whitespace-nowrap rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-black text-beige-900 transition disabled:opacity-40',
+      text: `🎞️ スライドショー (${dayPosts.length})`,
       attrs: { type: 'button' },
     });
     slideshowBtn.disabled = dayPosts.length === 0;
@@ -657,12 +657,12 @@ export function createSetlogModeView(callbacks: {
 
     const shootNowBtn = el('button', {
       className:
-        'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white px-3.5 py-1.5 text-xs font-black shadow-sm hover:brightness-105 disabled:opacity-45 transition',
+        'flex-1 sm:flex-none whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-black shadow-sm hover:brightness-105 disabled:opacity-45 transition',
       text: myCurrentSlotPosted
-        ? `✅ ${formatSetlogSlotLabel(currentSlotHour)}枠 撮影済み`
+        ? `✅ ${formatSetlogSlotLabel(currentSlotHour)} 撮影済`
         : cooldownSec > 0
-          ? `⏳ クールタイム ${cooldownSec}秒`
-          : `📷 ${formatSetlogSlotLabel(currentSlotHour)}枠を撮影して貼る`,
+          ? `⏳ 待機 ${cooldownSec}秒`
+          : `📷 ${formatSetlogSlotLabel(currentSlotHour)}を撮影`,
       attrs: { type: 'button' },
     });
     shootNowBtn.disabled = myCurrentSlotPosted || cooldownSec > 0;
@@ -677,25 +677,36 @@ export function createSetlogModeView(callbacks: {
     toolbarSlot.appendChild(
       el('div', {
         className:
-          'rounded-2xl bg-beige-50 border border-beige-300 px-3 py-2 flex items-center justify-between gap-2 flex-wrap',
+          'rounded-2xl bg-beige-50 border border-beige-300 px-2.5 sm:px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2',
         children: [
           el('div', {
-            className: 'flex items-center gap-1.5 flex-wrap',
+            className: 'flex items-center justify-between sm:justify-start gap-1.5 min-w-0',
             children: [
               prevDayBtn,
-              el('span', {
-                className: 'px-2 text-xs sm:text-sm font-black text-beige-900 tabular-nums',
-                text: `${selectedDayJst}（朝4:00〜翌3:59）`,
+              el('div', {
+                className: 'flex flex-col sm:flex-row sm:items-center sm:gap-1.5 text-center min-w-0 px-1',
+                children: [
+                  el('span', {
+                    className: 'text-xs sm:text-sm font-black text-beige-900 tabular-nums whitespace-nowrap',
+                    text: selectedDayJst,
+                  }),
+                  el('span', {
+                    className: 'text-[10px] font-bold text-beige-700 whitespace-nowrap',
+                    text: '4:00〜翌3:59',
+                  }),
+                ],
               }),
-              nextDayBtn,
-              todayBtn,
+              el('div', {
+                className: 'flex items-center gap-1 shrink-0',
+                children: [nextDayBtn, todayBtn],
+              }),
               loading
-                ? el('span', { className: 'text-[11px] font-bold text-beige-700', text: '同期中...' })
+                ? el('span', { className: 'hidden sm:inline text-[11px] font-bold text-beige-700 shrink-0', text: '同期中...' })
                 : null,
             ],
           }),
           el('div', {
-            className: 'flex items-center gap-2 flex-wrap',
+            className: 'flex items-center gap-1.5 sm:gap-2 w-full sm:w-auto',
             children: [slideshowBtn, shootNowBtn],
           }),
         ],

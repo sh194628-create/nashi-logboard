@@ -14,7 +14,7 @@ export function createEmojiPicker(
 
   const toggleBtn = el('button', {
     className:
-      'rounded-lg border border-beige-300 bg-beige-150 hover:bg-beige-200 px-2.5 py-1 text-xs font-bold text-beige-900 transition flex items-center gap-1',
+      'shrink-0 whitespace-nowrap rounded-lg border border-beige-300 bg-beige-150 hover:bg-beige-200 px-2.5 py-1 text-xs font-bold text-beige-900 transition flex items-center gap-1',
     attrs: { type: 'button' },
     children: [
       el('span', { text: '😊' }),
@@ -42,7 +42,16 @@ export function createEmojiPicker(
       'hidden rounded-2xl border-2 border-beige-300 bg-beige-50 p-2.5 shadow-soft flex-col gap-2 z-40',
   });
   if (options?.compact) {
-    panel.classList.add('absolute', 'bottom-full', 'right-0', 'mb-2', 'w-72');
+    panel.classList.add(
+      'absolute',
+      'bottom-full',
+      'left-0',
+      'sm:left-auto',
+      'sm:right-0',
+      'mb-2',
+      'w-72',
+      'max-w-[calc(100vw-2rem)]',
+    );
   }
 
   const tabRow = el('div', { className: 'flex items-center gap-1 overflow-x-auto pb-1' });

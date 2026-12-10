@@ -7,7 +7,7 @@ import { el, svgEl } from '../../utils/dom';
 
 function makeBoardIcon(): SVGSVGElement {
   return svgEl('svg', {
-    className: 'w-4 h-4 shrink-0',
+    className: 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0',
     attrs: {
       viewBox: '0 0 24 24',
       fill: 'none',
@@ -26,7 +26,7 @@ function makeBoardIcon(): SVGSVGElement {
 
 function makeCameraGridIcon(): SVGSVGElement {
   return svgEl('svg', {
-    className: 'w-4 h-4 shrink-0',
+    className: 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0',
     attrs: {
       viewBox: '0 0 24 24',
       fill: 'none',
@@ -48,7 +48,7 @@ function makeCameraGridIcon(): SVGSVGElement {
 
 function makeTimelineIcon(): SVGSVGElement {
   return svgEl('svg', {
-    className: 'w-4 h-4 shrink-0',
+    className: 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0',
     attrs: {
       viewBox: '0 0 24 24',
       fill: 'none',
@@ -80,24 +80,28 @@ export function renderModeSwitcherBar(params: {
   const modes: Array<{
     id: LogboardViewMode;
     label: string;
+    mobileLabel: string;
     sub: string;
     icon: () => SVGSVGElement;
   }> = [
     {
       id: 'normal',
       label: '通常モード',
+      mobileLabel: '通常',
       sub: `全投稿キャンバス (${params.totalCount})`,
       icon: makeBoardIcon,
     },
     {
       id: 'setlog',
       label: 'セットログ',
+      mobileLabel: 'セットログ',
       sub: `4:00切替・本日 (${params.setlogTodayCount})`,
       icon: makeCameraGridIcon,
     },
     {
       id: 'twitter',
       label: 'Twitterモード',
+      mobileLabel: 'Twitter',
       sub: `つぶやきTL (${params.twitterCount})`,
       icon: makeTimelineIcon,
     },
@@ -112,8 +116,8 @@ export function renderModeSwitcherBar(params: {
     const active = params.activeMode === m.id;
     const btn = el('button', {
       className: active
-        ? 'rounded-xl bg-nashi-700 text-white px-2.5 py-1.5 text-xs font-black shadow-sm flex items-center justify-center gap-1.5 transition'
-        : 'rounded-xl bg-transparent hover:bg-beige-50/80 text-beige-900 px-2.5 py-1.5 text-xs font-bold flex items-center justify-center gap-1.5 transition disabled:opacity-45 disabled:cursor-not-allowed',
+        ? 'rounded-xl bg-nashi-700 text-white px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-black shadow-sm flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap min-w-0 transition'
+        : 'rounded-xl bg-transparent hover:bg-beige-50/80 text-beige-900 px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1 sm:gap-1.5 whitespace-nowrap min-w-0 transition disabled:opacity-45 disabled:cursor-not-allowed',
       attrs: {
         type: 'button',
         'aria-pressed': active ? 'true' : 'false',
@@ -123,7 +127,8 @@ export function renderModeSwitcherBar(params: {
         el('div', {
           className: 'flex flex-col items-start leading-tight min-w-0',
           children: [
-            el('span', { className: 'truncate', text: m.label }),
+            el('span', { className: 'sm:hidden truncate', text: m.mobileLabel }),
+            el('span', { className: 'hidden sm:inline truncate', text: m.label }),
             el('span', {
               className: active
                 ? 'hidden sm:inline text-[10px] font-bold text-nashi-100 truncate'

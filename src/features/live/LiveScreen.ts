@@ -372,13 +372,13 @@ export function mountLiveScreen(
     const unread = hasUnreadChangelog();
 
     const logoImg = el('img', {
-      className: 'brand-logo-img w-9 h-9 rounded-lg shrink-0',
+      className: 'brand-logo-img w-8 h-8 sm:w-9 sm:h-9 rounded-lg shrink-0',
       attrs: { src: ENV.logoUrl, alt: '梨Live ロゴ' },
     });
 
     const portalBackBtn = el('button', {
       className:
-        'rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 py-1.5 text-xs font-black text-nashi-800 transition flex items-center gap-1',
+        'shrink-0 whitespace-nowrap rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black text-nashi-800 transition flex items-center gap-1',
       text: '🍐 梨Portalへ戻る',
       attrs: { type: 'button' },
     });
@@ -388,7 +388,7 @@ export function mountLiveScreen(
     const settingsBtn = canManageLive
       ? el('button', {
           className:
-            'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-black text-beige-900 transition',
+            'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black text-beige-900 transition',
           text: '⚙️ チャンネル＆OBS設定',
           attrs: { type: 'button' },
         })
@@ -413,7 +413,7 @@ export function mountLiveScreen(
 
     const refreshBtn = el('button', {
       className:
-        'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1.5 text-xs font-bold text-beige-900 transition',
+        'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition',
       text: '更新',
       attrs: { type: 'button' },
     });
@@ -421,7 +421,7 @@ export function mountLiveScreen(
 
     const themeBtn = el('button', {
       className:
-        'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1.5 text-xs font-bold text-beige-900 transition',
+        'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition',
       text: theme === 'dark' ? '☀️ ライト' : '🌙 ダーク',
       attrs: { type: 'button' },
     });
@@ -432,7 +432,7 @@ export function mountLiveScreen(
 
     const changelogBtn = el('button', {
       className:
-        'relative rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900 transition inline-flex items-center gap-1',
+        'relative shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition inline-flex items-center gap-1',
       attrs: { type: 'button' },
       children: [
         el('span', { text: '更新履歴' }),
@@ -448,7 +448,7 @@ export function mountLiveScreen(
 
     const logoutBtn = el('button', {
       className:
-        'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-800 transition',
+        'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-800 transition',
       text: 'ログアウト',
       attrs: { type: 'button' },
     });
@@ -491,7 +491,7 @@ export function mountLiveScreen(
                     ],
                   }),
                   el('p', {
-                    className: 'text-[10px] font-bold text-nashi-500',
+                    className: 'text-[10px] font-bold text-nashi-500 truncate',
                     text: 'by 梨Inc. — Discord配信連動・視聴者参加ステージ',
                   }),
                 ],
@@ -518,16 +518,16 @@ export function mountLiveScreen(
     statusSlot.appendChild(
       el('section', {
         className: isLive
-          ? 'rounded-3xl bg-gradient-to-r from-nashi-700 via-nashi-600 to-[#235D34] text-white p-4 shadow-sm flex items-center justify-between gap-3 flex-wrap'
-          : 'rounded-3xl bg-beige-50 border-2 border-beige-300 p-4 shadow-sm flex items-center justify-between gap-3 flex-wrap',
+          ? 'rounded-3xl bg-gradient-to-r from-nashi-700 via-nashi-600 to-[#235D34] text-white p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3'
+          : 'rounded-3xl bg-beige-50 border-2 border-beige-300 p-3.5 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3',
         children: [
           el('div', {
-            className: 'flex items-center gap-3 min-w-0',
+            className: 'flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 min-w-0',
             children: [
               el('span', {
                 className: isLive
-                  ? 'shrink-0 rounded-full bg-red-600 border-2 border-white px-3 py-1 text-xs font-black text-white flex items-center gap-1.5 shadow'
-                  : 'shrink-0 rounded-full bg-beige-200 px-3 py-1 text-xs font-black text-beige-800',
+                  ? 'self-start sm:self-auto shrink-0 whitespace-nowrap rounded-full bg-red-600 border-2 border-white px-3 py-1 text-xs font-black text-white flex items-center gap-1.5 shadow'
+                  : 'self-start sm:self-auto shrink-0 whitespace-nowrap rounded-full bg-beige-200 px-3 py-1 text-xs font-black text-beige-800',
                 children: [
                   isLive
                     ? el('span', { className: 'w-2 h-2 rounded-full bg-white animate-ping' })
@@ -536,20 +536,20 @@ export function mountLiveScreen(
                 ],
               }),
               el('div', {
-                className: 'min-w-0',
+                className: 'min-w-0 flex flex-col gap-0.5',
                 children: [
                   el('h2', {
                     className: isLive
-                      ? 'text-sm sm:text-base font-black text-white truncate'
-                      : 'text-sm sm:text-base font-black text-beige-900 truncate',
+                      ? 'text-sm sm:text-base font-black text-white leading-snug break-words'
+                      : 'text-sm sm:text-base font-black text-beige-900 leading-snug break-words',
                     text: isLive
                       ? st?.stream_title || `${st?.active_channel_name || 'Discord'} で配信中！`
                       : '現在Discord配信は行われていません（直近ログ閲覧＆コメント装飾変更が可能）',
                   }),
                   el('p', {
                     className: isLive
-                      ? 'text-xs font-bold text-nashi-100 truncate'
-                      : 'text-xs font-bold text-beige-700 truncate',
+                      ? 'text-[11px] sm:text-xs font-bold text-nashi-100 leading-relaxed break-words'
+                      : 'text-[11px] sm:text-xs font-bold text-beige-700 leading-relaxed break-words',
                     text: isLive
                       ? `${channelTypeBadge}${st?.active_channel_name ? ` ｜ チャンネル: ${st.active_channel_name}` : ''} ｜ コメント送信で梨Live経験値を獲得できます！`
                       : '監視対象チャンネルで Go Live またはステージ配信が始まると自動で ON AIR に切り替わります',
@@ -561,8 +561,8 @@ export function mountLiveScreen(
           dashboard?.settings.comment_channel_id
             ? el('span', {
                 className: isLive
-                  ? 'rounded-full bg-white/15 px-3 py-1 text-[11px] font-black text-white'
-                  : 'rounded-full bg-nashi-100 border border-nashi-300 px-3 py-1 text-[11px] font-black text-nashi-800',
+                  ? 'self-start sm:self-auto shrink-0 whitespace-nowrap rounded-full bg-white/15 px-3 py-1 text-[11px] font-black text-white'
+                  : 'self-start sm:self-auto shrink-0 whitespace-nowrap rounded-full bg-nashi-100 border border-nashi-300 px-3 py-1 text-[11px] font-black text-nashi-800',
                 text: '💬 Discordテキスト双方向同期 ON',
               })
             : null,
@@ -614,17 +614,17 @@ export function mountLiveScreen(
 
     commentInputEl = el('input', {
       className:
-        'flex-1 rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2.5 text-sm font-bold text-beige-900 focus:border-nashi-600 focus:outline-none',
+        'w-full min-w-0 sm:flex-1 rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2.5 text-sm font-bold text-beige-900 focus:border-nashi-600 focus:outline-none',
       attrs: {
         type: 'text',
         maxlength: String(LIVE_CONFIG.maxCommentChars * 4),
-        placeholder: '配信へコメントを送ろう！（最大140文字・Discordへ自動連携）',
+        placeholder: '配信へコメントを送ろう！（最大140文字）',
       },
     });
 
     sendBtnEl = el('button', {
       className:
-        'rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-5 py-2.5 text-sm shadow-sm hover:brightness-105 disabled:opacity-45 transition shrink-0',
+        'rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-5 py-2 sm:py-2.5 text-xs sm:text-sm shadow-sm hover:brightness-105 disabled:opacity-45 transition shrink-0 whitespace-nowrap',
       text: 'コメント送信',
       attrs: { type: 'button', disabled: 'true' },
     });
@@ -732,11 +732,13 @@ export function mountLiveScreen(
             children: [xpBar],
           }),
           el('div', {
-            className: 'flex items-center gap-2',
+            className: 'flex flex-col sm:flex-row sm:items-center gap-2',
             children: [
               commentInputEl,
-              createEmojiPicker(commentInputEl, { compact: true }),
-              sendBtnEl,
+              el('div', {
+                className: 'flex items-center justify-between sm:justify-end gap-2 shrink-0',
+                children: [createEmojiPicker(commentInputEl, { compact: true }), sendBtnEl],
+              }),
             ],
           }),
           cooldownHintEl,

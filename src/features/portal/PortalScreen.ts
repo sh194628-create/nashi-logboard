@@ -310,21 +310,24 @@ export function mountPortalScreen(
 
     // 1. ヘッダー
     const logoImg = el('img', {
-      className: 'brand-logo-img w-10 h-10 rounded-xl shrink-0',
+      className: 'brand-logo-img w-9 h-9 sm:w-10 sm:h-10 rounded-xl shrink-0',
       attrs: { src: ENV.logoUrl, alt: '梨Portal ロゴ' },
     });
 
     const rewardsHeaderBtn = el('button', {
       className:
-        'rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 py-1.5 text-xs font-black text-nashi-800 transition',
-      text: `🎁 報酬・着せ替え (${unlockedStats.unlocked}/${unlockedStats.total})`,
+        'shrink-0 whitespace-nowrap rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black text-nashi-800 transition',
       attrs: { type: 'button' },
+      children: [
+        el('span', { className: 'sm:hidden', text: `🎁 報酬 (${unlockedStats.unlocked}/${unlockedStats.total})` }),
+        el('span', { className: 'hidden sm:inline', text: `🎁 報酬・着せ替え (${unlockedStats.unlocked}/${unlockedStats.total})` }),
+      ],
     });
     rewardsHeaderBtn.addEventListener('click', () => openCosmetics());
 
     const themeBtn = el('button', {
       className:
-        'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1.5 text-xs font-bold text-beige-900 transition',
+        'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition',
       text: theme === 'dark' ? '☀️ ライト' : '🌙 ダーク',
       attrs: { type: 'button', title: 'テーマ切り替え' },
     });
@@ -335,7 +338,7 @@ export function mountPortalScreen(
 
     const changelogBtn = el('button', {
       className:
-        'relative rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900 transition inline-flex items-center gap-1.5',
+        'relative shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition inline-flex items-center gap-1.5',
       attrs: { type: 'button' },
       children: [
         el('span', { text: '更新履歴' }),
@@ -354,7 +357,7 @@ export function mountPortalScreen(
 
     const logoutBtn = el('button', {
       className:
-        'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-800 transition',
+        'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-800 transition',
       text: 'ログアウト',
       attrs: { type: 'button' },
     });
@@ -407,7 +410,7 @@ export function mountPortalScreen(
     const myTitle = renderUserTitleBadge(equipped);
     const dressUpBtn = el('button', {
       className:
-        'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 hover:brightness-105 text-white px-4 py-2 text-xs sm:text-sm font-black shadow-sm transition',
+        'w-full sm:w-auto shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 hover:brightness-105 text-white px-4 py-2 text-xs sm:text-sm font-black shadow-sm transition text-center',
       text: '🎁 報酬カタログ＆着せ替え',
       attrs: { type: 'button' },
     });
@@ -638,7 +641,7 @@ export function mountPortalScreen(
               }),
               el('div', {
                 className:
-                  'flex items-center justify-between text-[11px] font-bold text-beige-700',
+                  'flex items-center justify-between gap-1 flex-wrap text-[11px] font-bold text-beige-700',
                 children: [
                   el('span', {
                     text:
@@ -722,8 +725,8 @@ export function mountPortalScreen(
               }),
               el('span', {
                 className: isSelected
-                  ? 'rounded-full bg-nashi-700 text-white px-2 py-0.5 text-[10px] font-black'
-                  : 'rounded-full bg-beige-200 text-beige-700 px-2 py-0.5 text-[10px] font-bold',
+                  ? 'shrink-0 whitespace-nowrap rounded-full bg-nashi-700 text-white px-2 py-0.5 text-[10px] font-black'
+                  : 'shrink-0 whitespace-nowrap rounded-full bg-beige-200 text-beige-700 px-2 py-0.5 text-[10px] font-bold',
                 text: isSelected ? '選択中' : '選択',
               }),
             ],

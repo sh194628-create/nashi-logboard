@@ -128,12 +128,12 @@ export function createTwitterModeView(callbacks: {
 
   const decoSelect = el('select', {
     className:
-      'rounded-xl border border-beige-300 bg-white px-2.5 py-1.5 text-xs font-bold text-beige-900',
+      'min-w-0 max-w-full rounded-xl border border-beige-300 bg-white px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-beige-900',
   });
 
   const sizeSelect = el('select', {
     className:
-      'rounded-xl border border-beige-300 bg-white px-2.5 py-1.5 text-xs font-bold text-beige-900',
+      'shrink-0 rounded-xl border border-beige-300 bg-white px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-beige-900',
     children: [
       el('option', { text: 'サイズ: 小', attrs: { value: 'sm' } }),
       el('option', { text: 'サイズ: 中', attrs: { value: 'md' } }),
@@ -147,8 +147,8 @@ export function createTwitterModeView(callbacks: {
 
   const submitToBoardBtn = el('button', {
     className:
-      'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-4 py-2 text-xs sm:text-sm shadow-sm hover:brightness-105 disabled:opacity-45 transition',
-    text: '通常ボードへ手動配置する →',
+      'shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-3.5 sm:px-4 py-2 text-xs sm:text-sm shadow-sm hover:brightness-105 disabled:opacity-45 transition',
+    text: 'ボードへ配置 →',
     attrs: { type: 'button', disabled: 'true' },
   });
 
@@ -189,10 +189,10 @@ export function createTwitterModeView(callbacks: {
     submitToBoardBtn.disabled = !hasContent || over || cooldownSec > 0;
     submitToBoardBtn.textContent =
       cooldownSec > 0
-        ? `クールタイム中 (${cooldownSec}秒)`
+        ? `クールタイム (${cooldownSec}秒)`
         : replyTarget
-          ? '返信を通常ボードへ手動配置する →'
-          : '通常ボードへ手動配置する →';
+          ? '返信を配置へ →'
+          : '通常ボードへ配置 →';
 
     clearChildren(replyBannerHost);
     if (replyTarget) {
@@ -214,7 +214,7 @@ export function createTwitterModeView(callbacks: {
             'rounded-xl bg-nashi-50 border border-nashi-400 px-3 py-1.5 flex items-center justify-between gap-2 text-xs',
           children: [
             el('span', {
-              className: 'font-black text-nashi-800 truncate',
+              className: 'font-black text-nashi-800 leading-snug break-words min-w-0',
               text: `↩ ${replyTarget.author_name}さんへの返信（配置画面で元投稿がハイライト表示されます）`,
             }),
             cancelReplyBtn,
@@ -269,8 +269,8 @@ export function createTwitterModeView(callbacks: {
 
   const attachImgBtn = el('button', {
     className:
-      'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-black text-beige-900 transition',
-    text: '🖼️ 画像添付',
+      'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-black text-beige-900 transition',
+    text: '🖼️ 画像',
     attrs: { type: 'button' },
   });
   attachImgBtn.addEventListener('click', () => fileInput.click());
@@ -337,10 +337,10 @@ export function createTwitterModeView(callbacks: {
       textarea,
       mediaPreviewHost,
       el('div', {
-        className: 'flex items-center justify-between gap-2 flex-wrap',
+        className: 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2',
         children: [
           el('div', {
-            className: 'flex items-center gap-1.5 flex-wrap',
+            className: 'flex items-center gap-1.5 flex-wrap min-w-0',
             children: [
               attachImgBtn,
               createEmojiPicker(textarea, { compact: true }),
@@ -349,7 +349,7 @@ export function createTwitterModeView(callbacks: {
             ],
           }),
           el('div', {
-            className: 'flex items-center gap-2.5 ml-auto',
+            className: 'flex items-center justify-between sm:justify-end gap-2.5 shrink-0',
             children: [charCounter, submitToBoardBtn],
           }),
         ],

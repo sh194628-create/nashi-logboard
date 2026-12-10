@@ -19,7 +19,7 @@ export function renderHeaderBar(params: {
   onLogout: () => void;
 }): HTMLElement {
   const logo = el('img', {
-    className: 'brand-logo-img w-9 h-9 rounded-lg shrink-0',
+    className: 'brand-logo-img w-8 h-8 sm:w-9 sm:h-9 rounded-lg shrink-0',
     attrs: { src: ENV.logoUrl, alt: '梨LogBoard ロゴ' },
   });
 
@@ -33,8 +33,8 @@ export function renderHeaderBar(params: {
 
   const mobilePortalBtn = el('button', {
     className:
-      'rounded-xl bg-nashi-100 border border-nashi-300 px-2.5 py-1 text-[11px] font-black text-nashi-800 transition',
-    text: '🍐 Portalへ',
+      'shrink-0 whitespace-nowrap rounded-xl bg-nashi-100 border border-nashi-300 px-2 py-1 text-[10px] font-black text-nashi-800 transition',
+    text: '🍐 Portal',
     attrs: { type: 'button', title: '梨Portalへ戻る', 'aria-label': '梨Portalへ戻る' },
   });
   mobilePortalBtn.addEventListener('click', params.onOpenPortal);
@@ -49,7 +49,7 @@ export function renderHeaderBar(params: {
 
   const mobileThemeBtn = el('button', {
     className:
-      'rounded-xl bg-beige-150 border border-beige-300 px-2.5 py-1 text-xs font-bold text-beige-900 transition',
+      'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 border border-beige-300 px-2 py-1 text-xs font-bold text-beige-900 transition',
     text: params.theme === 'dark' ? '☀️' : '🌙',
     attrs: { type: 'button', title: 'テーマ切り替え' },
   });
@@ -137,31 +137,31 @@ export function renderHeaderBar(params: {
 
   return el('header', {
     className:
-      'shrink-0 bg-beige-50/95 backdrop-blur border-b-2 border-beige-300 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 z-30',
+      'shrink-0 bg-beige-50/95 backdrop-blur border-b-2 border-beige-300 px-2.5 sm:px-5 py-2 flex items-center justify-between gap-1.5 sm:gap-2 z-30',
     children: [
       el('div', {
-        className: 'flex items-center gap-2.5 min-w-0',
+        className: 'flex items-center gap-2 sm:gap-2.5 min-w-0',
         children: [
           logo,
           el('div', {
             className: 'min-w-0 leading-tight',
             children: [
               el('div', {
-                className: 'flex items-center gap-1.5',
+                className: 'flex items-center gap-1 sm:gap-1.5 min-w-0',
                 children: [
                   el('h1', {
-                    className: 'text-base sm:text-lg font-black text-beige-900 truncate',
+                    className: 'text-sm sm:text-lg font-black text-beige-900 whitespace-nowrap truncate',
                     text: '梨LogBoard',
                   }),
                   el('span', {
-                    className: 'text-[10px] font-bold text-beige-700',
+                    className: 'text-[9px] sm:text-[10px] font-bold text-beige-700 shrink-0 whitespace-nowrap',
                     text: DISPLAY_VERSION,
                   }),
                   liveBadge,
                 ],
               }),
               el('p', {
-                className: 'text-[10px] font-bold text-nashi-500',
+                className: 'text-[9px] sm:text-[10px] font-bold text-nashi-500 whitespace-nowrap',
                 text: 'by 梨Inc.',
               }),
             ],
@@ -175,13 +175,13 @@ export function renderHeaderBar(params: {
       }),
       // スマホ用ピル＋Portal導線＋テーマ切替＋スライドシート起動
       el('div', {
-        className: 'mobile-only shrink-0 items-center gap-1.5 whitespace-nowrap',
+        className: 'mobile-only shrink-0 items-center gap-1 whitespace-nowrap',
         children: [
           mobilePortalBtn,
           mobileThemeBtn,
           el('span', {
             className:
-              'shrink-0 whitespace-nowrap rounded-full bg-nashi-100 text-nashi-800 px-2.5 py-1 text-[11px] font-black',
+              'shrink-0 whitespace-nowrap rounded-full bg-nashi-100 text-nashi-800 px-2 py-1 text-[10px] font-black',
             text: `Lv.${params.me.level}`,
           }),
           mobileMenuBtn,
