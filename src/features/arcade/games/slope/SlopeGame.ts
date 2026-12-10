@@ -394,6 +394,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let iceSlowTimer = 0;
   let shieldsBlockedInRun = 0;
   let iceUsedInRun = 0;
+  let split1000Ms = 0;
+  let split2000Ms = 0;
+  let split5000Ms = 0;
+  let split10000Ms = 0;
   let gimmickBannerTimer = 0;
   let lastGroundedSurfaceY = 0;
   let lastGroundedZ = 0;
@@ -544,6 +548,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     iceSlowTimer = 0;
     shieldsBlockedInRun = 0;
     iceUsedInRun = 0;
+    split1000Ms = 0;
+    split2000Ms = 0;
+    split5000Ms = 0;
+    split10000Ms = 0;
     gimmickBannerTimer = 0;
     syncModeHud();
     lastGroundedSurfaceY = 0;
@@ -865,13 +873,58 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       return;
     }
 
-    // スコア更新＆100mごとのマイルストーン効果音
+    // スコア更新＆100mごとのマイルストーン効果音＆通常モード韋駄天ラップ自動計測
     const currentDist = Math.max(0, -ballZ);
     if (currentDist > maxDistanceMeters) {
       maxDistanceMeters = currentDist;
       if (maxDistanceMeters >= nextMilestoneMeters) {
         nextMilestoneMeters += 100;
         audio.playMilestone();
+      }
+      const curMs = Math.round(activePlaySec * 1000);
+      if (split1000Ms === 0 && maxDistanceMeters >= 1000) {
+        split1000Ms = curMs;
+        if (currentMode === 'normal') {
+          const hit = curMs <= 34500;
+          showGimmickBanner(
+            `⚡ 1,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・初段達成ペース！）' : ''}`,
+            hit ? 'break' : 'shield',
+            2.4,
+          );
+        }
+      }
+      if (split2000Ms === 0 && maxDistanceMeters >= 2000) {
+        split2000Ms = curMs;
+        if (currentMode === 'normal') {
+          const hit = curMs <= 58800;
+          showGimmickBanner(
+            `🌩️ 2,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・中伝達成ペース！）' : ''}`,
+            hit ? 'break' : 'shield',
+            2.4,
+          );
+        }
+      }
+      if (split5000Ms === 0 && maxDistanceMeters >= 5000) {
+        split5000Ms = curMs;
+        if (currentMode === 'normal') {
+          const hit = curMs <= 131000;
+          showGimmickBanner(
+            `☄️ 5,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・免許皆伝ペース！）' : ''}`,
+            hit ? 'break' : 'shield',
+            2.6,
+          );
+        }
+      }
+      if (split10000Ms === 0 && maxDistanceMeters >= 10000) {
+        split10000Ms = curMs;
+        if (currentMode === 'normal') {
+          const hit = curMs <= 251500;
+          showGimmickBanner(
+            `🌠 10,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・神速達成！）' : ''}`,
+            hit ? 'break' : 'shield',
+            2.8,
+          );
+        }
       }
     }
 
@@ -1170,6 +1223,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     const finishedGameId = getActiveGameId(finishedMode);
     const runShields = shieldsBlockedInRun;
     const runIce = iceUsedInRun;
+    const runSplits = {
+      split1000Ms,
+      split2000Ms,
+      split5000Ms,
+      split10000Ms,
+    };
 
     const statusBox = el('div', {
       className:
@@ -1319,6 +1378,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       finalMaxSpeed,
       runShields,
       runIce,
+      runSplits,
       statusBox,
       renderModeRecordsStrip,
     );
@@ -1332,6 +1392,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     finalMaxSpeed: number,
     runShieldsBlocked: number,
     runIceUsed: number,
+    runSplits: { split1000Ms: number; split2000Ms: number; split5000Ms: number; split10000Ms: number },
     statusBox: HTMLElement,
     onRecordsUiRefresh: () => void,
   ): Promise<void> {
@@ -1360,7 +1421,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     const mayUnlockGimmick =
       submittedMode === 'assist' && runShieldsBlocked >= 10 && runIceUsed >= 10;
     const mayUnlockSpeedrun =
-      submittedMode === 'normal' && finalScore >= 2000 && finalDurationMs <= 57000;
+      submittedMode === 'normal' &&
+      ((runSplits.split1000Ms > 0 && runSplits.split1000Ms <= 34500) ||
+        (runSplits.split2000Ms > 0 && runSplits.split2000Ms <= 58800) ||
+        (runSplits.split5000Ms > 0 && runSplits.split5000Ms <= 131000) ||
+        (runSplits.split10000Ms > 0 && runSplits.split10000Ms <= 251500));
     if (
       finalScore <= modeBest &&
       !isFasterTie &&
@@ -1408,6 +1473,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           finalMaxSpeed,
           runShieldsBlocked,
           runIceUsed,
+          runSplits,
           statusBox,
           onRecordsUiRefresh,
         );
@@ -1433,6 +1499,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           maxSpeed: finalMaxSpeed,
           shieldsBlocked: runShieldsBlocked,
           iceUsed: runIceUsed,
+          split1000Ms: runSplits.split1000Ms,
+          split2000Ms: runSplits.split2000Ms,
+          split5000Ms: runSplits.split5000Ms,
+          split10000Ms: runSplits.split10000Ms,
         },
       });
       // サーバー受理後にのみ消費済みキャッシュを破棄（通信失敗時の再送信を可能にする）
@@ -1587,6 +1657,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           finalMaxSpeed,
           runShieldsBlocked,
           runIceUsed,
+          runSplits,
           statusBox,
           onRecordsUiRefresh,
         );

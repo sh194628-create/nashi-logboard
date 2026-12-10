@@ -1,5 +1,5 @@
 // src/config/arcadeAchievements.ts
-// 梨Arcade 激ムズ実績（アチーブメント）マスターカタログ（全29種）
+// 梨Arcade 激ムズ実績（アチーブメント）マスターカタログ（全33種）
 
 export type AchievementCategory =
   | 'overall'
@@ -95,46 +95,78 @@ export const ARCADE_ACHIEVEMENTS: readonly ArcadeAchievementDef[] = [
     description: 'タマコロ（通常＆修行）・ナシパク（スコア＆タイム）・終われまテンの全モードで記録を残す',
   },
 
-  // 🟢 タマコロ通常モード (5種)
-  {
-    id: 'slope_std_1000',
-    category: 'slope_normal',
-    rarity: 'common',
-    icon: '🟢',
-    title: '千メートルの洗礼',
-    description: 'タマコロ（通常モード）で 1,000m に到達する',
-  },
+  // 🟢 タマコロ通常モード (9種：距離5種＋韋駄天スピードラン4種)
   {
     id: 'slope_std_2500',
     category: 'slope_normal',
-    rarity: 'rare',
-    icon: '💨',
-    title: '極限スロープ',
+    rarity: 'common',
+    icon: '🟢',
+    title: '二千五百メートルの洗礼',
     description: 'タマコロ（通常モード）で 2,500m に到達する',
   },
   {
     id: 'slope_std_5000',
     category: 'slope_normal',
-    rarity: 'epic',
-    icon: '🔥',
+    rarity: 'rare',
+    icon: '💨',
     title: '五千メートルの修羅',
     description: 'タマコロ（通常モード）で 5,000m に到達する',
   },
   {
     id: 'slope_std_10000',
     category: 'slope_normal',
-    rarity: 'legendary',
-    icon: '🌌',
-    title: '通常一万メートルの神域',
+    rarity: 'epic',
+    icon: '🔥',
+    title: '通常一万メートルの壁',
     description: 'ギミック無しのタマコロ（通常モード）で 10,000m（5桁台）に到達する',
   },
   {
-    id: 'slope_std_speedrun_2000',
+    id: 'slope_std_20000',
     category: 'slope_normal',
     rarity: 'legendary',
+    icon: '🌌',
+    title: '二万メートルの神域',
+    description: 'ギミック無しのタマコロ（通常モード）で 20,000m に到達する',
+  },
+  {
+    id: 'slope_std_30000',
+    category: 'slope_normal',
+    rarity: 'legendary',
+    icon: '👑',
+    title: '三万メートルの伝説',
+    description: 'ギミック無しのタマコロ（通常モード）で 30,000m に到達する',
+  },
+  {
+    id: 'slope_std_speed_1000',
+    category: 'slope_normal',
+    rarity: 'rare',
     icon: '⚡',
-    title: '韋駄天スロープ',
-    description: 'タマコロ（通常モード）で 2,000m以上を 57.00秒以内 で駆け抜ける',
+    title: '韋駄天・初段（1km 34.5秒切り）',
+    description: '通常モードで 1,000m地点を 34.50秒以内 に通過する（達成後も完走OK）',
+  },
+  {
+    id: 'slope_std_speed_2000',
+    category: 'slope_normal',
+    rarity: 'epic',
+    icon: '🌩️',
+    title: '韋駄天・中伝（2km 58.8秒切り）',
+    description: '通常モードで 2,000m地点を 58.80秒以内 に通過する（達成後も完走OK）',
+  },
+  {
+    id: 'slope_std_speed_5000',
+    category: 'slope_normal',
+    rarity: 'epic',
+    icon: '☄️',
+    title: '韋駄天・免許皆伝（5km 2分11秒切り）',
+    description: '通常モードで 5,000m地点を 2分11.00秒以内 に通過する（達成後も完走OK）',
+  },
+  {
+    id: 'slope_std_speed_10000',
+    category: 'slope_normal',
+    rarity: 'legendary',
+    icon: '🌠',
+    title: '韋駄天・神速（10km 4分11.5秒切り）',
+    description: '通常モードで 10,000m地点を 4分11.50秒以内 に通過する（加速パッド必須の極限ラン）',
   },
 
   // 🛡️ タマコロ修行モード (6種)

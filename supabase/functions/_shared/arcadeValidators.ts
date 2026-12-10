@@ -63,16 +63,40 @@ const validateTamakoro: GameValidatorFn = (payload, cfg) => {
   const shieldsBlocked = Math.max(0, Math.min(500, Math.floor(Number(metrics.shieldsBlocked ?? 0) || 0)));
   const iceUsed = Math.max(0, Math.min(500, Math.floor(Number(metrics.iceUsed ?? 0) || 0)));
 
+  // 韋駄天（区間ラップタイム）検証：到達距離内かつ理論最高速度（46.5m/s基準）を下回らない正当なタイムのみ受理
+  const sanitizeSplit = (raw: unknown, distMeters: number, minPhysicalMs: number): number => {
+    if (score < distMeters) return 0;
+    const n = Math.floor(Number(raw ?? 0));
+    if (!Number.isFinite(n) || n < minPhysicalMs || n > durationMs + 500) return 0;
+    return n;
+  };
+  const split1000Ms = sanitizeSplit(metrics.split1000Ms, 1000, 29000);
+  const split2000Ms = sanitizeSplit(metrics.split2000Ms, 2000, 51000);
+  const split5000Ms = sanitizeSplit(metrics.split5000Ms, 5000, 116000);
+  const split10000Ms = sanitizeSplit(metrics.split10000Ms, 10000, 224000);
+
+  const safeMeta: Record<string, number> = {
+    maxSpeed: Math.round(maxSpeed * 10) / 10,
+    durationMs,
+    shieldsBlocked,
+    iceUsed,
+  };
+  if (split1000Ms > 0) safeMeta.split1000Ms = split1000Ms;
+  if (split2000Ms > 0 && (split1000Ms === 0 || split2000Ms > split1000Ms)) {
+    safeMeta.split2000Ms = split2000Ms;
+  }
+  if (split5000Ms > 0 && (split2000Ms === 0 || split5000Ms > split2000Ms)) {
+    safeMeta.split5000Ms = split5000Ms;
+  }
+  if (split10000Ms > 0 && (split5000Ms === 0 || split10000Ms > split5000Ms)) {
+    safeMeta.split10000Ms = split10000Ms;
+  }
+
   return {
     ok: true,
     config: cfg,
     baseXp,
-    safeMeta: {
-      maxSpeed: Math.round(maxSpeed * 10) / 10,
-      durationMs,
-      shieldsBlocked,
-      iceUsed,
-    },
+    safeMeta,
   };
 };
 

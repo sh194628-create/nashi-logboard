@@ -181,6 +181,16 @@ Deno.serve(async (req: Request) => {
       ) {
         extraAchievementIds.push('slope_ast_gimmick_10');
       }
+      if (effectiveGameId === 'slope_nashi') {
+        const s1k = checked.safeMeta.split1000Ms ?? 0;
+        const s2k = checked.safeMeta.split2000Ms ?? 0;
+        const s5k = checked.safeMeta.split5000Ms ?? 0;
+        const s10k = checked.safeMeta.split10000Ms ?? 0;
+        if (s1k > 0 && s1k <= 34500) extraAchievementIds.push('slope_std_speed_1000');
+        if (s2k > 0 && s2k <= 58800) extraAchievementIds.push('slope_std_speed_2000');
+        if (s5k > 0 && s5k <= 131000) extraAchievementIds.push('slope_std_speed_5000');
+        if (s10k > 0 && s10k <= 251500) extraAchievementIds.push('slope_std_speed_10000');
+      }
 
       const { data: achRes } = await admin.rpc('sync_user_arcade_achievements', {
         p_user_id: member.profile.user_id,
