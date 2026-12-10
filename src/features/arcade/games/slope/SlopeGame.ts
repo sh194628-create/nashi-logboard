@@ -358,11 +358,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let lastGroundedSurfaceY = 0;
   let lastGroundedZ = 0;
   let currentAirY = 0;
-  // カメラの滑らか追従状態（路面基準オフセットで下り坂追従遅れを0にする）
+  // 酔いにくい固定視線角・平行追従カメラ状態
   let camSmoothX = 0;
-  let camSmoothRelY = BALL_RADIUS + 3.6;
-  let camLookSmoothX = 0;
-  let camLookSmoothRelY = 0.5;
+  let camSmoothY = BALL_RADIUS + 3.8;
+  let prevCamBallZ = 0;
 
   const showGimmickBanner = (
     text: string,
@@ -514,11 +513,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     camera.fov = 64;
     camera.updateProjectionMatrix();
     camSmoothX = 0;
-    camSmoothRelY = BALL_RADIUS + 3.6;
-    camLookSmoothX = 0;
-    camLookSmoothRelY = 0.5;
-    camera.position.set(0, camSmoothRelY, ballZ + 6.8);
-    camera.lookAt(0, -14 * 0.21 + 0.5, ballZ - 14);
+    camSmoothY = ballY + 3.8;
+    prevCamBallZ = ballZ;
+    camera.position.set(camSmoothX, camSmoothY, ballZ + 7.2);
+    camera.lookAt(camSmoothX, camSmoothY - 4.7, ballZ - 14.0);
 
     scoreValueEl.textContent = '0m';
     speedValueEl.textContent = `SPD ${Math.round(vz)}`;
@@ -884,48 +882,24 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }
     }
 
-    // スピードに連動した自然なFOV拡大とコース中心基準の安定追従カメラ
-    const speedRatio = Math.min(1, (vz - BASE_START_SPEED) / (HARD_MAX_SPEED - BASE_START_SPEED));
-    const targetFov = 63 + speedRatio * 10;
-    if (Math.abs(camera.fov - targetFov) > 0.05) {
-      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-6 * dt));
-      camera.updateProjectionMatrix();
-    }
+    // 酔いにくい固定視線角・固定FOVの平行追従カメラ
+    // ・FOVを64°固定にして加減速やアイス減速時のズーム伸縮酔いを完全排除
+    // ・視線方向ベクトルを常に一定 (0, -4.7, -21.2) に固定し、上下左右の首振り・ねじれをゼロにする
+    const dzMoved = Math.max(0, prevCamBallZ - ballZ);
+    prevCamBallZ = ballZ;
+    // 下り坂の基準勾配分だけ先に平行移動させることで、高速走行時でもY追従遅れが一切発生しない
+    camSmoothY -= dzMoved * 0.21;
 
-    const anchorHere = course.getTrackAnchorAtZ(ballZ);
-    const anchorAhead = course.getTrackAnchorAtZ(ballZ - 14);
-    const roadCenterHere = anchorHere?.centerX ?? ballX;
-    const roadCenterAhead = anchorAhead?.centerX ?? roadCenterHere;
-    const baseSurfaceY =
-      anchorHere?.surfaceY ??
-      (lastGroundedSurfaceY - Math.max(0, lastGroundedZ - ballZ) * 0.21);
-    const aheadSurfaceY = anchorAhead?.surfaceY ?? (baseSurfaceY - 14 * 0.21);
+    const targetCamX = ballX;
+    const targetCamY = ballY + 3.8;
 
-    // コース中心を基準にしたX追従（コースが左右に曲がっても斜めに見切れない）
-    const targetCamX = ballX * 0.86 + roadCenterHere * 0.14;
-    const targetLookX = ballX * 0.56 + roadCenterAhead * 0.44;
+    camSmoothX += (targetCamX - camSmoothX) * (1 - Math.exp(-15 * dt));
+    // ジャンプ上昇は穏やかに吸収し、下降・着地も滑らかに追従してガクつきを防ぐ
+    const yFollowRate = targetCamY > camSmoothY ? 4.5 : 7.5;
+    camSmoothY += (targetCamY - camSmoothY) * (1 - Math.exp(-yFollowRate * dt));
 
-    // 路面基準の相対高さ追従（高速下降でも置いてけぼりにならず、ジャンプ中も着地点が常に見える）
-    const relBallFootY = ballY - BALL_RADIUS - baseSurfaceY;
-    const isFallingOff = relBallFootY < -1.2;
-    const targetRelCamY = isFallingOff
-      ? BALL_RADIUS + 3.1
-      : BALL_RADIUS + 3.6 + Math.max(0, relBallFootY) * 0.46;
-    const targetLookRelY = isFallingOff
-      ? Math.max(-6.5, relBallFootY * 0.75)
-      : 0.55 + Math.max(0, relBallFootY) * 0.14;
-
-    const smoothX = 1 - Math.exp(-12 * dt);
-    const smoothY = 1 - Math.exp(-10 * dt);
-    const smoothLook = 1 - Math.exp(-11 * dt);
-
-    camSmoothX += (targetCamX - camSmoothX) * smoothX;
-    camSmoothRelY += (targetRelCamY - camSmoothRelY) * smoothY;
-    camLookSmoothX += (targetLookX - camLookSmoothX) * smoothLook;
-    camLookSmoothRelY += (targetLookRelY - camLookSmoothRelY) * smoothLook;
-
-    camera.position.set(camSmoothX, baseSurfaceY + camSmoothRelY, ballZ + 6.8);
-    camera.lookAt(camLookSmoothX, aheadSurfaceY + camLookSmoothRelY, ballZ - 14);
+    camera.position.set(camSmoothX, camSmoothY, ballZ + 7.2);
+    camera.lookAt(camSmoothX, camSmoothY - 4.7, ballZ - 14.0);
 
     const shownScore = Math.floor(maxDistanceMeters);
     scoreValueEl.textContent = `${shownScore}m`;
