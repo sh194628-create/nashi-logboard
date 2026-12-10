@@ -67,6 +67,7 @@ const IS_OBS_OVERLAY_BOOT =
 let pendingInitialPortalSummary: PortalSummaryPayload | null = null;
 let pendingInitialArcadeDashboard: ArcadeDashboardPayload | null = null;
 let navigationSeq = 0;
+let autoChangelogPrompted = false;
 
 let boardCanvas: BoardCanvasController | null = null;
 let footerBar: FooterBarController | null = null;
@@ -299,6 +300,25 @@ function handleAuthError(err: ApiError): void {
   });
 }
 
+function maybeAutoOpenUnreadChangelog(): void {
+  if (IS_OBS_OVERLAY_BOOT || autoChangelogPrompted) return;
+  if (getState().auth.status !== 'authenticated') return;
+  if (!hasUnreadChangelog()) return;
+  autoChangelogPrompted = true;
+  window.setTimeout(() => {
+    if (getState().auth.status !== 'authenticated' || !hasUnreadChangelog()) return;
+    void import('./features/changelog/ChangelogModal').then(({ openChangelogModal }) =>
+      openChangelogModal(
+        () => {
+          prevHeaderKey = '';
+          renderApp();
+        },
+        { mode: 'whats_new' },
+      ),
+    );
+  }, 350);
+}
+
 /**
  * 初期起動時：対象システムに必要な最小APIのみを呼び出して所属検証と初期表示を完了させる（無料枠節約＆Fail-Closed両立）
  */
@@ -398,6 +418,7 @@ async function authenticateAndEnterInitialApp(
       await verifyMembership(providerToken);
     }
     await runTargetFetch();
+    maybeAutoOpenUnreadChangelog();
   } catch (err) {
     if (err instanceof ApiError) {
       if (
@@ -407,6 +428,7 @@ async function authenticateAndEnterInitialApp(
         try {
           await verifyMembership(providerToken);
           await runTargetFetch();
+          maybeAutoOpenUnreadChangelog();
           return;
         } catch (retryErr) {
           if (retryErr instanceof ApiError) {
@@ -644,6 +666,7 @@ const handleRefresh = async () => {
 };
 
 const handleLogout = async () => {
+  autoChangelogPrompted = false;
   destroyAllAuthenticatedViews();
   await signOut();
   resetAppState({ status: 'unauthenticated', notice: 'ログアウトしました。' });

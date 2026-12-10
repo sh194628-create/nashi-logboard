@@ -794,6 +794,11 @@ export function mountPortalScreen(
     root.appendChild(bodyContainer);
   };
 
+  const onChangelogRead = () => {
+    if (!unmounted) render();
+  };
+  window.addEventListener('nashi-changelog-read', onChangelogRead);
+
   if (initialSummary) {
     render();
   } else {
@@ -803,6 +808,7 @@ export function mountPortalScreen(
   return {
     unmount: () => {
       unmounted = true;
+      window.removeEventListener('nashi-changelog-read', onChangelogRead);
       clearChildren(container);
     },
   };

@@ -965,11 +965,17 @@ export function mountLiveScreen(
     void loadDashboard(true);
   }, 30_000);
 
+  const onChangelogRead = () => {
+    if (!unmounted) renderHeaderAndStatus();
+  };
+  window.addEventListener('nashi-changelog-read', onChangelogRead);
+
   void loadDashboard(false);
 
   return {
     unmount: () => {
       unmounted = true;
+      window.removeEventListener('nashi-changelog-read', onChangelogRead);
       liveSub.stop();
       window.clearInterval(tickTimer);
       window.clearInterval(syncTimer);

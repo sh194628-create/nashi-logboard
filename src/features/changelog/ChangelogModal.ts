@@ -12,6 +12,8 @@ function getBadgeStyle(category: string): string {
       return 'bg-nashi-100 text-nashi-800 border-nashi-300';
     case '改善':
       return 'bg-sky-100 text-sky-900 border-sky-300';
+    case '軽量化':
+      return 'bg-teal-100 text-teal-900 border-teal-300';
     case '修正':
       return 'bg-amber-100 text-amber-900 border-amber-300';
     case 'セキュリティ':
@@ -29,6 +31,8 @@ function getSystemBadgeStyle(systemName: string): string {
       return 'bg-beige-200 text-beige-900 border-beige-400';
     case '梨Arcade':
       return 'bg-purple-100 text-purple-900 border-purple-300';
+    case '梨Live':
+      return 'bg-rose-100 text-rose-900 border-rose-300';
     case '共通':
       return 'bg-slate-200 text-slate-800 border-slate-300';
     default:
@@ -36,42 +40,53 @@ function getSystemBadgeStyle(systemName: string): string {
   }
 }
 
-export async function openChangelogModal(onRead: () => void): Promise<void> {
+export interface OpenChangelogModalOptions {
+  /** 'whats_new' のときはログイン直後のアップデート通知モード（最新バージョンを大きく表示＋過去履歴展開ボタン付き） */
+  mode?: 'all' | 'whats_new';
+}
+
+export async function openChangelogModal(
+  onRead: () => void,
+  options?: OpenChangelogModalOptions,
+): Promise<void> {
+  const isWhatsNew = options?.mode === 'whats_new';
   const overlay = el('div', {
     className:
-      'fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
+      'fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto',
   });
 
   const close = () => overlay.remove();
 
   const closeBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900',
+      'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900',
     text: '閉じる',
     attrs: { type: 'button' },
   });
   closeBtn.addEventListener('click', close);
+
+  const headingEl = el('h2', {
+    className: 'text-base sm:text-lg font-black text-beige-900 leading-snug',
+    text: isWhatsNew ? '🎉 アップデートのお知らせ' : '更新履歴（梨システム共通）',
+  });
 
   const listArea = el('div', {
     className: 'py-8 text-center text-sm font-bold text-beige-700',
     text: '更新履歴を読み込んでいます...',
   });
 
+  const footerSlot = el('div', { className: 'hidden shrink-0' });
+
   const modal = el('div', {
     className:
-      'w-full max-w-2xl max-h-[85dvh] rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 sm:p-6 flex flex-col gap-4 my-auto',
+      'w-full max-w-2xl max-h-[86dvh] rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-4 sm:p-6 flex flex-col gap-3.5 my-auto',
     children: [
       el('div', {
         className: 'flex items-center justify-between gap-2 shrink-0',
-        children: [
-          el('h2', {
-            className: 'text-lg font-black text-beige-900',
-            text: '更新履歴（梨システム共通）',
-          }),
-          closeBtn,
-        ],
+        children: [headingEl, closeBtn],
       }),
       listArea,
+      footerSlot,
     ],
   });
 
@@ -83,16 +98,15 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
 
   try {
     const res = await fetchChangelogs();
-    if (res.changelogs.length > 0 && res.changelogs[0]?.version) {
-      setState({ latestVersion: res.changelogs[0].version });
-    }
-    markChangelogAsRead();
-    onRead();
-
-    clearChildren(listArea);
-    listArea.className = 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-4 pr-1';
-
     if (res.changelogs.length === 0) {
+      if (isWhatsNew) {
+        close();
+        return;
+      }
+      markChangelogAsRead();
+      onRead();
+      clearChildren(listArea);
+      listArea.className = 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-4 pr-1';
       listArea.appendChild(
         el('p', {
           className: 'text-sm text-beige-700 text-center py-8',
@@ -102,7 +116,18 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
       return;
     }
 
-    for (const entry of res.changelogs) {
+    if (res.changelogs[0]?.version) {
+      setState({ latestVersion: res.changelogs[0].version });
+    }
+    markChangelogAsRead();
+    window.dispatchEvent(new CustomEvent('nashi-changelog-read'));
+    onRead();
+
+    if (isWhatsNew && res.changelogs[0]?.version) {
+      headingEl.textContent = `🎉 新しいアップデート（${res.changelogs[0].version}）`;
+    }
+
+    const renderEntryCard = (entry: (typeof res.changelogs)[number]): HTMLElement => {
       const ul = el('ul', { className: 'mt-2.5 flex flex-col gap-2' });
       const items = Array.isArray(entry.items) ? entry.items : [];
       for (const item of items) {
@@ -113,51 +138,52 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
 
         ul.appendChild(
           el('li', {
-            className: 'flex items-start gap-1.5 sm:gap-2 text-xs sm:text-sm text-beige-900 leading-relaxed',
+            className:
+              'flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-2 text-xs sm:text-sm text-beige-900 leading-relaxed',
             children: [
               el('span', {
-                className: 'shrink-0 mt-0.5 inline-flex items-center gap-1',
+                className: 'shrink-0 sm:mt-0.5 inline-flex items-center gap-1 flex-wrap',
                 children: [
                   systemLabel
                     ? el('span', {
-                        className: `rounded-md border px-1.5 py-0.5 text-[10px] font-black ${getSystemBadgeStyle(systemLabel)}`,
+                        className: `rounded-md border px-1.5 py-0.5 text-[10px] font-black whitespace-nowrap ${getSystemBadgeStyle(systemLabel)}`,
                         text: systemLabel,
                       })
                     : null,
                   el('span', {
-                    className: `rounded-full border px-2 py-0.5 text-[10px] font-black ${getBadgeStyle(category)}`,
+                    className: `rounded-full border px-2 py-0.5 text-[10px] font-black whitespace-nowrap ${getBadgeStyle(category)}`,
                     text: category,
                   }),
                 ],
               }),
-              el('span', { text }),
+              el('span', { className: 'break-words min-w-0', text }),
             ],
           }),
         );
       }
 
-      const card = el('article', {
-        className: 'rounded-2xl bg-white border border-beige-300 p-4 shadow-sm',
+      return el('article', {
+        className: 'rounded-2xl bg-white border border-beige-300 p-3.5 sm:p-4 shadow-sm',
         children: [
           el('div', {
-            className: 'flex items-center justify-between gap-2 flex-wrap',
+            className: 'flex items-start justify-between gap-2 flex-wrap',
             children: [
               el('div', {
-                className: 'flex items-center gap-2',
+                className: 'flex items-center gap-2 flex-wrap min-w-0',
                 children: [
                   el('span', {
                     className:
-                      'rounded-lg bg-nashi-700 text-white px-2.5 py-0.5 text-xs font-black',
+                      'shrink-0 rounded-lg bg-nashi-700 text-white px-2.5 py-0.5 text-xs font-black',
                     text: entry.version,
                   }),
                   el('h3', {
-                    className: 'text-sm sm:text-base font-black text-beige-900',
+                    className: 'text-sm sm:text-base font-black text-beige-900 leading-snug',
                     text: entry.title,
                   }),
                 ],
               }),
               el('time', {
-                className: 'text-xs font-bold text-beige-700',
+                className: 'shrink-0 text-xs font-bold text-beige-700 tabular-nums',
                 text: entry.release_date_jst,
               }),
             ],
@@ -165,11 +191,50 @@ export async function openChangelogModal(onRead: () => void): Promise<void> {
           ul,
         ],
       });
+    };
 
-      listArea.appendChild(card);
+    let showAllEntries = !isWhatsNew;
+    const renderList = () => {
+      clearChildren(listArea);
+      listArea.className = 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-3.5 pr-1';
+      const targets = showAllEntries ? res.changelogs : [res.changelogs[0]];
+      for (const entry of targets) {
+        listArea.appendChild(renderEntryCard(entry));
+      }
+
+      if (!showAllEntries && res.changelogs.length > 1) {
+        const showMoreBtn = el('button', {
+          className:
+            'self-center rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3.5 py-1.5 text-xs font-bold text-beige-800 transition',
+          text: `過去の更新履歴もすべて見る（全${res.changelogs.length}件）`,
+          attrs: { type: 'button' },
+        });
+        showMoreBtn.addEventListener('click', () => {
+          showAllEntries = true;
+          renderList();
+        });
+        listArea.appendChild(showMoreBtn);
+      }
+    };
+
+    renderList();
+
+    if (isWhatsNew) {
+      footerSlot.className = 'shrink-0 flex items-center justify-end gap-2 pt-1';
+      const okBtn = el('button', {
+        className:
+          'w-full sm:w-auto rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-6 py-2.5 text-sm shadow-soft hover:brightness-105 transition',
+        text: '確認してはじめる',
+        attrs: { type: 'button' },
+      });
+      okBtn.addEventListener('click', close);
+      clearChildren(footerSlot);
+      footerSlot.appendChild(okBtn);
     }
   } catch {
-    showToast('更新履歴の取得に失敗しました。', 'error');
+    if (!isWhatsNew) {
+      showToast('更新履歴の取得に失敗しました。', 'error');
+    }
     close();
   }
 }
