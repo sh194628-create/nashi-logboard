@@ -2,7 +2,7 @@
 // shared/game-config.json から自動同期（直接編集せず shared/game-config.json を編集してください）
 
 export const GAME_CONFIG = {
-  "appVersion": "2.1.0",
+  "appVersion": "3.0.0",
   "membershipTtlMinutes": 120,
   "signedUrlTtlSeconds": 600,
   "cooldownSeconds": 60,
@@ -118,6 +118,7 @@ export const GAME_CONFIG = {
   "levelOverflowStepXp": 220,
   "limits": {
     "canvasSize": 1200,
+    "visibleBoardPosts": 400,
     "textMaxChars": 120,
     "captionMaxChars": 80,
     "maxUploadBytes": 5242880,

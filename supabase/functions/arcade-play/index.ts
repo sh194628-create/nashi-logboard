@@ -7,6 +7,7 @@ import { handlePreflight, jsonResponse, resolveCorsHeaders } from '../_shared/co
 import { createAdminClient, requireActiveMember } from '../_shared/auth.ts';
 import { ARCADE_CONFIG } from '../_shared/arcadeConfig.ts';
 import { validateGameScoreSubmission } from '../_shared/arcadeValidators.ts';
+import { emitLiveCelebration } from '../_shared/liveEvents.ts';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -130,6 +131,30 @@ Deno.serve(async (req: Request) => {
         }
         console.error('submit_arcade_score_atomic error:', rpcErr);
         return jsonResponse({ error: 'SCORE_SUBMIT_FAILED' }, 500, cors);
+      }
+
+      const sr = (submitResult ?? {}) as Record<string, unknown>;
+      if (sr.leveled_up === true) {
+        await emitLiveCelebration(admin, {
+          userId: member.profile.user_id,
+          authorName: member.profile.display_name,
+          authorAvatarUrl: member.profile.avatar_url,
+          message: `🎉 【LEVEL UP!】${member.profile.display_name}さんが 梨Arcade Lv.${sr.new_level} にレベルアップしました！`,
+          meta: { event: 'arcade_level_up', new_level: sr.new_level },
+        });
+      }
+      if (sr.is_new_best === true) {
+        const formattedScore =
+          checked.config.scoreUnit === 'ms'
+            ? `${(rawScore / 1000).toFixed(2)}秒`
+            : `${rawScore}${checked.config.scoreUnit}`;
+        await emitLiveCelebration(admin, {
+          userId: member.profile.user_id,
+          authorName: member.profile.display_name,
+          authorAvatarUrl: member.profile.avatar_url,
+          message: `🏆 【NEW RECORD!】${member.profile.display_name}さんが梨Arcade『${checked.config.title}』で自己ベスト新記録（${formattedScore}）を達成しました！`,
+          meta: { event: 'arcade_new_best', game_id: gameId, score: rawScore },
+        });
       }
 
       // 更新後の最新ダッシュボード（ランキング含む）も1回で一緒に返す

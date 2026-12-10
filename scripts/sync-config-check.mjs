@@ -130,6 +130,25 @@ if (curRewardsTs !== nextRewardsTs) {
   console.log('[sync-config-check] supabase/functions/_shared/rewardsConfig.ts を同期しました');
 }
 
+// Edge Functions 用 liveConfig.ts を自動生成同期
+const liveJson = JSON.parse(fs.readFileSync('shared/live-config.json', 'utf8'));
+if (liveJson.levelThresholds.length !== 100) {
+  console.error('[sync-config-check] live-config.json のレベル閾値配列が100段階になっていません');
+  process.exit(1);
+}
+const nextLiveTs = `// supabase/functions/_shared/liveConfig.ts
+// shared/live-config.json から自動同期（直接編集せず shared/live-config.json を編集してください）
+
+export const LIVE_CONFIG = ${JSON.stringify(liveJson, null, 2)} as const;
+`;
+const curLiveTs = fs.existsSync('supabase/functions/_shared/liveConfig.ts')
+  ? fs.readFileSync('supabase/functions/_shared/liveConfig.ts', 'utf8')
+  : '';
+if (curLiveTs !== nextLiveTs) {
+  fs.writeFileSync('supabase/functions/_shared/liveConfig.ts', nextLiveTs, 'utf8');
+  console.log('[sync-config-check] supabase/functions/_shared/liveConfig.ts を同期しました');
+}
+
 console.log(
   `[sync-config-check] OK: バージョン v${masterVersion} / Lv.1〜100報酬(${rewardsJson.rewards.length}件) ＆ 全共有設定は一致しています`,
 );

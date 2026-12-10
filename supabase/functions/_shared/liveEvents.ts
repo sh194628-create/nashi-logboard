@@ -1,0 +1,136 @@
+// supabase/functions/_shared/liveEvents.ts
+// 梨Live への自動実況（配信中の梨LogBoard操作）およびイベント自動お祝い通知（レベルアップ・新記録達成）共通ヘルパー
+
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+
+export async function sha256Hex(input: string): Promise<string> {
+  const bytes = new TextEncoder().encode(input);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function constantTimeEqualHex(a: string, b: string): boolean {
+  if (a.length !== b.length || a.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+export async function broadcastToObsOverlayIfActive(
+  admin: SupabaseClient,
+  eventName: 'comment' | 'status' | 'revoked',
+  payload: Record<string, unknown>,
+): Promise<void> {
+  try {
+    const { data: tok } = await admin
+      .from('live_overlay_tokens')
+      .select('is_active, broadcast_channel_key')
+      .eq('id', 1)
+      .maybeSingle<{ is_active: boolean; broadcast_channel_key: string }>();
+
+    if (!tok?.is_active || !tok.broadcast_channel_key) return;
+
+    const chanName = `obs-live-${tok.broadcast_channel_key}`;
+    const channel = admin.channel(chanName);
+    await new Promise<void>((resolve) => {
+      const timeout = setTimeout(() => resolve(), 1200);
+      channel.subscribe(async (status) => {
+        if (status === 'SUBSCRIBED') {
+          await channel.send({
+            type: 'broadcast',
+            event: eventName,
+            payload,
+          });
+          clearTimeout(timeout);
+          resolve();
+        }
+      });
+    });
+    await admin.removeChannel(channel);
+  } catch {
+    // OBSブロードキャスト失敗時もメイン処理には影響させない
+  }
+}
+
+export async function emitLiveLogboardCommentary(
+  admin: SupabaseClient,
+  params: {
+    userId: string;
+    authorName: string;
+    authorAvatarUrl: string | null;
+    message: string;
+    meta?: Record<string, unknown>;
+  },
+): Promise<void> {
+  try {
+    const { data: st } = await admin
+      .from('live_status')
+      .select('is_live')
+      .eq('id', 1)
+      .maybeSingle<{ is_live: boolean }>();
+
+    // ログボ操作の自動実況は配信中（is_live = TRUE）のみ流す仕様
+    if (!st?.is_live) return;
+
+    const { data: inserted } = await admin
+      .from('live_comments')
+      .insert({
+        comment_type: 'logboard_action',
+        source: 'system',
+        user_id: params.userId,
+        author_name: params.authorName,
+        author_avatar_url: params.authorAvatarUrl,
+        author_live_level: 1,
+        body_text: params.message,
+        style_snapshot: {},
+        meta: params.meta ?? {},
+      })
+      .select('*')
+      .maybeSingle();
+
+    if (inserted) {
+      await broadcastToObsOverlayIfActive(admin, 'comment', { comment: inserted });
+    }
+  } catch {
+    // 0018マイグレーション適用前でも既存投稿を壊さない
+  }
+}
+
+export async function emitLiveCelebration(
+  admin: SupabaseClient,
+  params: {
+    userId: string;
+    authorName: string;
+    authorAvatarUrl: string | null;
+    message: string;
+    meta?: Record<string, unknown>;
+  },
+): Promise<void> {
+  try {
+    const { data: inserted } = await admin
+      .from('live_comments')
+      .insert({
+        comment_type: 'celebration',
+        source: 'system',
+        user_id: params.userId,
+        author_name: params.authorName,
+        author_avatar_url: params.authorAvatarUrl,
+        author_live_level: 1,
+        body_text: params.message,
+        style_snapshot: {},
+        meta: params.meta ?? {},
+      })
+      .select('*')
+      .maybeSingle();
+
+    if (inserted) {
+      await broadcastToObsOverlayIfActive(admin, 'comment', { comment: inserted });
+    }
+  } catch {
+    // 0018マイグレーション適用前でも既存処理を壊さない
+  }
+}

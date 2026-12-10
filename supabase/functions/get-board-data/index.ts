@@ -45,7 +45,7 @@ Deno.serve(async (req: Request) => {
     const jstDate = getJstDateString();
     const urlObj = new URL(req.url);
     const loadAll = urlObj.searchParams.get('all') === '1';
-    const maxBoardPosts = loadAll ? 1500 : 350;
+    const maxBoardPosts = loadAll ? 1500 : (GAME_CONFIG.limits.visibleBoardPosts ?? 400);
 
     const [postsRes, topicsRes, rankingsRes, todayXpRes, latestChangelogRes, storageUsageRes] = await Promise.all([
       admin

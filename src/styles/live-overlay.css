@@ -1,0 +1,145 @@
+/* src/styles/live-overlay.css
+ * 【仮実装・OBS等ブラウザソース専用 透過オーバーレイ独立スタイルシート】
+ * デザイン・フォントサイズ・配置領域は後から容易に差し替えできるよう CSS カスタムプロパティで完全分離しています。
+ */
+
+html.obs-overlay-mode,
+html.obs-overlay-mode body,
+html.obs-overlay-mode #app {
+  background: transparent !important;
+  background-color: rgba(0, 0, 0, 0) !important;
+  background-image: none !important;
+  overflow: hidden !important;
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+}
+
+.obs-live-root {
+  --obs-max-width: 420px;
+  --obs-pad: 20px;
+  --obs-author-size: 14px;
+  --obs-body-size: 17px;
+  --obs-gap: 10px;
+
+  position: fixed;
+  inset: 0;
+  padding: var(--obs-pad);
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  box-sizing: border-box;
+  font-family: "Noto Sans JP", sans-serif;
+}
+
+.obs-live-root[data-anchor='bottom-left'] {
+  justify-content: flex-end;
+  align-items: flex-start;
+}
+.obs-live-root[data-anchor='bottom-right'] {
+  justify-content: flex-end;
+  align-items: flex-end;
+}
+.obs-live-root[data-anchor='top-left'] {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.obs-live-root[data-anchor='top-right'] {
+  justify-content: flex-start;
+  align-items: flex-end;
+}
+
+.obs-live-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 9999px;
+  padding: 5px 14px;
+  margin-bottom: var(--obs-gap);
+  background: rgba(18, 56, 32, 0.84);
+  border: 2px solid rgba(133, 200, 80, 0.85);
+  color: #FBF7EE;
+  font-size: 12px;
+  font-weight: 900;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38);
+}
+
+.obs-live-stream {
+  width: 100%;
+  max-width: var(--obs-max-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--obs-gap);
+}
+
+@keyframes obsItemSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.obs-live-card {
+  border-radius: 16px;
+  padding: 10px 14px;
+  background: rgba(24, 21, 18, 0.82);
+  border: 2px solid rgba(220, 202, 176, 0.72);
+  color: #FBF7EE;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  animation: obsItemSlideIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.obs-live-card--action {
+  background: rgba(18, 56, 32, 0.88);
+  border-color: #85C850;
+}
+
+.obs-live-card--celebration {
+  background: linear-gradient(135deg, rgba(120, 74, 12, 0.92) 0%, rgba(27, 77, 46, 0.92) 100%);
+  border-color: #FACC15;
+  box-shadow: 0 8px 24px rgba(250, 204, 21, 0.35);
+}
+
+.obs-live-author-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+  font-size: var(--obs-author-size);
+  font-weight: 900;
+  line-height: 1.25;
+}
+
+.obs-live-badge {
+  border-radius: 9999px;
+  padding: 1px 7px;
+  font-size: 10px;
+  font-weight: 900;
+  background: rgba(133, 200, 80, 0.25);
+  border: 1px solid rgba(133, 200, 80, 0.75);
+  color: #D9F99D;
+}
+
+.obs-live-body {
+  font-size: var(--obs-body-size);
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.obs-live-error-box {
+  border-radius: 14px;
+  padding: 10px 16px;
+  background: rgba(40, 16, 16, 0.82);
+  border: 2px solid rgba(248, 113, 113, 0.75);
+  color: #FEE2E2;
+  font-size: 13px;
+  font-weight: 700;
+}

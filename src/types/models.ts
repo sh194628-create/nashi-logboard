@@ -133,6 +133,7 @@ export interface PortalSummaryPayload {
     avatar_url: string | null;
     logboard_level?: number;
     arcade_level?: number;
+    live_level?: number;
     equipped_cosmetics?: EquippedCosmetics;
   };
   overall_rank?: number;
@@ -201,6 +202,8 @@ export interface ArcadeSubmitResult {
   arcade_xp: number;
 }
 
+export type LogboardViewMode = 'normal' | 'setlog' | 'twitter';
+
 export interface DraftPost {
   post_type: PostType;
   body_text: string;
@@ -212,6 +215,55 @@ export interface DraftPost {
   file?: File;
   previewUrl?: string;
   usedPens?: string[];
+  boardMode?: LogboardViewMode;
+  capturedAtIso?: string;
+  capturedTimeLabel?: string;
+  replyToPostId?: string;
+  replyToAuthor?: string;
+  returnToMode?: LogboardViewMode;
+}
+
+export interface SetlogMemberSummary {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  level: number;
+  equipped_cosmetics?: EquippedCosmetics;
+}
+
+export interface SetlogSlotMemo {
+  id: string;
+  user_id: string;
+  setlog_day_jst: string;
+  slot_hour: number;
+  memo_text: string;
+  updated_at: string;
+}
+
+export type SetlogStampId = 'clap' | 'pear' | 'sparkle' | 'coffee' | 'zzz_moon' | 'fire';
+
+export interface SetlogInteractionItem {
+  id: string;
+  target_user_id: string;
+  setlog_day_jst: string;
+  slot_hour: number;
+  actor_user_id: string;
+  actor_name: string;
+  actor_avatar_url: string | null;
+  kind: 'stamp' | 'comment';
+  stamp_id: SetlogStampId | null;
+  comment_text: string;
+  created_at: string;
+}
+
+export interface SetlogTimetablePayload {
+  day_jst: string;
+  today_day_jst: string;
+  current_slot_hour: number;
+  members: SetlogMemberSummary[];
+  posts: BoardPost[];
+  memos: SetlogSlotMemo[];
+  interactions: SetlogInteractionItem[];
 }
 
 export interface PostRewards {

@@ -161,12 +161,16 @@ export function createFooterBar(callbacks: {
       );
       decoControls.appendChild(decoSelectEl);
 
+      const maxEditChars =
+        draft.boardMode === 'twitter'
+          ? GAME_CONFIG.limits.textMaxChars
+          : GAME_CONFIG.limits.captionMaxChars;
       captionInputEl = el('input', {
         className:
           'rounded-lg border border-beige-300 bg-white px-2.5 py-1 text-xs text-beige-900 w-40 sm:w-52',
         attrs: {
           type: 'text',
-          maxlength: String(GAME_CONFIG.limits.captionMaxChars * 4),
+          maxlength: String(maxEditChars * 4),
           placeholder: 'ひとこと編集（任意）',
           value: draft.body_text,
         },

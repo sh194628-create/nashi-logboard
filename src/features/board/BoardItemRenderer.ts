@@ -46,10 +46,26 @@ function applyStickyPattern(card: HTMLElement, pattern: string | undefined): voi
   }
 }
 
+interface CardModeBadgeOptions {
+  capturedTimeLabel?: string | null;
+  replyToAuthor?: string | null;
+}
+
+function createReplyBadgeEl(replyToAuthor?: string | null): HTMLElement | null {
+  const clean = (replyToAuthor ?? '').trim();
+  if (!clean) return null;
+  const shortName = [...clean].slice(0, 12).join('');
+  return el('span', {
+    className: 'twitter-reply-badge',
+    text: `↩ ${shortName}`,
+  });
+}
+
 function buildTextNode(
   bodyText: string,
   sizeTier: 'sm' | 'md' | 'lg',
   decoId: string,
+  badgeOpts?: CardModeBadgeOptions,
 ): HTMLElement {
   const spec = GAME_CONFIG.sizeSpecs.text[sizeTier] ?? GAME_CONFIG.sizeSpecs.text.md;
   const deco =
@@ -57,7 +73,7 @@ function buildTextNode(
     GAME_CONFIG.decorations.sticky[0];
 
   const card = el('div', {
-    className: `sticky-card ${deco.styleClass}`,
+    className: `sticky-card relative ${deco.styleClass}`,
     text: bodyText,
   });
   card.style.backgroundColor = deco.bg;
@@ -69,6 +85,11 @@ function buildTextNode(
   card.style.maxWidth = `${spec.maxWidth}px`;
   card.style.minWidth = `${Math.round(spec.maxWidth * 0.55)}px`;
   card.style.padding = `${spec.padding}px`;
+
+  const replyBadge = createReplyBadgeEl(badgeOpts?.replyToAuthor);
+  if (replyBadge) {
+    card.appendChild(replyBadge);
+  }
   return card;
 }
 
@@ -78,6 +99,7 @@ function buildImageNode(
   sizeTier: 'sm' | 'md' | 'lg',
   decoId: string,
   onImageError?: () => void,
+  badgeOpts?: CardModeBadgeOptions,
 ): HTMLElement {
   const spec = GAME_CONFIG.sizeSpecs.media[sizeTier] ?? GAME_CONFIG.sizeSpecs.media.md;
   const frame =
@@ -105,6 +127,13 @@ function buildImageNode(
     wrapper.appendChild(tape);
   }
 
+  const replyBadge = createReplyBadgeEl(badgeOpts?.replyToAuthor);
+  if (replyBadge) {
+    wrapper.appendChild(replyBadge);
+  }
+
+  const photoBox = el('div', { className: 'relative w-full' });
+
   if (imageUrl) {
     const img = el('img', {
       attrs: {
@@ -118,15 +147,26 @@ function buildImageNode(
     if (onImageError) {
       img.addEventListener('error', onImageError, { once: true });
     }
-    wrapper.appendChild(img);
+    photoBox.appendChild(img);
   } else {
     const placeholder = el('div', {
       className:
         'w-full aspect-square bg-beige-200 rounded flex items-center justify-center text-beige-700 text-sm font-bold',
       text: '画像読み込み中',
     });
-    wrapper.appendChild(placeholder);
+    photoBox.appendChild(placeholder);
   }
+
+  if (badgeOpts?.capturedTimeLabel) {
+    photoBox.appendChild(
+      el('span', {
+        className: 'setlog-time-badge',
+        text: badgeOpts.capturedTimeLabel,
+      }),
+    );
+  }
+
+  wrapper.appendChild(photoBox);
 
   const trimmed = caption.trim();
   if (trimmed) {
@@ -175,11 +215,22 @@ function buildDrawNode(
 
 export function populateDraftInnerContent(container: HTMLElement, draft: DraftPost): void {
   clearChildren(container);
+  const badgeOpts: CardModeBadgeOptions = {
+    capturedTimeLabel: draft.boardMode === 'setlog' ? draft.capturedTimeLabel ?? null : null,
+    replyToAuthor: draft.replyToAuthor ?? null,
+  };
   if (draft.post_type === 'text') {
-    container.appendChild(buildTextNode(draft.body_text, draft.size_tier, draft.deco_id));
+    container.appendChild(buildTextNode(draft.body_text, draft.size_tier, draft.deco_id, badgeOpts));
   } else if (draft.post_type === 'image') {
     container.appendChild(
-      buildImageNode(draft.previewUrl ?? null, draft.body_text, draft.size_tier, draft.deco_id),
+      buildImageNode(
+        draft.previewUrl ?? null,
+        draft.body_text,
+        draft.size_tier,
+        draft.deco_id,
+        undefined,
+        badgeOpts,
+      ),
     );
   } else {
     container.appendChild(
@@ -210,8 +261,17 @@ export function renderCommittedPostElement(
   item.style.zIndex = String(post.z_index);
   item.style.setProperty('--post-rot', `${post.rotation}deg`);
 
+  const badgeOpts: CardModeBadgeOptions = {
+    capturedTimeLabel:
+      post.meta?.board_mode === 'setlog' && typeof post.meta?.captured_time_label === 'string'
+        ? post.meta.captured_time_label
+        : null,
+    replyToAuthor:
+      typeof post.meta?.reply_to_author === 'string' ? post.meta.reply_to_author : null,
+  };
+
   if (post.post_type === 'text') {
-    item.appendChild(buildTextNode(post.body_text, post.size_tier, post.deco_id));
+    item.appendChild(buildTextNode(post.body_text, post.size_tier, post.deco_id, badgeOpts));
   } else if (post.post_type === 'image') {
     item.appendChild(
       buildImageNode(
@@ -220,6 +280,7 @@ export function renderCommittedPostElement(
         post.size_tier,
         post.deco_id,
         () => onImageError(post),
+        badgeOpts,
       ),
     );
   } else {

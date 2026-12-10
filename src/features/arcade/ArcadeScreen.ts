@@ -2,13 +2,17 @@
 // 梨Arcade ロビー画面（3台筐体ロビー・Lv1〜100報酬着せ替え導線・複数モード別ランキング・遅延ゲーム起動）
 
 import { ApiError } from '../../api/edgeApi';
+import {
+  fetchActiveArcadeSessions,
+  subscribeArcadeLobbySessions,
+  type ActiveArcadeLiveSession,
+} from '../../api/arcadeSpectateApi';
 import { fetchArcadeDashboard } from '../../api/portalArcadeApi';
 import {
   ARCADE_CONFIG,
   getArcadeLevelProgressPercent,
   getArcadeNextLevelThreshold,
 } from '../../config/arcadeConfig';
-import type { NashiAppId } from '../../config/apps';
 import { ENV } from '../../config/env';
 import {
   getCachedCosmetics,
@@ -36,6 +40,7 @@ import {
   type ArcadeGameInstance,
 } from './games';
 import type { CabinetPreviewController } from './previews/SlopeCabinetPreview';
+import { openArcadeSpectatorModal } from './spectate/SpectatorModal';
 
 const ECO_STORAGE_KEY = 'nashi_arcade_eco_v1';
 
@@ -51,7 +56,7 @@ function getInitialEcoPreference(): boolean {
 }
 
 export interface ArcadeScreenCallbacks {
-  onNavigateApp: (appId: NashiAppId) => void;
+  onBackToPortal: () => void;
   onAuthError: (err: ApiError) => void;
 }
 
@@ -77,6 +82,10 @@ export function mountArcadeScreen(
   }
 
   let activeGame: ArcadeGameInstance | null = null;
+  let activeLiveSessions: ActiveArcadeLiveSession[] = [];
+  const livePlayersSlotEl = el('section', {
+    className: 'rounded-2xl bg-[#0A1811]/90 border border-[#2F633E] p-3.5 flex flex-col gap-2.5',
+  });
 
   const activePreviews = new Map<
     HTMLCanvasElement,
@@ -132,6 +141,131 @@ export function mountArcadeScreen(
     }
   };
   reducedMotionQuery?.addEventListener?.('change', onReducedMotionChange);
+
+  const renderLivePlayersSlot = () => {
+    clearChildren(livePlayersSlotEl);
+    const myId = dashboard?.me.user_id ?? getState().me?.user_id ?? '';
+    const watchable = activeLiveSessions;
+
+    const refreshLiveBtn = el('button', {
+      className: 'arcade-nav-btn text-[11px] px-2.5 py-1',
+      text: '↻ 更新',
+      attrs: { type: 'button' },
+    });
+    refreshLiveBtn.addEventListener('click', () => void refreshLiveSessions());
+
+    livePlayersSlotEl.appendChild(
+      el('div', {
+        className: 'flex items-center justify-between gap-2 flex-wrap',
+        children: [
+          el('div', {
+            className: 'flex items-center gap-2',
+            children: [
+              el('span', {
+                className:
+                  watchable.length > 0
+                    ? 'w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse inline-block'
+                    : 'w-2.5 h-2.5 rounded-full bg-[#44684E] inline-block',
+              }),
+              el('h2', {
+                className: 'text-xs sm:text-sm font-black text-[#E8FFAE]',
+                text: `👀 現在プレイ中のメンバー（リアルタイム観戦：${watchable.length}人）`,
+              }),
+            ],
+          }),
+          refreshLiveBtn,
+        ],
+      }),
+    );
+
+    if (watchable.length === 0) {
+      livePlayersSlotEl.appendChild(
+        el('p', {
+          className: 'text-xs font-bold text-[#89B596] py-1',
+          text: '現在プレイ中のメンバーはいません。誰かがゲームを始めるとここからリアルタイム観戦＆応援スタンプ送信ができます！',
+        }),
+      );
+      return;
+    }
+
+    const listGrid = el('div', {
+      className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2',
+    });
+
+    for (const sess of watchable) {
+      const isMe = sess.user_id === myId;
+      const watchBtn = el('button', {
+        className:
+          'rounded-xl bg-[#2E723C] hover:bg-[#3A8C4A] border border-[#85C850] text-white px-3 py-1.5 text-xs font-black shrink-0 transition disabled:opacity-45',
+        text: isMe ? '自分' : '👀 観戦する',
+        attrs: { type: 'button' },
+      });
+      if (isMe) {
+        watchBtn.disabled = true;
+      } else {
+        watchBtn.addEventListener('click', () => {
+          openArcadeSpectatorModal({
+            target: sess,
+            myUserId: myId,
+          });
+        });
+      }
+
+      listGrid.appendChild(
+        el('div', {
+          className:
+            'rounded-xl bg-[#0D2116] border border-[#356D46] px-3 py-2.5 flex items-center justify-between gap-2',
+          children: [
+            el('div', {
+              className: 'flex items-center gap-2.5 min-w-0',
+              children: [
+                renderUserAvatar(
+                  sess.display_name,
+                  sess.avatar_url,
+                  'w-8 h-8 text-xs',
+                  sess.equipped_cosmetics,
+                ),
+                el('div', {
+                  className: 'min-w-0 flex flex-col gap-0.5',
+                  children: [
+                    renderStyledDisplayName(
+                      sess.display_name,
+                      sess.equipped_cosmetics,
+                      'text-xs font-black text-white truncate',
+                    ),
+                    el('span', {
+                      className: 'text-[11px] font-bold text-[#C7F99B] truncate tabular-nums',
+                      text: `${sess.game_title}${sess.score_label ? ` ｜ ${sess.score_label}` : ''}`,
+                    }),
+                  ],
+                }),
+              ],
+            }),
+            watchBtn,
+          ],
+        }),
+      );
+    }
+
+    livePlayersSlotEl.appendChild(listGrid);
+  };
+
+  const refreshLiveSessions = async () => {
+    if (unmounted || activeGame) return;
+    try {
+      const list = await fetchActiveArcadeSessions();
+      if (unmounted) return;
+      activeLiveSessions = list;
+      renderLivePlayersSlot();
+    } catch {
+      // 0019マイグレーション未適用時も安全に空リスト表示を維持
+      renderLivePlayersSlot();
+    }
+  };
+
+  const lobbySessionsSub = subscribeArcadeLobbySessions(() => {
+    void refreshLiveSessions();
+  });
 
   const loadLobbyOnce = async () => {
     loading = true;
@@ -222,6 +356,7 @@ export function mountArcadeScreen(
         onExitToLobby: () => {
           destroyActiveGame();
           renderLobby();
+          void refreshLiveSessions();
         },
         onAuthError: (err) => {
           destroyActiveGame();
@@ -484,17 +619,10 @@ export function mountArcadeScreen(
 
     const portalBackBtn = el('button', {
       className: 'arcade-nav-btn',
-      text: '🍐 梨Portalへ',
-      attrs: { type: 'button' },
+      text: '🍐 梨Portalへ戻る',
+      attrs: { type: 'button', title: '梨Portal（中継ハブ）へ戻る' },
     });
-    portalBackBtn.addEventListener('click', () => callbacks.onNavigateApp('portal'));
-
-    const logboardBtn = el('button', {
-      className: 'arcade-nav-btn',
-      text: '📌 梨LogBoardへ',
-      attrs: { type: 'button' },
-    });
-    logboardBtn.addEventListener('click', () => callbacks.onNavigateApp('logboard'));
+    portalBackBtn.addEventListener('click', () => callbacks.onBackToPortal());
 
     const rewardsBtn = el('button', {
       className: 'arcade-nav-btn',
@@ -570,7 +698,7 @@ export function mountArcadeScreen(
         }),
         el('nav', {
           className: 'flex items-center gap-1.5 flex-wrap',
-          children: [portalBackBtn, logboardBtn, rewardsBtn, ecoBtn, changelogBtn],
+          children: [portalBackBtn, rewardsBtn, ecoBtn, changelogBtn],
         }),
       ],
     });
@@ -839,6 +967,7 @@ export function mountArcadeScreen(
         'relative z-10 w-full max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-16 flex flex-col gap-5',
       children: [
         statusBanner,
+        livePlayersSlotEl,
         loadError
           ? el('div', {
               className:
@@ -867,9 +996,11 @@ export function mountArcadeScreen(
     root.appendChild(header);
     root.appendChild(mainWrap);
 
+    renderLivePlayersSlot();
     syncAllPreviewsPowerState();
   };
 
+  void refreshLiveSessions();
   if (initialDashboard) {
     renderLobby();
   } else {
@@ -879,6 +1010,7 @@ export function mountArcadeScreen(
   return {
     unmount: () => {
       unmounted = true;
+      lobbySessionsSub.stop();
       document.removeEventListener('visibilitychange', onVisibilityChange);
       reducedMotionQuery?.removeEventListener?.('change', onReducedMotionChange);
       cleanupPreviews();

@@ -38,6 +38,8 @@ import { launchConfetti, showToast } from '../../../layout/ToastAndConfetti';
 import { openLevelUpRewardsModal } from '../../../rewards/RewardsModal';
 import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { SlopeAudio } from '../slope/SlopeAudio';
+import { createPlayerWatchBroadcaster } from '../../../../api/arcadeSpectateApi';
+import { createPlayerReactionBar } from '../../spectate/PlayerReactionBar';
 
 const DRAW_W = 400;
 const DRAW_H = 240;
@@ -159,6 +161,13 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
   const myUserId = ctx.myUserId || getState().me?.user_id || '';
   const maxUnlockLevel = Math.max(ctx.logboardLevel ?? 1, ctx.initialArcadeLevel ?? 1);
+
+  const reactionBar = createPlayerReactionBar();
+  const watchBroadcaster = createPlayerWatchBroadcaster({
+    myUserId,
+    onReaction: (ev) => reactionBar.pushReaction(ev),
+    onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
+  });
 
   let availableGenres: string[] = [...DEFAULT_GENRES];
   let lobbyRooms: IcchiLobbyRoomItem[] = [];
@@ -861,6 +870,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         el('div', {
           className: 'flex items-center gap-2',
           children: [
+            reactionBar.toggleBtnEl,
             el('span', {
               className: 'hidden sm:inline text-xs font-bold text-[#9BC6A5] truncate max-w-[180px]',
               text: rm.room_title,
@@ -1673,7 +1683,31 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       );
     }
 
+    watchBroadcaster.publishState(
+      {
+        kind: 'icchi',
+        roomTitle: rm.room_title,
+        status: rm.status,
+        roundNumber: rm.round_number,
+        clearCount: rm.clear_count,
+        streakCount: rm.streak_count,
+        promptGenre: rm.current_prompt_genre,
+        promptText: rm.current_prompt_text,
+        playerCount: rm.player_count,
+        answeredCount: rm.answered_count,
+        lastJudgment: rm.last_judgment,
+      },
+      {
+        gameId: 'icchi_owarematen',
+        gameTitle: '一致するまで終われまテン',
+        status: 'playing',
+        scoreLabel: `第${rm.round_number}問 / 一致${rm.clear_count}`,
+        stageLabel: rm.room_title,
+      },
+    );
+
     stageEl.appendChild(topHud);
+    stageEl.appendChild(reactionBar.outerBarEl);
     stageEl.appendChild(body);
   }
 
@@ -1682,6 +1716,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   return {
     unmount: () => {
       destroyed = true;
+      watchBroadcaster.stop();
+      reactionBar.destroy();
       window.clearInterval(timerInterval);
       window.clearInterval(backupSyncInterval);
       stopRealtime();

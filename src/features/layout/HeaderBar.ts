@@ -26,16 +26,16 @@ export function renderHeaderBar(params: {
   const portalBtn = el('button', {
     className:
       'rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 py-1.5 text-xs font-black text-nashi-800 transition flex items-center gap-1',
-    text: '🍐 梨Portal',
-    attrs: { type: 'button', title: '梨Portal（システム切替・レベル確認）を開く' },
+    text: '🍐 梨Portalへ戻る',
+    attrs: { type: 'button', title: '梨Portal（システム切替・レベル確認）へ戻る' },
   });
   portalBtn.addEventListener('click', params.onOpenPortal);
 
   const mobilePortalBtn = el('button', {
     className:
-      'rounded-xl bg-nashi-100 border border-nashi-300 px-2 py-1 text-xs font-black text-nashi-800 transition',
-    text: '🍐',
-    attrs: { type: 'button', title: '梨Portalを開く', 'aria-label': '梨Portalを開く' },
+      'rounded-xl bg-nashi-100 border border-nashi-300 px-2.5 py-1 text-[11px] font-black text-nashi-800 transition',
+    text: '🍐 Portalへ',
+    attrs: { type: 'button', title: '梨Portalへ戻る', 'aria-label': '梨Portalへ戻る' },
   });
   mobilePortalBtn.addEventListener('click', params.onOpenPortal);
 

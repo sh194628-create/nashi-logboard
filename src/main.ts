@@ -1,3 +1,6 @@
+import '@fontsource/noto-sans-jp/400.css';
+import '@fontsource/noto-sans-jp/700.css';
+import '@fontsource/noto-sans-jp/900.css';
 import './styles/main.css';
 import './styles/portal-arcade.css';
 import {
@@ -34,6 +37,7 @@ import type {
   PortalSummaryPayload,
 } from './types/models';
 import { clearChildren, el } from './utils/dom';
+import { ensureBoardFontReady } from './utils/fonts';
 import { getTheme, initTheme, toggleTheme } from './utils/theme';
 import { renderLoginGate } from './features/auth/LoginGate';
 import { createBoardCanvas, type BoardCanvasController } from './features/board/BoardCanvas';
@@ -53,6 +57,16 @@ import { openMobileDrawer } from './features/layout/MobileDrawer';
 import { launchConfetti, showToast } from './features/layout/ToastAndConfetti';
 import { openLevelUpRewardsModal, openRewardsModal } from './features/rewards/RewardsModal';
 import { getCachedCosmetics, setCachedCosmetics } from './config/rewards';
+import { computeSetlogLogicalContext } from './api/setlogApi';
+import { renderModeSwitcherBar } from './features/board-modes/ModeSwitcherBar';
+import {
+  createSetlogModeView,
+  type SetlogModeController,
+} from './features/board-modes/SetlogModeView';
+import {
+  createTwitterModeView,
+  type TwitterModeController,
+} from './features/board-modes/TwitterModeView';
 
 // 起動時に保存済みテーマ（ライト / ダーク）を即時適用
 initTheme();
@@ -63,24 +77,33 @@ captureUrlTargetBeforeAuth();
 const rootEl = document.getElementById('app')!;
 
 let activeApp: NashiAppId = 'logboard';
-let mountedSubScreen: { appId: 'portal' | 'arcade'; unmount: () => void } | null = null;
+let mountedSubScreen: { appId: 'portal' | 'arcade' | 'live'; unmount: () => void } | null = null;
+const IS_OBS_OVERLAY_BOOT =
+  new URLSearchParams(window.location.search).get('overlay') === 'live';
 let pendingInitialPortalSummary: PortalSummaryPayload | null = null;
 let pendingInitialArcadeDashboard: ArcadeDashboardPayload | null = null;
 let navigationSeq = 0;
 
 let boardCanvas: BoardCanvasController | null = null;
 let footerBar: FooterBarController | null = null;
+let setlogView: SetlogModeController | null = null;
+let twitterView: TwitterModeController | null = null;
 let realtimeHandle: BoardRealtimeHandle | null = null;
 let realtimeConnected = false;
 
 let shellMounted = false;
 let headerSlot: HTMLElement | null = null;
+let modeSwitcherSlot: HTMLElement | null = null;
+let normalModeColumnEl: HTMLElement | null = null;
+let setlogModeSlot: HTMLElement | null = null;
+let twitterModeSlot: HTMLElement | null = null;
 let topicSlot: HTMLElement | null = null;
 let storageAlertSlot: HTMLElement | null = null;
 let inspectSlot: HTMLElement | null = null;
 let sidebarSlot: HTMLElement | null = null;
 
 let prevHeaderKey = '';
+let prevModeSwitcherKey = '';
 let prevTopicKey = '';
 let prevStorageAlertKey = '';
 let prevInspectKey = '';
@@ -125,14 +148,27 @@ function destroyAuthenticatedShell(): void {
     boardCanvas.destroy();
     boardCanvas = null;
   }
+  if (setlogView) {
+    setlogView.destroy();
+    setlogView = null;
+  }
+  if (twitterView) {
+    twitterView.destroy();
+    twitterView = null;
+  }
   footerBar = null;
   shellMounted = false;
   headerSlot = null;
+  modeSwitcherSlot = null;
+  normalModeColumnEl = null;
+  setlogModeSlot = null;
+  twitterModeSlot = null;
   topicSlot = null;
   storageAlertSlot = null;
   inspectSlot = null;
   sidebarSlot = null;
   prevHeaderKey = '';
+  prevModeSwitcherKey = '';
   prevTopicKey = '';
   prevStorageAlertKey = '';
   prevInspectKey = '';
@@ -285,7 +321,7 @@ async function authenticateAndEnterInitialApp(
   const runTargetFetch = async () => {
     if (targetApp === 'logboard') {
       setState({ auth: { status: 'loading', message: 'ボードを読み込んでいます...' } });
-      const data = await fetchBoardData();
+      const [data] = await Promise.all([fetchBoardData(), ensureBoardFontReady()]);
       activeApp = 'logboard';
       updateDocumentTitle('logboard');
       updateHistoryForApp('logboard', 'replace');
@@ -316,6 +352,31 @@ async function authenticateAndEnterInitialApp(
         activeApp = 'portal';
         updateDocumentTitle('portal');
         updateHistoryForApp('portal', 'replace');
+        hydrateBoardData(fallbackBoard);
+        return;
+      }
+    }
+
+    if (targetApp === 'live') {
+      setState({ auth: { status: 'loading', message: '梨Live を準備しています...' } });
+      try {
+        const summary = await fetchPortalSummary();
+        activeApp = 'live';
+        updateDocumentTitle('live');
+        updateHistoryForApp('live', 'replace');
+        setState({
+          auth: { status: 'authenticated' },
+          latestVersion: summary.latest_version || getState().latestVersion,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          throw err;
+        }
+        const fallbackBoard = await fetchBoardData();
+        activeApp = 'live';
+        updateDocumentTitle('live');
+        updateHistoryForApp('live', 'replace');
         hydrateBoardData(fallbackBoard);
         return;
       }
@@ -406,7 +467,7 @@ async function navigateToApp(
         renderLoginGate({ status: 'loading', message: '梨LogBoard を読み込んでいます...' }),
       );
       try {
-        const data = await fetchBoardData();
+        const [data] = await Promise.all([fetchBoardData(), ensureBoardFontReady()]);
         if (seq !== navigationSeq) return;
         hydrateBoardData(data);
         ensureRealtimeStarted();
@@ -456,18 +517,31 @@ async function navigateToApp(
     const handle = mod.mountArcadeScreen(
       rootEl,
       {
-        onNavigateApp: (target) => void navigateToApp(target, 'push'),
+        onBackToPortal: () => void navigateToApp('portal', 'push'),
         onAuthError: handleAuthError,
       },
       initDash,
     );
     mountedSubScreen = { appId: 'arcade', unmount: handle.unmount };
+    return;
+  }
+
+  if (nextApp === 'live') {
+    const mod = await import('./features/live/LiveScreen');
+    if (seq !== navigationSeq || getState().auth.status !== 'authenticated') return;
+    const handle = mod.mountLiveScreen(rootEl, {
+      onBackToPortal: () => void navigateToApp('portal', 'push'),
+      onAuthError: handleAuthError,
+      onLogout: () => void handleLogout(),
+    });
+    mountedSubScreen = { appId: 'live', unmount: handle.unmount };
   }
 }
 
 async function handleConfirmDraft(): Promise<void> {
   const st = getState();
   if (!st.draft || st.submitting) return;
+  const returnToMode = st.draft.returnToMode ?? 'normal';
   setState({ submitting: true });
 
   try {
@@ -480,6 +554,7 @@ async function handleConfirmDraft(): Promise<void> {
     setState({
       draft: null,
       submitting: false,
+      boardViewMode: returnToMode,
       posts: [...st.posts, res.post],
       cooldownRemaining: res.rewards.cooldown_seconds,
       me: st.me
@@ -521,12 +596,24 @@ async function handleConfirmDraft(): Promise<void> {
       showToast(`ボードに貼りました！（+${res.rewards.post_xp}pt）`, 'success');
     }
 
+    if (returnToMode === 'setlog') {
+      setlogView?.reload();
+    }
+
     // ランキングと直近ログを最新化
     const refreshed = await fetchBoardData().catch(() => null);
     if (refreshed) hydrateBoardData(refreshed);
   } catch (err) {
     setState({ submitting: false });
     if (err instanceof ApiError) {
+      if (err.code === 'SETLOG_SLOT_ALREADY_POSTED') {
+        showToast('この時間帯枠はすでに撮影・投稿済みです（1時間枠につき1回まで）。', 'error');
+        return;
+      }
+      if (err.code === 'SETLOG_PAST_SLOT_FORBIDDEN') {
+        showToast('撮影から時間が経過しすぎたため時間枠が終了しました。もう一度撮影してください。', 'error');
+        return;
+      }
       if (err.code === 'COOLDOWN_ACTIVE') {
         const rem = Number(err.extra?.remaining_seconds ?? 60);
         setState({ cooldownRemaining: rem });
@@ -547,13 +634,15 @@ async function handleConfirmDraft(): Promise<void> {
 const startDraft = (draft: DraftPost) => {
   const current = getState().draft;
   if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
-  setState({ draft, inspectedPostId: null });
+  // セットログ・Twitterモードからの投稿も、必ず通常モードの1200x1200キャンバス上で手動配置して確定させる
+  setState({ draft, boardViewMode: 'normal', inspectedPostId: null });
 };
 
 const handleRefresh = async () => {
   try {
     const data = await fetchBoardData();
     hydrateBoardData(data);
+    setlogView?.reload();
     showToast('ボードを最新に更新しました。', 'info', 2000);
   } catch (err) {
     if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -605,6 +694,7 @@ function ensureAuthenticatedShell(): void {
   if (shellMounted) return;
 
   headerSlot = el('div', { className: 'shrink-0' });
+  modeSwitcherSlot = el('div', { className: 'w-full shrink-0' });
   topicSlot = el('div', { className: 'w-full shrink-0' });
   storageAlertSlot = el('div', { className: 'w-full shrink-0' });
   inspectSlot = el('div', { className: 'w-full shrink-0' });
@@ -661,15 +751,35 @@ function ensureAuthenticatedShell(): void {
     onConfirmDraft: () => void handleConfirmDraft(),
     onCancelDraft: () => {
       const cur = getState().draft;
+      const returnTo = cur?.returnToMode ?? 'normal';
       if (cur?.previewUrl) URL.revokeObjectURL(cur.previewUrl);
-      setState({ draft: null });
+      setState({ draft: null, boardViewMode: returnTo });
     },
+  });
+
+  normalModeColumnEl = el('div', {
+    className: 'flex-1 min-h-0 w-full flex flex-col items-center justify-between gap-1',
+    children: [topicSlot, boardCanvas.stageEl, inspectSlot],
+  });
+
+  setlogModeSlot = el('div', {
+    className: 'hidden flex-1 min-h-0 w-full flex flex-col overflow-hidden',
+  });
+
+  twitterModeSlot = el('div', {
+    className: 'hidden flex-1 min-h-0 w-full flex flex-col overflow-hidden',
   });
 
   const boardColumn = el('section', {
     className:
-      'flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between gap-1 px-1 sm:px-3 py-1',
-    children: [topicSlot, storageAlertSlot, boardCanvas.stageEl, inspectSlot],
+      'flex-1 min-w-0 min-h-0 flex flex-col items-center gap-1 px-1 sm:px-3 py-1 overflow-hidden',
+    children: [
+      modeSwitcherSlot,
+      storageAlertSlot,
+      normalModeColumnEl,
+      setlogModeSlot,
+      twitterModeSlot,
+    ],
   });
 
   const shell = el('div', {
@@ -677,7 +787,7 @@ function ensureAuthenticatedShell(): void {
     children: [
       headerSlot,
       el('div', {
-        className: 'flex-1 min-h-0 flex',
+        className: 'flex-1 min-h-0 flex overflow-hidden',
         children: [boardColumn, sidebarSlot],
       }),
       footerBar.footerEl,
@@ -690,6 +800,7 @@ function ensureAuthenticatedShell(): void {
 }
 
 function renderApp(): void {
+  if (IS_OBS_OVERLAY_BOOT) return;
   const st = getState();
 
   // 未認証・検証中・403拒否時はログインゲートのみ描画（いかなるシステムDOMも生成しない）
@@ -754,7 +865,6 @@ function renderApp(): void {
             sidebarTab: cur.sidebarTab,
             rankingTab: cur.rankingTab,
             onOpenPortal: () => void navigateToApp('portal', 'push'),
-            onOpenArcade: () => void navigateToApp('arcade', 'push'),
             onOpenRewards: () => openLogboardRewardsModal(),
             onToggleTheme: handleToggleTheme,
             onChangeSidebarTab: (tab) => setState({ sidebarTab: tab }),
@@ -774,7 +884,79 @@ function renderApp(): void {
     );
   }
 
-  // 2. 今日のお題＆容量警告バナー差分更新
+  // 2. 3モード切替バー（通常モード / セットログ / Twitterモード）＆手動配置案内
+  const effectiveMode = st.draft ? 'normal' : st.boardViewMode;
+  const logicalToday = computeSetlogLogicalContext().dayJst;
+  const setlogTodayCount = st.posts.filter(
+    (p) => p.meta?.board_mode === 'setlog' && p.meta?.setlog_day_jst === logicalToday,
+  ).length;
+  const twitterCount = st.posts.filter((p) => p.meta?.board_mode === 'twitter').length;
+  const switcherKey = `${effectiveMode}|${Boolean(st.draft)}|${st.draft?.boardMode ?? ''}|${st.draft?.capturedTimeLabel ?? ''}|${st.draft?.replyToAuthor ?? ''}|${st.posts.length}|${setlogTodayCount}|${twitterCount}`;
+  if (modeSwitcherSlot && switcherKey !== prevModeSwitcherKey) {
+    prevModeSwitcherKey = switcherKey;
+    clearChildren(modeSwitcherSlot);
+    modeSwitcherSlot.appendChild(
+      renderModeSwitcherBar({
+        activeMode: effectiveMode,
+        draft: st.draft,
+        totalCount: st.posts.length,
+        setlogTodayCount,
+        twitterCount,
+        onSelectMode: (nextMode) => setState({ boardViewMode: nextMode, inspectedPostId: null }),
+      }),
+    );
+  }
+
+  // モード別メイン表示切替（仮配置中は必ず通常ボード＋下部配置ツールバーを表示）
+  const showNormal = effectiveMode === 'normal';
+  const showSetlog = effectiveMode === 'setlog';
+  const showTwitter = effectiveMode === 'twitter';
+
+  normalModeColumnEl?.classList.toggle('hidden', !showNormal);
+  setlogModeSlot?.classList.toggle('hidden', !showSetlog);
+  twitterModeSlot?.classList.toggle('hidden', !showTwitter);
+  footerBar?.footerEl.classList.toggle('hidden', !showNormal);
+
+  if (showSetlog && setlogModeSlot) {
+    if (!setlogView) {
+      setlogView = createSetlogModeView({
+        me,
+        initialBoardPosts: st.posts,
+        cooldownRemaining: st.cooldownRemaining,
+        onStartBoardPlacement: startDraft,
+        onLocateOnBoard: (postId) =>
+          setState({ boardViewMode: 'normal', inspectedPostId: postId }),
+        onAuthError: handleAuthError,
+      });
+      clearChildren(setlogModeSlot);
+      setlogModeSlot.appendChild(setlogView.rootEl);
+    } else {
+      setlogView.syncFromBoardPosts(st.posts, me, st.cooldownRemaining);
+    }
+  }
+
+  if (showTwitter && twitterModeSlot) {
+    if (!twitterView) {
+      twitterView = createTwitterModeView({
+        me,
+        initialPosts: st.posts,
+        cooldownRemaining: st.cooldownRemaining,
+        onStartBoardPlacement: startDraft,
+        onLocateOnBoard: (postId) =>
+          setState({ boardViewMode: 'normal', inspectedPostId: postId }),
+      });
+      clearChildren(twitterModeSlot);
+      twitterModeSlot.appendChild(twitterView.rootEl);
+    } else {
+      twitterView.update({
+        posts: st.posts,
+        me,
+        cooldownRemaining: st.cooldownRemaining,
+      });
+    }
+  }
+
+  // 2b. 今日のお題＆容量警告バナー差分更新
   const topicKey = st.todayTopic ? `${st.todayTopic.date_jst}|${st.todayTopic.text}` : '';
   if (topicSlot && topicKey !== prevTopicKey) {
     prevTopicKey = topicKey;
@@ -864,6 +1046,16 @@ async function bootstrap(): Promise<void> {
   }
 
   const searchParams = new URLSearchParams(window.location.search);
+
+  // 例外ルート: OBS等配信ソフト向け透過オーバーレイ (?overlay=live&token=...)
+  // ログイン不要・256bit暗号トークン検証のみで閲覧専用データのみを描画し、他のいかなるコンテンツデータも取得しない
+  if (searchParams.get('overlay') === 'live') {
+    const overlayToken = searchParams.get('token') ?? '';
+    const mod = await import('./features/live/overlay/LiveOverlayScreen');
+    mod.mountLiveOverlayScreen(rootEl, overlayToken);
+    return;
+  }
+
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const oauthError =
     searchParams.get('error_description') ||

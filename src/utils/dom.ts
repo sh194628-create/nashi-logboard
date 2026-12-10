@@ -30,7 +30,34 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-export function clearChildren(node: HTMLElement): void {
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export function svgEl<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  options?: {
+    className?: string;
+    attrs?: Record<string, string>;
+    children?: Array<SVGElement | null | undefined | false>;
+  },
+): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NS, tag);
+  if (options?.className) {
+    node.setAttribute('class', options.className);
+  }
+  if (options?.attrs) {
+    for (const [k, v] of Object.entries(options.attrs)) {
+      node.setAttribute(k, v);
+    }
+  }
+  if (options?.children) {
+    for (const child of options.children) {
+      if (child) node.appendChild(child);
+    }
+  }
+  return node;
+}
+
+export function clearChildren(node: Element): void {
   while (node.firstChild) {
     node.removeChild(node.firstChild);
   }

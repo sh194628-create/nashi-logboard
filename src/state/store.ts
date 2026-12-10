@@ -3,6 +3,7 @@ import type {
   BoardDataPayload,
   BoardPost,
   DraftPost,
+  LogboardViewMode,
   RankingsPayload,
   RecentLogItem,
   StorageUsageInfo,
@@ -29,6 +30,7 @@ export interface AppState {
   latestVersion: string;
   inspectedPostId: string | null;
   draft: DraftPost | null;
+  boardViewMode: LogboardViewMode;
   sidebarTab: SidebarTab;
   rankingTab: RankingTab;
   cooldownRemaining: number;
@@ -52,6 +54,7 @@ const initialState: AppState = {
   latestVersion: DISPLAY_VERSION,
   inspectedPostId: null,
   draft: null,
+  boardViewMode: 'normal',
   sidebarTab: 'logs',
   rankingTab: 'total_xp',
   cooldownRemaining: 0,

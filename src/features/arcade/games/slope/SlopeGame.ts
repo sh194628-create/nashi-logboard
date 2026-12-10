@@ -16,6 +16,8 @@ import { openLevelUpRewardsModal } from '../../../rewards/RewardsModal';
 import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { SlopeAudio } from './SlopeAudio';
 import { SlopeCourseGenerator, type CourseSegment } from './SlopeCourseGenerator';
+import { createPlayerWatchBroadcaster } from '../../../../api/arcadeSpectateApi';
+import { createPlayerReactionBar } from '../../spectate/PlayerReactionBar';
 
 const GAME_ID = 'slope_nashi';
 const FIXED_DT = 1 / 120; // 120Hz固定物理ステップ
@@ -106,23 +108,36 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   });
   exitBtn.addEventListener('click', () => ctx.onExitToLobby());
 
+  const reactionBar = createPlayerReactionBar();
+  const watchBroadcaster = createPlayerWatchBroadcaster({
+    myUserId: ctx.myUserId ?? '',
+    onReaction: (ev) => reactionBar.pushReaction(ev),
+    onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
+  });
+
   const hudEl = el('div', {
-    className: 'slope-hud',
+    className: 'slope-hud flex-col gap-1',
     children: [
       el('div', {
-        className: 'slope-pill flex flex-col gap-0.5',
+        className: 'w-full flex items-start justify-between gap-2',
         children: [
-          scoreValueEl,
           el('div', {
-            className: 'flex items-center gap-2.5 mt-0.5',
-            children: [bestValueEl, speedValueEl],
+            className: 'slope-pill flex flex-col gap-0.5',
+            children: [
+              scoreValueEl,
+              el('div', {
+                className: 'flex items-center gap-2.5 mt-0.5',
+                children: [bestValueEl, speedValueEl],
+              }),
+            ],
+          }),
+          el('div', {
+            className: 'flex items-center gap-1.5 flex-wrap justify-end',
+            children: [reactionBar.toggleBtnEl, muteBtn, pauseBtn, exitBtn],
           }),
         ],
       }),
-      el('div', {
-        className: 'flex items-center gap-1.5 flex-wrap justify-end',
-        children: [muteBtn, pauseBtn, exitBtn],
-      }),
+      reactionBar.outerBarEl,
     ],
   });
 
@@ -1142,6 +1157,50 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         accumulator -= FIXED_DT;
       }
       updateCameraAndHud(clampedDt);
+
+      const courseSnap = course.getSpectatorSnapshot(ballZ);
+      watchBroadcaster.publishState(
+        {
+          kind: 'slope',
+          playState,
+          distanceMeters: Math.floor(maxDistanceMeters),
+          speed: Math.round(vz + boostBonusSpeed),
+          ballX: Math.round(ballX * 100) / 100,
+          ballY: Math.round(ballY * 100) / 100,
+          ballZ: Math.round(ballZ * 100) / 100,
+          ballColor: skinReward?.coreColor || '#8fd14f',
+          ...courseSnap,
+        },
+        {
+          gameId: GAME_ID,
+          gameTitle: 'タマコロ',
+          status: 'playing',
+          scoreLabel: `${Math.floor(maxDistanceMeters)}m`,
+          stageLabel: `SPD ${Math.round(vz + boostBonusSpeed)}`,
+        },
+      );
+    } else if (playState === 'paused') {
+      const courseSnap = course.getSpectatorSnapshot(ballZ);
+      watchBroadcaster.publishState(
+        {
+          kind: 'slope',
+          playState,
+          distanceMeters: Math.floor(maxDistanceMeters),
+          speed: Math.round(vz + boostBonusSpeed),
+          ballX: Math.round(ballX * 100) / 100,
+          ballY: Math.round(ballY * 100) / 100,
+          ballZ: Math.round(ballZ * 100) / 100,
+          ballColor: skinReward?.coreColor || '#8fd14f',
+          ...courseSnap,
+        },
+        {
+          gameId: GAME_ID,
+          gameTitle: 'タマコロ',
+          status: 'paused',
+          scoreLabel: `${Math.floor(maxDistanceMeters)}m`,
+          stageLabel: 'PAUSED',
+        },
+      );
     } else if (playState === 'ready') {
       // 待機画面でもボールをゆっくり自転させて3D感を演出
       ballGroup.rotation.y += clampedDt * 0.9;
@@ -1157,6 +1216,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   return {
     unmount: () => {
       destroyed = true;
+      watchBroadcaster.stop();
+      reactionBar.destroy();
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;

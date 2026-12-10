@@ -1,6 +1,7 @@
 import { GAME_CONFIG } from '../../config/gameConfig';
 import type { BoardPost, DraftPost } from '../../types/models';
-import { clearChildren, el } from '../../utils/dom';
+import { clearChildren, el, svgEl } from '../../utils/dom';
+import { ensureBoardFontReady } from '../../utils/fonts';
 import {
   populateDraftInnerContent,
   renderCommittedPostElement,
@@ -34,9 +35,33 @@ export function createBoardCanvas(callbacks: {
   });
   const canvasEl = el('div', { className: 'board-canvas' });
   const committedLayer = el('div', { className: 'board-layer' });
+  const guideLineEl = svgEl('line', {
+    attrs: {
+      x1: '0',
+      y1: '0',
+      x2: '0',
+      y2: '0',
+      stroke: '#F59E0B',
+      'stroke-width': '5',
+      'stroke-dasharray': '12 8',
+      'stroke-linecap': 'round',
+    },
+  });
+  const guideSvgEl = svgEl('svg', {
+    className: 'board-layer pointer-events-none hidden',
+    attrs: {
+      viewBox: '0 0 1200 1200',
+      width: '1200',
+      height: '1200',
+      'aria-hidden': 'true',
+    },
+    children: [guideLineEl],
+  });
+  guideSvgEl.style.zIndex = '999998';
   const draftLayer = el('div', { className: 'board-layer pointer-events-none' });
 
   canvasEl.appendChild(committedLayer);
+  canvasEl.appendChild(guideSvgEl);
   canvasEl.appendChild(draftLayer);
   viewportEl.appendChild(canvasEl);
   wrapperEl.appendChild(viewportEl);
@@ -85,6 +110,19 @@ export function createBoardCanvas(callbacks: {
   let activeDraftEl: HTMLElement | null = null;
   let currentDraftState: DraftPost | null = null;
   let prevDraftSignature = '';
+  let activeReplyParentCoords: { x: number; y: number } | null = null;
+
+  const syncReplyGuideLine = () => {
+    if (!currentDraftState || !activeReplyParentCoords) {
+      guideSvgEl.classList.add('hidden');
+      return;
+    }
+    guideLineEl.setAttribute('x1', String(activeReplyParentCoords.x));
+    guideLineEl.setAttribute('y1', String(activeReplyParentCoords.y));
+    guideLineEl.setAttribute('x2', String(currentDraftState.pos_x));
+    guideLineEl.setAttribute('y2', String(currentDraftState.pos_y));
+    guideSvgEl.classList.remove('hidden');
+  };
 
   const clampAndApplyViewport = () => {
     const w = wrapperEl.clientWidth || 1;
@@ -299,6 +337,9 @@ export function createBoardCanvas(callbacks: {
   ro.observe(wrapperEl);
   window.addEventListener('resize', syncScale);
   requestAnimationFrame(syncScale);
+  void ensureBoardFontReady().then(() => {
+    syncScale();
+  });
 
   const attachDraftDrag = (draftEl: HTMLElement) => {
     let dragging = false;
@@ -332,6 +373,7 @@ export function createBoardCanvas(callbacks: {
       currentDraftState.pos_y = nextY;
       draftEl.style.left = `${nextX}px`;
       draftEl.style.top = `${nextY}px`;
+      syncReplyGuideLine();
       callbacks.onDraftMove(nextX, nextY);
     });
 
@@ -361,8 +403,15 @@ export function createBoardCanvas(callbacks: {
       }
     }
 
+    const replyTargetId = draft?.replyToPostId ?? null;
+    activeReplyParentCoords = null;
+
     for (const post of posts) {
       const existing = nodeMap.get(post.id);
+      const isReplyTarget = Boolean(replyTargetId && post.id === replyTargetId);
+      if (isReplyTarget) {
+        activeReplyParentCoords = { x: post.pos_x, y: post.pos_y };
+      }
       if (!existing) {
         const node = renderCommittedPostElement(
           post,
@@ -377,6 +426,7 @@ export function createBoardCanvas(callbacks: {
             callbacks.onImageError(latest);
           },
         );
+        node.classList.toggle('is-reply-target', isReplyTarget);
         committedLayer.appendChild(node);
         nodeMap.set(post.id, { el: node, post });
       } else {
@@ -401,12 +451,14 @@ export function createBoardCanvas(callbacks: {
         }
         existing.post = post;
         existing.el.classList.toggle('is-inspected', post.id === inspectedPostId);
+        existing.el.classList.toggle('is-reply-target', isReplyTarget);
       }
     }
 
     // 仮配置モード突入時は自動で 100% 固定状態にリセット＆ズームUIを隠す
     currentDraftState = draft;
     if (!draft) {
+      guideSvgEl.classList.add('hidden');
       zoomControlsEl.classList.remove('hidden');
       if (activeDraftEl) {
         clearChildren(draftLayer);
@@ -424,7 +476,7 @@ export function createBoardCanvas(callbacks: {
     zoomControlsEl.classList.add('hidden');
 
     draftLayer.classList.remove('pointer-events-none');
-    const contentSig = `${draft.post_type}|${draft.size_tier}|${draft.deco_id}|${draft.body_text}|${draft.previewUrl ?? ''}`;
+    const contentSig = `${draft.post_type}|${draft.size_tier}|${draft.deco_id}|${draft.body_text}|${draft.previewUrl ?? ''}|${draft.capturedTimeLabel ?? ''}|${draft.replyToAuthor ?? ''}`;
 
     if (!activeDraftEl) {
       activeDraftEl = renderDraftPostElement(draft);
@@ -441,6 +493,7 @@ export function createBoardCanvas(callbacks: {
         prevDraftSignature = contentSig;
       }
     }
+    syncReplyGuideLine();
   };
 
   return {

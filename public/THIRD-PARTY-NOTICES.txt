@@ -31,3 +31,11 @@ THE SOFTWARE.
 2. @supabase/supabase-js
 https://github.com/supabase/supabase-js
 Licensed under the MIT License.
+
+-----------------------------------------
+
+3. Noto Sans JP (@fontsource/noto-sans-jp)
+https://github.com/notofonts/noto-cjk
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Noto is a trademark of Google Inc.
+Licensed under the SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL).

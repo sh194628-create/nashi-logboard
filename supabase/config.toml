@@ -53,3 +53,12 @@ verify_jwt = false
 
 [functions.arcade-icchi]
 verify_jwt = false
+
+[functions.logboard-setlog]
+verify_jwt = false
+
+[functions.nashi-live]
+verify_jwt = false
+
+[functions.arcade-spectate]
+verify_jwt = false

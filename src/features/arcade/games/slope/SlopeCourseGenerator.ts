@@ -582,6 +582,54 @@ export class SlopeCourseGenerator {
     );
   }
 
+  getSpectatorSnapshot(ballZ: number): {
+    segments: Array<{ zStart: number; zEnd: number; cx: number; w: number }>;
+    obstacles: Array<{ z: number; x: number; w: number }>;
+    pads: Array<{ z: number; x: number; w: number; t: 'j' | 'b' }>;
+  } {
+    const segById = new Map<number, CourseSegment>();
+    const segments: Array<{ zStart: number; zEnd: number; cx: number; w: number }> = [];
+    for (const s of this.segments) {
+      if (!s.active) continue;
+      segById.set(s.id, s);
+      if (s.zStart >= ballZ - 95 && s.zEnd <= ballZ + 12) {
+        segments.push({
+          zStart: Math.round(s.zStart * 10) / 10,
+          zEnd: Math.round(s.zEnd * 10) / 10,
+          cx: Math.round(s.centerX * 10) / 10,
+          w: Math.round(s.width * 10) / 10,
+        });
+      }
+    }
+
+    const obstacles: Array<{ z: number; x: number; w: number }> = [];
+    for (const ob of this.obstacles) {
+      if (!ob.active || ob.zCenter < ballZ - 90 || ob.zCenter > ballZ + 6) continue;
+      const seg = segById.get(ob.segmentId);
+      const worldX = (seg?.centerX ?? 0) + ob.currentLocalX;
+      obstacles.push({
+        z: Math.round(ob.zCenter * 10) / 10,
+        x: Math.round(worldX * 10) / 10,
+        w: Math.round(ob.width * 10) / 10,
+      });
+    }
+
+    const pads: Array<{ z: number; x: number; w: number; t: 'j' | 'b' }> = [];
+    for (const pd of this.pads) {
+      if (!pd.active || pd.zCenter < ballZ - 90 || pd.zCenter > ballZ + 6) continue;
+      const seg = segById.get(pd.segmentId);
+      const worldX = (seg?.centerX ?? 0) + pd.localX;
+      pads.push({
+        z: Math.round(pd.zCenter * 10) / 10,
+        x: Math.round(worldX * 10) / 10,
+        w: Math.round(pd.width * 10) / 10,
+        t: pd.kind === 'jump' ? 'j' : 'b',
+      });
+    }
+
+    return { segments, obstacles, pads };
+  }
+
   dispose(): void {
     this.rootGroup.clear();
     this.unitBoxGeo.dispose();

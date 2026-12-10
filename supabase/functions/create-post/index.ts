@@ -5,9 +5,28 @@ import { handlePreflight, jsonResponse, resolveCorsHeaders } from '../_shared/co
 import { createAdminClient, requireActiveMember } from '../_shared/auth.ts';
 import { GAME_CONFIG } from '../_shared/gameConfig.ts';
 import { validateUploadedImage } from '../_shared/fileValidation.ts';
+import { emitLiveCelebration, emitLiveLogboardCommentary } from '../_shared/liveEvents.ts';
 
 const VALID_TYPES = new Set(['text', 'image', 'draw']);
 const VALID_SIZES = new Set(['sm', 'md', 'lg']);
+const VALID_BOARD_MODES = new Set(['normal', 'setlog', 'twitter']);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function computeSetlogSlotFromTimestamp(capturedMs: number): {
+  setlogDayJst: string;
+  setlogSlotHour: number;
+  capturedTimeLabel: string;
+} {
+  const jstObj = new Date(capturedMs + 9 * 3600 * 1000);
+  const h = jstObj.getUTCHours();
+  const m = jstObj.getUTCMinutes();
+  const capturedTimeLabel = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  // 朝4:00リセット日付（JSTから4時間引いた日付を論理日とする）
+  const logicalObj = new Date(capturedMs + (9 - 4) * 3600 * 1000);
+  const setlogDayJst = logicalObj.toISOString().slice(0, 10);
+  const setlogSlotHour = h < 4 ? h + 24 : h; // 4..27
+  return { setlogDayJst, setlogSlotHour, capturedTimeLabel };
+}
 
 const graphemeSegmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 function countGraphemes(str: string): number {
@@ -117,6 +136,92 @@ Deno.serve(async (req: Request) => {
 
     const userLevel = member.profile.level;
     const trimmedText = bodyText.trim();
+    const rawBoardMode = typeof meta.board_mode === 'string' ? meta.board_mode : 'normal';
+    if (!VALID_BOARD_MODES.has(rawBoardMode)) {
+      return jsonResponse({ error: 'INVALID_BOARD_MODE' }, 400, cors);
+    }
+    const boardMode = rawBoardMode as 'normal' | 'setlog' | 'twitter';
+
+    // セットログモード専用の厳密検証（カメラ撮影画像必須・シャッター時刻基準の時間枠確定・過去枠遡り禁止・1枠1人1回制限）
+    let setlogInfo: {
+      setlogDayJst: string;
+      setlogSlotHour: number;
+      capturedTimeLabel: string;
+      capturedAtIso: string;
+    } | null = null;
+
+    if (boardMode === 'setlog') {
+      if (postType !== 'image' || !file) {
+        return jsonResponse({ error: 'SETLOG_CAMERA_IMAGE_REQUIRED' }, 400, cors);
+      }
+      // セットログはカメラ撮影静止画（WebP/JPEG/PNG）のみ（GIFアルバム画像等を拒否）
+      if (file.type === 'image/gif') {
+        return jsonResponse({ error: 'SETLOG_CAMERA_ONLY' }, 400, cors);
+      }
+
+      const rawCapturedAt = typeof meta.captured_at === 'string' ? meta.captured_at : '';
+      const capturedMs = rawCapturedAt ? Date.parse(rawCapturedAt) : NaN;
+      const nowMs = Date.now();
+      // 時計誤差 +60秒以内、撮影から手動配置確定までの猶予 20分以内のみ許可（過去時間帯への遡り偽装を防止しつつ時間またぎを保護）
+      if (
+        !Number.isFinite(capturedMs) ||
+        capturedMs > nowMs + 60_000 ||
+        capturedMs < nowMs - 20 * 60_000
+      ) {
+        return jsonResponse({ error: 'SETLOG_PAST_SLOT_FORBIDDEN' }, 400, cors);
+      }
+
+      const slot = computeSetlogSlotFromTimestamp(capturedMs);
+      const { data: dupSlot } = await admin
+        .from('posts')
+        .select('id')
+        .eq('user_id', member.profile.user_id)
+        .eq('meta->>board_mode', 'setlog')
+        .eq('meta->>setlog_day_jst', slot.setlogDayJst)
+        .eq('meta->>setlog_slot_hour', String(slot.setlogSlotHour))
+        .limit(1)
+        .maybeSingle();
+
+      if (dupSlot) {
+        return jsonResponse({ error: 'SETLOG_SLOT_ALREADY_POSTED' }, 409, cors);
+      }
+
+      setlogInfo = {
+        ...slot,
+        capturedAtIso: new Date(capturedMs).toISOString(),
+      };
+    }
+
+    // Twitterモードのリプライ先検証
+    let replyInfo: { replyToPostId: string; replyToAuthor: string } | null = null;
+    if (boardMode === 'twitter') {
+      if (postType !== 'text' && postType !== 'image') {
+        return jsonResponse({ error: 'TWITTER_MODE_INVALID_POST_TYPE' }, 400, cors);
+      }
+      if (typeof meta.reply_to_post_id === 'string' && meta.reply_to_post_id.trim()) {
+        const targetId = meta.reply_to_post_id.trim();
+        if (!UUID_RE.test(targetId)) {
+          return jsonResponse({ error: 'INVALID_REPLY_TARGET' }, 400, cors);
+        }
+        const { data: parentPost } = await admin
+          .from('posts')
+          .select('id, meta, profiles!inner(display_name)')
+          .eq('id', targetId)
+          .maybeSingle();
+        if (!parentPost) {
+          return jsonResponse({ error: 'REPLY_TARGET_NOT_FOUND' }, 404, cors);
+        }
+        const parentMeta = (parentPost.meta ?? {}) as Record<string, unknown>;
+        if (parentMeta.board_mode !== 'twitter') {
+          return jsonResponse({ error: 'REPLY_TARGET_MODE_MISMATCH' }, 400, cors);
+        }
+        const parentProf = parentPost.profiles as { display_name?: string } | null;
+        replyInfo = {
+          replyToPostId: targetId,
+          replyToAuthor: (parentProf?.display_name ?? 'メンバー').slice(0, 40),
+        };
+      }
+    }
 
     // 投稿種別ごとの厳密検証（文字数・Lv解放デコ資格・画像マジックバイト）
     if (postType === 'text') {
@@ -130,7 +235,9 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'DECO_LOCKED' }, 403, cors);
       }
     } else if (postType === 'image') {
-      if (countGraphemes(trimmedText) > GAME_CONFIG.limits.captionMaxChars) {
+      const maxImgChars =
+        boardMode === 'twitter' ? GAME_CONFIG.limits.textMaxChars : GAME_CONFIG.limits.captionMaxChars;
+      if (countGraphemes(trimmedText) > maxImgChars) {
         return jsonResponse({ error: 'CAPTION_TOO_LONG' }, 400, cors);
       }
       const frame = GAME_CONFIG.decorations.frame.find((d) => d.id === decoId);
@@ -165,6 +272,9 @@ Deno.serve(async (req: Request) => {
       if (!checked.ok) {
         return jsonResponse({ error: checked.code }, 400, cors);
       }
+      if (boardMode === 'setlog' && checked.format.mime === 'image/gif') {
+        return jsonResponse({ error: 'SETLOG_CAMERA_ONLY' }, 400, cors);
+      }
 
       const fileName = `${crypto.randomUUID()}.${checked.format.ext}`;
       uploadedPath = `${member.profile.user_id}/${fileName}`;
@@ -186,6 +296,19 @@ Deno.serve(async (req: Request) => {
 
     // メタデータは安全な許可キーのみ保持
     const safeMeta: Record<string, unknown> = {};
+    if (boardMode !== 'normal') {
+      safeMeta.board_mode = boardMode;
+    }
+    if (setlogInfo) {
+      safeMeta.setlog_day_jst = setlogInfo.setlogDayJst;
+      safeMeta.setlog_slot_hour = setlogInfo.setlogSlotHour;
+      safeMeta.captured_time_label = setlogInfo.capturedTimeLabel;
+      safeMeta.captured_at_iso = setlogInfo.capturedAtIso;
+    }
+    if (replyInfo) {
+      safeMeta.reply_to_post_id = replyInfo.replyToPostId;
+      safeMeta.reply_to_author = replyInfo.replyToAuthor;
+    }
     if (postType === 'draw') {
       safeMeta.paperBg = decoId === 'paper';
       if (Array.isArray(meta.usedPens)) {
@@ -214,6 +337,9 @@ Deno.serve(async (req: Request) => {
       }
 
       const msg = rpcErr.message ?? '';
+      if (rpcErr.code === '23505' || msg.includes('idx_posts_setlog_unique_slot')) {
+        return jsonResponse({ error: 'SETLOG_SLOT_ALREADY_POSTED' }, 409, cors);
+      }
       if (msg.includes('COOLDOWN_ACTIVE:')) {
         const sec = Number(msg.split('COOLDOWN_ACTIVE:')[1]) || GAME_CONFIG.cooldownSeconds;
         return jsonResponse({ error: 'COOLDOWN_ACTIVE', remaining_seconds: sec }, 429, cors);
@@ -230,6 +356,83 @@ Deno.serve(async (req: Request) => {
       post: Record<string, unknown>;
       rewards: Record<string, unknown>;
     };
+
+    // セットログ写真が確定した場合、同枠に残っていた未投稿用zzzメモがあれば自動整理
+    if (setlogInfo) {
+      await admin
+        .from('setlog_slot_memos')
+        .delete()
+        .eq('user_id', member.profile.user_id)
+        .eq('setlog_day_jst', setlogInfo.setlogDayJst)
+        .eq('slot_hour', setlogInfo.setlogSlotHour);
+    }
+
+    // 梨Live 連動：配信中のログボ操作自動実況 ＆ レベルアップ・連続ログイン・投稿数新記録のお祝い通知
+    const actionLabel =
+      boardMode === 'setlog'
+        ? `📷 【セットログ実況】${member.profile.display_name}さんが ${setlogInfo?.capturedTimeLabel ?? ''} のセットログ写真を撮影してボードに貼りました！`
+        : boardMode === 'twitter'
+          ? replyInfo
+            ? `💬 【Twitterモード実況】${member.profile.display_name}さんが ${replyInfo.replyToAuthor}さんへの返信をボードに貼りました！`
+            : `💬 【Twitterモード実況】${member.profile.display_name}さんが新しいつぶやきをボードに貼りました！`
+          : postType === 'draw'
+            ? `🎨 【ログボ実況】${member.profile.display_name}さんが手書きイラストをボードに貼りました！`
+            : postType === 'image'
+              ? `🖼️ 【ログボ実況】${member.profile.display_name}さんが写真カードをボードに貼りました！`
+              : `📌 【ログボ実況】${member.profile.display_name}さんが付箋をボードに貼りました！`;
+
+    await emitLiveLogboardCommentary(admin, {
+      userId: member.profile.user_id,
+      authorName: member.profile.display_name,
+      authorAvatarUrl: member.profile.avatar_url,
+      message: actionLabel,
+      meta: { board_mode: boardMode, post_type: postType },
+    });
+
+    const rewardsObj = resultObj.rewards ?? {};
+    if (rewardsObj.leveled_up === true) {
+      await emitLiveCelebration(admin, {
+        userId: member.profile.user_id,
+        authorName: member.profile.display_name,
+        authorAvatarUrl: member.profile.avatar_url,
+        message: `🎉 【LEVEL UP!】${member.profile.display_name}さんが 梨LogBoard Lv.${rewardsObj.new_level} にレベルアップしました！`,
+        meta: { event: 'logboard_level_up', new_level: rewardsObj.new_level },
+      });
+    }
+
+    const newStreak = Number(rewardsObj.current_streak ?? 0);
+    if (
+      rewardsObj.is_first_today === true &&
+      newStreak >= 3 &&
+      newStreak > Number(member.profile.longest_streak ?? 0)
+    ) {
+      await emitLiveCelebration(admin, {
+        userId: member.profile.user_id,
+        authorName: member.profile.display_name,
+        authorAvatarUrl: member.profile.avatar_url,
+        message: `🔥 【連続ログイン新記録！】${member.profile.display_name}さんが連続ログイン ${newStreak}日 の自己ベストを達成しました！`,
+        meta: { event: 'streak_record', streak: newStreak },
+      });
+    }
+
+    const { count: myPostCount } = await admin
+      .from('posts')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', member.profile.user_id);
+
+    const milestones = new Set([1, 10, 25, 50, 100, 200, 300, 500, 1000]);
+    if (myPostCount && milestones.has(myPostCount)) {
+      await emitLiveCelebration(admin, {
+        userId: member.profile.user_id,
+        authorName: member.profile.display_name,
+        authorAvatarUrl: member.profile.avatar_url,
+        message:
+          myPostCount === 1
+            ? `🎊 【初投稿！】${member.profile.display_name}さんが梨LogBoardに記念すべき最初の1枚を貼りました！`
+            : `🏆 【投稿マイルストーン！】${member.profile.display_name}さんが通算 ${myPostCount}回目のボード投稿を達成しました！`,
+        meta: { event: 'post_milestone', count: myPostCount },
+      });
+    }
 
     let signedImageUrl: string | null = null;
     if (uploadedPath) {

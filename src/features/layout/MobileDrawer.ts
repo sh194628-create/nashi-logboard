@@ -21,7 +21,6 @@ export function openMobileDrawer(params: {
   sidebarTab: SidebarTab;
   rankingTab: RankingTab;
   onOpenPortal: () => void;
-  onOpenArcade: () => void;
   onOpenRewards?: () => void;
   onToggleTheme: () => ThemeMode;
   onChangeSidebarTab: (tab: SidebarTab) => void;
@@ -46,12 +45,13 @@ export function openMobileDrawer(params: {
   const makeActionBtn = (
     label: string,
     onClick: () => void,
-    options?: { badge?: string; highlight?: boolean },
+    options?: { badge?: string; highlight?: boolean; fullWidth?: boolean },
   ) => {
+    const spanCls = options?.fullWidth ? 'col-span-2 ' : '';
     const b = el('button', {
       className: options?.highlight
-        ? 'rounded-xl bg-nashi-100 border border-nashi-300 px-3 py-2 text-xs font-black text-nashi-800 flex items-center justify-center gap-1.5'
-        : 'rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900 flex items-center justify-center gap-1.5',
+        ? `${spanCls}rounded-xl bg-nashi-100 border border-nashi-300 px-3 py-2.5 text-xs font-black text-nashi-800 flex items-center justify-center gap-1.5`
+        : `${spanCls}rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900 flex items-center justify-center gap-1.5`,
       attrs: { type: 'button' },
       children: [
         el('span', { text: label }),
@@ -138,8 +138,10 @@ export function openMobileDrawer(params: {
       el('div', {
         className: 'grid grid-cols-2 gap-2 shrink-0',
         children: [
-          makeActionBtn('🍐 梨Portal', params.onOpenPortal, { highlight: true }),
-          makeActionBtn('🕹️ 梨Arcade', params.onOpenArcade, { highlight: true }),
+          makeActionBtn('🍐 梨Portalへ戻る（他コンテンツへ移動）', params.onOpenPortal, {
+            highlight: true,
+            fullWidth: true,
+          }),
           makeActionBtn('アーカイブ', params.onOpenArchive),
           makeActionBtn('更新履歴', params.onOpenChangelog, {
             badge: params.hasUnreadChangelog ? 'NEW' : undefined,

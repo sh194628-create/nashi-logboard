@@ -1,0 +1,436 @@
+// src/api/arcadeSpectateApi.ts
+// 梨Arcade リアルタイム観戦・ハートビート・スロットル状態配信・リアクション同期クライアント
+
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import { ENV } from '../config/env';
+import type { EquippedCosmetics } from '../config/rewards';
+import { callEdgeJson } from './edgeApi';
+import { getSupabaseClient } from './supabaseClient';
+
+export type ArcadeSpectatorStampId = 'clap' | 'wow' | 'cheer' | 'pear' | 'close' | 'party';
+
+export interface ActiveArcadeLiveSession {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  equipped_cosmetics?: EquippedCosmetics;
+  arcade_level: number;
+  game_id: string;
+  game_title: string;
+  status: 'playing' | 'paused';
+  score_label: string;
+  stage_label: string;
+  started_at: string;
+  last_heartbeat_at: string;
+}
+
+export interface ArcadeReactionEvent {
+  id: string;
+  actor_user_id: string;
+  actor_name: string;
+  actor_avatar_url: string | null;
+  kind: 'stamp' | 'comment';
+  stamp_id: ArcadeSpectatorStampId | null;
+  comment_text: string;
+  created_at: string;
+}
+
+// 映像ストリーミングを行わない軽量JSON状態スナップショット定義
+export interface SlopeSpectatorSnapshot {
+  kind: 'slope';
+  playState: string;
+  distanceMeters: number;
+  speed: number;
+  ballX: number;
+  ballY: number;
+  ballZ: number;
+  ballColor: string;
+  segments: Array<{
+    zStart: number;
+    zEnd: number;
+    cx: number;
+    w: number;
+  }>;
+  obstacles: Array<{
+    z: number;
+    x: number;
+    w: number;
+  }>;
+  pads: Array<{
+    z: number;
+    x: number;
+    w: number;
+    t: 'j' | 'b';
+  }>;
+}
+
+export interface NashipakuSpectatorSnapshot {
+  kind: 'nashipaku';
+  mode: 'score' | 'time';
+  playState: string;
+  scoreLabel: string;
+  stageNum: number;
+  lives: number;
+  mapIndex: number;
+  // 残りドット位置の軽量ビット文字列（'0'=空, '1'=通常ドット, '2'=パワー梨）
+  dotsCompact: string;
+  px: number;
+  py: number;
+  pdir: string;
+  bodyColor: string;
+  bonusActive: boolean;
+  bx: number;
+  by: number;
+  enemies: Array<{
+    c: string;
+    x: number;
+    y: number;
+    f: boolean;
+    e: boolean;
+  }>;
+}
+
+export interface IcchiSpectatorSnapshot {
+  kind: 'icchi';
+  roomTitle: string;
+  status: string;
+  roundNumber: number;
+  clearCount: number;
+  streakCount: number;
+  promptGenre: string;
+  promptText: string;
+  playerCount: number;
+  answeredCount: number;
+  lastJudgment: string | null;
+}
+
+export type ArcadeGameSpectatorSnapshot =
+  | SlopeSpectatorSnapshot
+  | NashipakuSpectatorSnapshot
+  | IcchiSpectatorSnapshot;
+
+export async function fetchActiveArcadeSessions(): Promise<ActiveArcadeLiveSession[]> {
+  const res = await callEdgeJson<{ sessions: ActiveArcadeLiveSession[] }>('arcade-spectate', {
+    method: 'GET',
+  });
+  return res.sessions ?? [];
+}
+
+export async function upsertArcadeWatchSession(params: {
+  gameId: string;
+  gameTitle: string;
+  status: 'playing' | 'paused';
+  scoreLabel: string;
+  stageLabel: string;
+}): Promise<void> {
+  await callEdgeJson('arcade-spectate', {
+    method: 'POST',
+    body: {
+      action: 'upsert_session',
+      game_id: params.gameId,
+      game_title: params.gameTitle,
+      status: params.status,
+      score_label: params.scoreLabel,
+      stage_label: params.stageLabel,
+    },
+  });
+}
+
+export async function endArcadeWatchSession(keepalive = false): Promise<void> {
+  try {
+    const supabase = getSupabaseClient();
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+
+    await fetch(`${ENV.supabaseUrl}/functions/v1/arcade-spectate`, {
+      method: 'POST',
+      keepalive,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        apikey: ENV.supabaseAnonKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ action: 'end_session' }),
+    });
+  } catch {
+    // 終了時のネットワークエラーは無視（サーバー側28秒タイムアウトで自動回収）
+  }
+}
+
+export async function sendArcadeSpectatorReaction(params: {
+  targetUserId: string;
+  kind: 'stamp' | 'comment';
+  stampId?: ArcadeSpectatorStampId;
+  commentText?: string;
+}): Promise<{ reaction: ArcadeReactionEvent }> {
+  return callEdgeJson<{ reaction: ArcadeReactionEvent }>('arcade-spectate', {
+    method: 'POST',
+    body: {
+      action: 'send_reaction',
+      target_user_id: params.targetUserId,
+      kind: params.kind,
+      stamp_id: params.stampId ?? null,
+      comment_text: params.commentText ?? '',
+    },
+  });
+}
+
+/**
+ * ロビー画面用：現在プレイ中のメンバー一覧をリアルタイム監視
+ */
+export function subscribeArcadeLobbySessions(onRefresh: () => void): { stop: () => void } {
+  const supabase = getSupabaseClient();
+  let stopped = false;
+  let debounceId: number | null = null;
+
+  const trigger = () => {
+    if (stopped) return;
+    if (debounceId !== null) window.clearTimeout(debounceId);
+    debounceId = window.setTimeout(() => {
+      debounceId = null;
+      if (!stopped) onRefresh();
+    }, 450);
+  };
+
+  const channel = supabase
+    .channel('arcade-lobby-live-sessions')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'arcade_live_sessions' },
+      trigger,
+    )
+    .subscribe();
+
+  // タイムアウト失効（幽霊ルーム）の反映用15秒バックアップ更新
+  const pollId = window.setInterval(() => {
+    if (!stopped && document.visibilityState === 'visible') {
+      onRefresh();
+    }
+  }, 15_000);
+
+  return {
+    stop: () => {
+      stopped = true;
+      if (debounceId !== null) window.clearTimeout(debounceId);
+      window.clearInterval(pollId);
+      void supabase.removeChannel(channel);
+    },
+  };
+}
+
+export interface PlayerWatchBroadcaster {
+  publishState: (
+    snapshot: ArcadeGameSpectatorSnapshot,
+    meta: {
+      gameId: string;
+      gameTitle: string;
+      status: 'playing' | 'paused';
+      scoreLabel: string;
+      stageLabel: string;
+    },
+  ) => void;
+  stop: () => void;
+}
+
+/**
+ * プレイヤー側：110msスロットル付きの軽量状態配信＋12秒ハートビート＋切断時自動終了
+ */
+export function createPlayerWatchBroadcaster(params: {
+  myUserId: string;
+  onReaction: (ev: ArcadeReactionEvent) => void;
+  onSpectatorCountChange?: (count: number) => void;
+}): PlayerWatchBroadcaster {
+  if (!params.myUserId) {
+    return {
+      publishState: () => {},
+      stop: () => {},
+    };
+  }
+
+  const supabase = getSupabaseClient();
+  let stopped = false;
+  let subscribed = false;
+  let spectatorCount = 0;
+  let lastBroadcastMs = 0;
+  let latestSnapshot: ArcadeGameSpectatorSnapshot | null = null;
+  let latestMeta: {
+    gameId: string;
+    gameTitle: string;
+    status: 'playing' | 'paused';
+    scoreLabel: string;
+    stageLabel: string;
+  } | null = null;
+  let initialDbRegistered = false;
+
+  const channel: RealtimeChannel = supabase.channel(`arcade-watch-${params.myUserId}`, {
+    config: {
+      presence: { key: `player:${params.myUserId}` },
+    },
+  });
+
+  const recountSpectators = () => {
+    const state = channel.presenceState();
+    let count = 0;
+    for (const [key, presences] of Object.entries(state)) {
+      if (key.startsWith('spectator:')) {
+        count += Array.isArray(presences) ? presences.length : 1;
+      }
+    }
+    if (count !== spectatorCount) {
+      spectatorCount = count;
+      params.onSpectatorCountChange?.(spectatorCount);
+    }
+  };
+
+  channel
+    .on('presence', { event: 'sync' }, recountSpectators)
+    .on('presence', { event: 'join' }, () => {
+      recountSpectators();
+      // 新規観戦者が入室したら直ちに最新盤面スナップショットを1回送信
+      if (subscribed && latestSnapshot) {
+        void channel.send({
+          type: 'broadcast',
+          event: 'state',
+          payload: { snapshot: latestSnapshot, ts: Date.now() },
+        });
+      }
+    })
+    .on('presence', { event: 'leave' }, recountSpectators)
+    .on('broadcast', { event: 'reaction' }, (msg) => {
+      if (stopped || !msg.payload) return;
+      params.onReaction(msg.payload as ArcadeReactionEvent);
+    })
+    .subscribe(async (st) => {
+      if (stopped) return;
+      if (st === 'SUBSCRIBED') {
+        subscribed = true;
+        await channel.track({ role: 'player', at: Date.now() });
+      }
+    });
+
+  // 12秒ごとのハートビート（28秒タイムアウトによる幽霊ルーム自動消滅と対になる）
+  const heartbeatTimer = window.setInterval(() => {
+    if (stopped || !latestMeta) return;
+    void upsertArcadeWatchSession(latestMeta).catch(() => {});
+  }, 12_000);
+
+  const onPageHide = () => {
+    if (stopped) return;
+    void endArcadeWatchSession(true);
+  };
+  window.addEventListener('pagehide', onPageHide);
+
+  return {
+    publishState: (snapshot, meta) => {
+      if (stopped) return;
+      latestSnapshot = snapshot;
+      latestMeta = meta;
+
+      if (!initialDbRegistered) {
+        initialDbRegistered = true;
+        void upsertArcadeWatchSession(meta).catch(() => {});
+      }
+
+      // 観戦者がいる間のみ 110ms（約9fps）スロットルで軽量JSONを送信し、観戦者0人時は帯域を一切消費しない
+      const nowMs = Date.now();
+      if (!subscribed || spectatorCount <= 0 || nowMs - lastBroadcastMs < 110) {
+        return;
+      }
+      lastBroadcastMs = nowMs;
+      void channel.send({
+        type: 'broadcast',
+        event: 'state',
+        payload: { snapshot, ts: nowMs },
+      });
+    },
+    stop: () => {
+      if (stopped) return;
+      stopped = true;
+      window.clearInterval(heartbeatTimer);
+      window.removeEventListener('pagehide', onPageHide);
+      if (subscribed) {
+        void channel.send({
+          type: 'broadcast',
+          event: 'ended',
+          payload: { ts: Date.now() },
+        });
+      }
+      void supabase.removeChannel(channel);
+      void endArcadeWatchSession(true);
+    },
+  };
+}
+
+/**
+ * 観戦者側：対象プレイヤーのルームへ接続し、盤面JSON・リアクション・切断検知を購読
+ */
+export function subscribeSpectatorRoom(
+  targetUserId: string,
+  myUserId: string,
+  callbacks: {
+    onState: (snapshot: ArcadeGameSpectatorSnapshot) => void;
+    onReaction: (ev: ArcadeReactionEvent) => void;
+    onSessionEnded: (reason: string) => void;
+  },
+): { stop: () => void } {
+  const supabase = getSupabaseClient();
+  let stopped = false;
+  let lastPacketMs = Date.now();
+  let sawPlayerPresence = false;
+
+  const channel: RealtimeChannel = supabase.channel(`arcade-watch-${targetUserId}`, {
+    config: {
+      presence: { key: `spectator:${myUserId || crypto.randomUUID()}` },
+    },
+  });
+
+  channel
+    .on('broadcast', { event: 'state' }, (msg) => {
+      if (stopped) return;
+      lastPacketMs = Date.now();
+      const snap = (msg.payload as { snapshot?: ArcadeGameSpectatorSnapshot } | undefined)
+        ?.snapshot;
+      if (snap) callbacks.onState(snap);
+    })
+    .on('broadcast', { event: 'reaction' }, (msg) => {
+      if (stopped || !msg.payload) return;
+      callbacks.onReaction(msg.payload as ArcadeReactionEvent);
+    })
+    .on('broadcast', { event: 'ended' }, () => {
+      if (!stopped) callbacks.onSessionEnded('プレイヤーがゲームを終了しました。');
+    })
+    .on('presence', { event: 'sync' }, () => {
+      if (stopped) return;
+      const state = channel.presenceState();
+      const hasPlayer = Object.keys(state).some((k) => k.startsWith('player:'));
+      if (hasPlayer) {
+        sawPlayerPresence = true;
+        lastPacketMs = Date.now();
+      } else if (sawPlayerPresence) {
+        callbacks.onSessionEnded('プレイヤーの接続が終了しました。');
+      }
+    })
+    .subscribe(async (st) => {
+      if (stopped) return;
+      if (st === 'SUBSCRIBED') {
+        await channel.track({ role: 'spectator', at: Date.now() });
+      }
+    });
+
+  // 28秒間状態更新もPresenceも途絶えた場合は幽霊ルーム防止のため自動終了
+  const watchdogId = window.setInterval(() => {
+    if (stopped) return;
+    if (Date.now() - lastPacketMs > 28_000) {
+      callbacks.onSessionEnded('通信タイムアウトにより観戦セッションが終了しました。');
+    }
+  }, 4000);
+
+  return {
+    stop: () => {
+      stopped = true;
+      window.clearInterval(watchdogId);
+      void supabase.removeChannel(channel);
+    },
+  };
+}

@@ -7,12 +7,17 @@ import {
   getArcadeNextLevelThreshold,
 } from './arcadeConfig';
 import {
+  getLiveLevelFloor,
+  getLiveLevelProgressPercent,
+  getLiveNextLevelThreshold,
+} from './liveConfig';
+import {
   getCurrentLevelFloor,
   getLevelProgressPercent,
   getNextLevelThreshold,
 } from '../utils/level';
 
-export type NashiAppId = 'logboard' | 'portal' | 'arcade';
+export type NashiAppId = 'logboard' | 'portal' | 'arcade' | 'live';
 
 export interface AppLevelProgressInfo {
   floor: number;
@@ -69,16 +74,33 @@ export const APPS_REGISTRY: readonly NashiAppDefinition[] = [
     }),
   },
   {
+    id: 'live',
+    name: '梨Live',
+    tagline: 'Discord配信連動・視聴者参加ステージ',
+    description:
+      'Discord配信の自動検知・双方向コメント連携・ログボ自動実況・お祝い通知・コメント装飾を楽しめます。',
+    icon: '📡',
+    badgeText: '配信連動',
+    supportsLevel: true,
+    selectableAsDefault: true,
+    showInPortalCards: true,
+    getLevelProgress: (level, totalXp) => ({
+      floor: getLiveLevelFloor(level),
+      next: getLiveNextLevelThreshold(level),
+      percent: getLiveLevelProgressPercent(level, totalXp),
+    }),
+  },
+  {
     id: 'portal',
     name: '梨Portal',
     tagline: '梨システム全体の中継ハブ',
     description:
-      '各システムへの移動・システム別レベルのまとめ確認・初期表示ページの切り替えを行えます。',
+      '4つのコンテンツすべてへの移動・システム別レベルのまとめ確認・初期表示ページの切り替えを行えます。',
     icon: '🍐',
     badgeText: '中継ハブ',
     supportsLevel: false,
     selectableAsDefault: true,
-    showInPortalCards: false,
+    showInPortalCards: true,
   },
 ];
 

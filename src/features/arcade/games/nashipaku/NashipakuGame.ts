@@ -19,6 +19,8 @@ import { launchConfetti, showToast } from '../../../layout/ToastAndConfetti';
 import { openLevelUpRewardsModal } from '../../../rewards/RewardsModal';
 import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { NashipakuAudio } from './NashipakuAudio';
+import { createPlayerWatchBroadcaster } from '../../../../api/arcadeSpectateApi';
+import { createPlayerReactionBar } from '../../spectate/PlayerReactionBar';
 
 type GameMode = 'score' | 'time';
 type Dir = 'none' | 'left' | 'right' | 'up' | 'down';
@@ -223,6 +225,13 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   });
   exitBtn.addEventListener('click', () => ctx.onExitToLobby());
 
+  const reactionBar = createPlayerReactionBar();
+  const watchBroadcaster = createPlayerWatchBroadcaster({
+    myUserId: ctx.myUserId ?? '',
+    onReaction: (ev) => reactionBar.pushReaction(ev),
+    onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
+  });
+
   const topBar = el('div', {
     className: 'w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap z-10 shrink-0',
     children: [
@@ -232,7 +241,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }),
       el('div', {
         className: 'flex items-center gap-1.5 flex-wrap justify-end',
-        children: [dpadToggleBtn, muteBtn, pauseBtn, exitBtn],
+        children: [reactionBar.toggleBtnEl, dpadToggleBtn, muteBtn, pauseBtn, exitBtn],
       }),
     ],
   });
@@ -279,6 +288,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   const overlayHost = el('div');
 
   stageEl.appendChild(topBar);
+  stageEl.appendChild(reactionBar.outerBarEl);
   stageEl.appendChild(
     el('div', {
       className: 'flex-1 min-h-0 w-full flex items-center justify-center py-1',
@@ -1516,6 +1526,53 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       simSec += dt;
     }
 
+    if (playState === 'playing' || playState === 'paused') {
+      const skinItem = getRewardById((ctx.equippedCosmetics ?? getCachedCosmetics()).nashipakuSkinId);
+      let dotsCompact = '';
+      for (let r = 0; r < ROWS; r++) {
+        const rowArr = grid[r];
+        for (let c = 0; c < COLS; c++) {
+          const cell = rowArr?.[c];
+          dotsCompact += cell === '.' ? '1' : cell === 'o' ? '2' : '0';
+        }
+      }
+      const scoreLabel =
+        mode === 'score' ? `${score} pt` : formatTimeMs(Math.round(activePlaySec * 1000));
+      watchBroadcaster.publishState(
+        {
+          kind: 'nashipaku',
+          mode,
+          playState,
+          scoreLabel,
+          stageNum,
+          lives,
+          mapIndex: (stageNum - 1) % MAZE_TEMPLATES.length,
+          dotsCompact,
+          px: Math.round(playerX * 100) / 100,
+          py: Math.round(playerY * 100) / 100,
+          pdir: playerDir,
+          bodyColor: skinItem?.bodyColor || '#B8E968',
+          bonusActive: bonusPear.active,
+          bx: bonusPear.x,
+          by: bonusPear.y,
+          enemies: enemies.map((en) => ({
+            c: en.color,
+            x: Math.round(en.x * 100) / 100,
+            y: Math.round(en.y * 100) / 100,
+            f: en.frightenedSec > 0,
+            e: en.eaten,
+          })),
+        },
+        {
+          gameId: currentGameId(),
+          gameTitle: mode === 'score' ? 'ナシパク (スコア)' : 'ナシパク (タイム)',
+          status: playState === 'paused' ? 'paused' : 'playing',
+          scoreLabel,
+          stageLabel: `STAGE ${stageNum}`,
+        },
+      );
+    }
+
     drawScene();
   };
 
@@ -1524,6 +1581,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   return {
     unmount: () => {
       destroyed = true;
+      watchBroadcaster.stop();
+      reactionBar.destroy();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('visibilitychange', onVisibilityChange);

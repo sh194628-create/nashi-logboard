@@ -1,0 +1,932 @@
+// src/features/live/LiveScreen.ts
+// 梨Live メイン画面（Discord配信連動・双方向コメント・ログボ自動実況・お祝い自動通知・コメント装飾カスタム）
+// ・動画プレイヤーは持たず、Discord配信中に視聴者が参加して盛り上がる軽量リアルタイム連動画面
+// ・非配信時でも直近の配信ログ確認およびコメント表示スタイルのカスタマイズが可能
+
+import { ApiError } from '../../api/edgeApi';
+import {
+  fetchLiveDashboard,
+  postLiveComment,
+  subscribeLiveRealtime,
+  updateLiveCommentStyle,
+  type LiveCommentItem,
+  type LiveDashboardPayload,
+} from '../../api/liveApi';
+import { ENV } from '../../config/env';
+import {
+  getLiveLevelProgressPercent,
+  getLiveNextLevelThreshold,
+  LIVE_CONFIG,
+  type LiveCommentStyle,
+} from '../../config/liveConfig';
+import { DISPLAY_VERSION } from '../../config/version';
+import { hasUnreadChangelog } from '../../state/store';
+import { renderUserAvatar, renderUserTitleBadge } from '../../utils/avatar';
+import { clearChildren, el } from '../../utils/dom';
+import { countChars } from '../../utils/emoji';
+import { getTheme, toggleTheme } from '../../utils/theme';
+import { formatRelativeTime } from '../../utils/time';
+import { openChangelogModal } from '../changelog/ChangelogModal';
+import { createEmojiPicker } from '../composer/EmojiPicker';
+import { launchConfetti, showToast } from '../layout/ToastAndConfetti';
+import { openLiveSettingsModal } from './LiveSettingsModal';
+
+export interface LiveScreenCallbacks {
+  onBackToPortal: () => void;
+  onAuthError: (err: ApiError) => void;
+  onLogout: () => void;
+}
+
+export function mountLiveScreen(
+  container: HTMLElement,
+  callbacks: LiveScreenCallbacks,
+): { unmount: () => void } {
+  let unmounted = false;
+  let dashboard: LiveDashboardPayload | null = null;
+  let loading = true;
+  let loadError: string | null = null;
+  let realtimeConnected = false;
+  let xpCooldownSec = 0;
+  let sendCooldownSec = 0;
+  let submittingComment = false;
+  let savingStyle = false;
+  let activeRightTab: 'style' | 'guide' = 'style';
+
+  // スタイル編集中のローカルドラフト
+  let draftStyle: Required<LiveCommentStyle> = {
+    nameColorId: 'default',
+    frameId: 'standard',
+    badgeId: 'seedling',
+  };
+
+  const root = el('div', { className: 'portal-root' });
+  clearChildren(container);
+  container.appendChild(root);
+
+  const headerSlot = el('div', { className: 'shrink-0' });
+  const statusSlot = el('div', { className: 'shrink-0' });
+  const commentsStreamEl = el('div', {
+    className:
+      'flex-1 min-h-[280px] max-h-[56dvh] lg:max-h-none overflow-y-auto rounded-3xl bg-beige-50 border-2 border-beige-300 p-3.5 flex flex-col gap-2.5 shadow-sm',
+  });
+  const composerSlot = el('div', { className: 'shrink-0' });
+  const sidePanelSlot = el('div', { className: 'w-full lg:w-80 shrink-0 flex flex-col gap-3' });
+
+  const mainLayout = el('main', {
+    className:
+      'w-full max-w-6xl mx-auto flex-1 min-h-0 px-3 sm:px-6 py-4 flex flex-col gap-3',
+    children: [
+      statusSlot,
+      el('div', {
+        className: 'flex-1 min-h-0 flex flex-col lg:flex-row gap-3.5',
+        children: [
+          el('div', {
+            className: 'flex-1 min-w-0 min-h-0 flex flex-col gap-2.5',
+            children: [commentsStreamEl, composerSlot],
+          }),
+          sidePanelSlot,
+        ],
+      }),
+    ],
+  });
+
+  root.appendChild(headerSlot);
+  root.appendChild(mainLayout);
+
+  const isNearBottom = (): boolean => {
+    const threshold = 90;
+    return (
+      commentsStreamEl.scrollHeight - commentsStreamEl.scrollTop - commentsStreamEl.clientHeight <=
+      threshold
+    );
+  };
+
+  const scrollToBottom = () => {
+    requestAnimationFrame(() => {
+      commentsStreamEl.scrollTop = commentsStreamEl.scrollHeight;
+    });
+  };
+
+  const appendOrMergeComment = (item: LiveCommentItem) => {
+    if (!dashboard) return;
+    const exists = dashboard.comments.some((c) => c.id === item.id);
+    if (exists) return;
+    const shouldStick = isNearBottom();
+    dashboard.comments = [...dashboard.comments, item].slice(-120);
+    renderCommentsList();
+    if (shouldStick) scrollToBottom();
+  };
+
+  const loadDashboard = async (silent = false) => {
+    if (!silent) {
+      loading = true;
+      loadError = null;
+      renderAll();
+    }
+
+    try {
+      const res = await fetchLiveDashboard(false);
+      if (unmounted) return;
+      dashboard = res;
+      xpCooldownSec = res.me.xp_cooldown_remaining;
+      draftStyle = {
+        nameColorId: res.me.comment_style.nameColorId ?? 'default',
+        frameId: res.me.comment_style.frameId ?? 'standard',
+        badgeId: res.me.comment_style.badgeId ?? 'seedling',
+      };
+      loading = false;
+      loadError = null;
+      renderAll();
+      if (!silent) scrollToBottom();
+    } catch (err) {
+      if (unmounted) return;
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        callbacks.onAuthError(err);
+        return;
+      }
+      loading = false;
+      loadError =
+        '梨Live データの取得に失敗しました（0018マイグレーションおよび nashi-live Edge Function のデプロイをご確認ください）。';
+      renderAll();
+    }
+  };
+
+  const renderSingleCommentCard = (c: LiveCommentItem): HTMLElement => {
+    if (c.comment_type === 'celebration') {
+      return el('div', {
+        className:
+          'rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-100/90 via-beige-50 to-nashi-100/90 px-4 py-3 shadow-sm flex items-center justify-between gap-2',
+        children: [
+          el('p', {
+            className: 'text-xs sm:text-sm font-black text-beige-900 leading-relaxed',
+            text: c.body_text,
+          }),
+          el('span', {
+            className: 'text-[10px] font-bold text-beige-700 shrink-0',
+            text: formatRelativeTime(c.created_at),
+          }),
+        ],
+      });
+    }
+
+    if (c.comment_type === 'logboard_action') {
+      return el('div', {
+        className:
+          'rounded-2xl border border-nashi-400 bg-nashi-50 px-3.5 py-2.5 flex items-center justify-between gap-2',
+        children: [
+          el('p', {
+            className: 'text-xs font-black text-nashi-800 leading-relaxed',
+            text: c.body_text,
+          }),
+          el('span', {
+            className: 'text-[10px] font-bold text-beige-700 shrink-0',
+            text: formatRelativeTime(c.created_at),
+          }),
+        ],
+      });
+    }
+
+    const style = c.style_snapshot ?? {};
+    const colorOpt =
+      LIVE_CONFIG.nameColors.find((nc) => nc.id === style.nameColorId) ?? LIVE_CONFIG.nameColors[0];
+    const frameOpt =
+      LIVE_CONFIG.frames.find((fr) => fr.id === style.frameId) ?? LIVE_CONFIG.frames[0];
+    const badgeOpt =
+      LIVE_CONFIG.badges.find((bd) => bd.id === style.badgeId) ?? LIVE_CONFIG.badges[0];
+
+    const nameSpan = el('span', {
+      className: 'text-xs sm:text-sm font-black truncate',
+      text: c.author_name,
+    });
+    nameSpan.style.color = colorOpt.color;
+
+    const liveBadgePill =
+      badgeOpt && badgeOpt.symbol
+        ? el('span', {
+            className:
+              'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-black shrink-0',
+            text: `${badgeOpt.symbol} ${badgeOpt.tag}`.trim(),
+          })
+        : null;
+    if (liveBadgePill) {
+      liveBadgePill.style.backgroundColor = '#E2F3DA';
+      liveBadgePill.style.border = `1px solid ${frameOpt.accent}`;
+      liveBadgePill.style.color = '#123820';
+    }
+
+    const cosmeticsTitle = renderUserTitleBadge(c.meta?.cosmetics, true);
+
+    const card = el('article', {
+      className: 'rounded-2xl p-3 flex items-start gap-2.5 transition shadow-sm',
+      children: [
+        renderUserAvatar(
+          c.author_name,
+          c.author_avatar_url,
+          'w-8 h-8 text-xs mt-0.5',
+          c.meta?.cosmetics,
+        ),
+        el('div', {
+          className: 'flex-1 min-w-0 flex flex-col gap-1',
+          children: [
+            el('div', {
+              className: 'flex items-center justify-between gap-2 flex-wrap',
+              children: [
+                el('div', {
+                  className: 'flex items-center gap-1.5 min-w-0 flex-wrap',
+                  children: [
+                    liveBadgePill,
+                    nameSpan,
+                    cosmeticsTitle,
+                    el('span', {
+                      className: 'text-[10px] font-bold text-nashi-600',
+                      text: `Live Lv.${c.author_live_level}`,
+                    }),
+                    c.source === 'discord'
+                      ? el('span', {
+                          className:
+                            'rounded bg-beige-200 px-1.5 py-0.2 text-[9px] font-black text-beige-800',
+                          text: 'Discord連携',
+                        })
+                      : null,
+                  ],
+                }),
+                el('span', {
+                  className: 'text-[10px] font-bold text-beige-700 shrink-0',
+                  text: formatRelativeTime(c.created_at),
+                }),
+              ],
+            }),
+            el('p', {
+              className: 'text-sm font-bold text-beige-900 whitespace-pre-wrap break-words leading-relaxed',
+              text: c.body_text,
+            }),
+          ],
+        }),
+      ],
+    });
+
+    card.style.backgroundColor = frameOpt.bg;
+    card.style.border = `2px solid ${frameOpt.border}`;
+    return card;
+  };
+
+  const renderCommentsList = () => {
+    clearChildren(commentsStreamEl);
+
+    if (loading) {
+      commentsStreamEl.appendChild(
+        el('p', {
+          className: 'text-xs font-bold text-beige-700 text-center py-12',
+          text: '配信ステータスと直近コメントログを読み込んでいます...',
+        }),
+      );
+      return;
+    }
+
+    if (loadError) {
+      const retryBtn = el('button', {
+        className:
+          'self-center rounded-xl bg-nashi-700 text-white px-4 py-1.5 text-xs font-black mt-2',
+        text: '再読み込み',
+        attrs: { type: 'button' },
+      });
+      retryBtn.addEventListener('click', () => void loadDashboard(false));
+      commentsStreamEl.appendChild(
+        el('div', {
+          className:
+            'rounded-2xl bg-amber-100/80 border border-amber-300 p-4 text-center flex flex-col gap-1',
+          children: [
+            el('p', { className: 'text-xs font-bold text-amber-950', text: loadError }),
+            retryBtn,
+          ],
+        }),
+      );
+      return;
+    }
+
+    const list = dashboard?.comments ?? [];
+    if (list.length === 0) {
+      commentsStreamEl.appendChild(
+        el('div', {
+          className: 'py-12 text-center flex flex-col items-center gap-1.5',
+          children: [
+            el('p', {
+              className: 'text-sm font-black text-beige-900',
+              text: 'まだコメントログがありません',
+            }),
+            el('p', {
+              className: 'text-xs font-bold text-beige-700',
+              text: '最初のコメントを送るか、Discord連携チャンネルで会話してみましょう！',
+            }),
+          ],
+        }),
+      );
+      return;
+    }
+
+    for (const c of list) {
+      commentsStreamEl.appendChild(renderSingleCommentCard(c));
+    }
+  };
+
+  const renderHeaderAndStatus = () => {
+    clearChildren(headerSlot);
+    clearChildren(statusSlot);
+
+    const theme = getTheme();
+    const unread = hasUnreadChangelog();
+
+    const logoImg = el('img', {
+      className: 'brand-logo-img w-9 h-9 rounded-lg shrink-0',
+      attrs: { src: ENV.logoUrl, alt: '梨Live ロゴ' },
+    });
+
+    const portalBackBtn = el('button', {
+      className:
+        'rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 py-1.5 text-xs font-black text-nashi-800 transition flex items-center gap-1',
+      text: '🍐 梨Portalへ戻る',
+      attrs: { type: 'button' },
+    });
+    portalBackBtn.addEventListener('click', () => callbacks.onBackToPortal());
+
+    const settingsBtn = el('button', {
+      className:
+        'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-black text-beige-900 transition',
+      text: '⚙️ チャンネル＆OBS設定',
+      attrs: { type: 'button' },
+    });
+    settingsBtn.addEventListener('click', () => {
+      if (!dashboard) return;
+      openLiveSettingsModal({
+        initialSettings: dashboard.settings,
+        initialStatus: dashboard.status,
+        initialTokenStatus: dashboard.overlay_token_status,
+        initialCatalog: dashboard.discord_channels,
+        onUpdated: (patch) => {
+          if (!dashboard) return;
+          if (patch.settings) dashboard.settings = patch.settings;
+          if (patch.status) dashboard.status = patch.status;
+          if (patch.tokenStatus) dashboard.overlay_token_status = patch.tokenStatus;
+          renderHeaderAndStatus();
+          renderComposer();
+        },
+      });
+    });
+
+    const refreshBtn = el('button', {
+      className:
+        'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1.5 text-xs font-bold text-beige-900 transition',
+      text: '更新',
+      attrs: { type: 'button' },
+    });
+    refreshBtn.addEventListener('click', () => void loadDashboard(true));
+
+    const themeBtn = el('button', {
+      className:
+        'rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1.5 text-xs font-bold text-beige-900 transition',
+      text: theme === 'dark' ? '☀️ ライト' : '🌙 ダーク',
+      attrs: { type: 'button' },
+    });
+    themeBtn.addEventListener('click', () => {
+      toggleTheme();
+      renderAll();
+    });
+
+    const changelogBtn = el('button', {
+      className:
+        'relative rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900 transition inline-flex items-center gap-1',
+      attrs: { type: 'button' },
+      children: [
+        el('span', { text: '更新履歴' }),
+        unread
+          ? el('span', {
+              className: 'rounded-full bg-nashi-600 text-white px-1.5 text-[9px] font-black',
+              text: 'NEW',
+            })
+          : null,
+      ],
+    });
+    changelogBtn.addEventListener('click', () => void openChangelogModal(() => renderHeaderAndStatus()));
+
+    const logoutBtn = el('button', {
+      className:
+        'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-800 transition',
+      text: 'ログアウト',
+      attrs: { type: 'button' },
+    });
+    logoutBtn.addEventListener('click', callbacks.onLogout);
+
+    headerSlot.appendChild(
+      el('header', {
+        className:
+          'sticky top-0 z-20 bg-beige-50/95 backdrop-blur border-b-2 border-beige-300 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 flex-wrap',
+        children: [
+          el('div', {
+            className: 'flex items-center gap-2.5 min-w-0',
+            children: [
+              logoImg,
+              el('div', {
+                className: 'leading-tight min-w-0',
+                children: [
+                  el('div', {
+                    className: 'flex items-center gap-1.5',
+                    children: [
+                      el('h1', {
+                        className: 'text-base sm:text-lg font-black text-beige-900 truncate',
+                        text: '梨Live',
+                      }),
+                      el('span', {
+                        className: 'text-[11px] font-bold text-beige-700',
+                        text: DISPLAY_VERSION,
+                      }),
+                      el('span', {
+                        className: 'inline-flex items-center gap-1 text-[10px] font-bold text-beige-700',
+                        children: [
+                          el('span', {
+                            className: `w-2 h-2 rounded-full ${
+                              realtimeConnected ? 'bg-nashi-400 animate-pulse' : 'bg-beige-400'
+                            }`,
+                          }),
+                          el('span', { text: 'SYNC' }),
+                        ],
+                      }),
+                    ],
+                  }),
+                  el('p', {
+                    className: 'text-[10px] font-bold text-nashi-500',
+                    text: 'by 梨Inc. — Discord配信連動・視聴者参加ステージ',
+                  }),
+                ],
+              }),
+            ],
+          }),
+          el('nav', {
+            className: 'flex items-center gap-1.5 flex-wrap',
+            children: [portalBackBtn, settingsBtn, refreshBtn, themeBtn, changelogBtn, logoutBtn],
+          }),
+        ],
+      }),
+    );
+
+    const st = dashboard?.status;
+    const isLive = Boolean(st?.is_live);
+    const channelTypeBadge =
+      st?.active_channel_type === 'stage'
+        ? '🎙️ ステージ配信'
+        : st?.active_channel_type === 'voice'
+          ? '🔊 Go Live 配信'
+          : '📡 Discord連動';
+
+    statusSlot.appendChild(
+      el('section', {
+        className: isLive
+          ? 'rounded-3xl bg-gradient-to-r from-nashi-700 via-nashi-600 to-[#235D34] text-white p-4 shadow-sm flex items-center justify-between gap-3 flex-wrap'
+          : 'rounded-3xl bg-beige-50 border-2 border-beige-300 p-4 shadow-sm flex items-center justify-between gap-3 flex-wrap',
+        children: [
+          el('div', {
+            className: 'flex items-center gap-3 min-w-0',
+            children: [
+              el('span', {
+                className: isLive
+                  ? 'shrink-0 rounded-full bg-red-600 border-2 border-white px-3 py-1 text-xs font-black text-white flex items-center gap-1.5 shadow'
+                  : 'shrink-0 rounded-full bg-beige-200 px-3 py-1 text-xs font-black text-beige-800',
+                children: [
+                  isLive
+                    ? el('span', { className: 'w-2 h-2 rounded-full bg-white animate-ping' })
+                    : null,
+                  el('span', { text: isLive ? 'ON AIR 配信中' : 'STANDBY 待機中' }),
+                ],
+              }),
+              el('div', {
+                className: 'min-w-0',
+                children: [
+                  el('h2', {
+                    className: isLive
+                      ? 'text-sm sm:text-base font-black text-white truncate'
+                      : 'text-sm sm:text-base font-black text-beige-900 truncate',
+                    text: isLive
+                      ? st?.stream_title || `${st?.active_channel_name || 'Discord'} で配信中！`
+                      : '現在Discord配信は行われていません（直近ログ閲覧＆コメント装飾変更が可能）',
+                  }),
+                  el('p', {
+                    className: isLive
+                      ? 'text-xs font-bold text-nashi-100 truncate'
+                      : 'text-xs font-bold text-beige-700 truncate',
+                    text: isLive
+                      ? `${channelTypeBadge}${st?.active_channel_name ? ` ｜ チャンネル: ${st.active_channel_name}` : ''} ｜ コメント送信で梨Live経験値を獲得できます！`
+                      : '監視対象チャンネルで Go Live またはステージ配信が始まると自動で ON AIR に切り替わります',
+                  }),
+                ],
+              }),
+            ],
+          }),
+          dashboard?.settings.comment_channel_id
+            ? el('span', {
+                className: isLive
+                  ? 'rounded-full bg-white/15 px-3 py-1 text-[11px] font-black text-white'
+                  : 'rounded-full bg-nashi-100 border border-nashi-300 px-3 py-1 text-[11px] font-black text-nashi-800',
+                text: '💬 Discordテキスト双方向同期 ON',
+              })
+            : null,
+        ],
+      }),
+    );
+  };
+
+  let commentInputEl: HTMLInputElement | null = null;
+  let sendBtnEl: HTMLButtonElement | null = null;
+  let cooldownHintEl: HTMLElement | null = null;
+
+  const syncComposerCooldownUi = () => {
+    const isLive = Boolean(dashboard?.status.is_live);
+    if (sendBtnEl && commentInputEl) {
+      const len = countChars(commentInputEl.value.trim());
+      sendBtnEl.disabled =
+        submittingComment ||
+        sendCooldownSec > 0 ||
+        len === 0 ||
+        len > LIVE_CONFIG.maxCommentChars;
+      sendBtnEl.textContent = submittingComment
+        ? '送信中...'
+        : sendCooldownSec > 0
+          ? `待機 (${sendCooldownSec}秒)`
+          : 'コメント送信';
+    }
+    if (cooldownHintEl) {
+      cooldownHintEl.textContent = isLive
+        ? xpCooldownSec > 0
+          ? `🎁 次回の配信コメントXP獲得まで あと ${xpCooldownSec} 秒（コメント自体はいつでも送信できます）`
+          : `✨ いまコメントを送ると +${LIVE_CONFIG.xpPerLiveComment}pt 獲得できます！`
+        : '💡 非配信時のコメントはログ＆Discord同期のみ（配信中になるとXPを獲得できます）';
+    }
+  };
+
+  const renderComposer = () => {
+    clearChildren(composerSlot);
+    if (!dashboard) return;
+
+    const me = dashboard.me;
+    const progPct = getLiveLevelProgressPercent(me.live_level, me.live_xp);
+    const nextXp = getLiveNextLevelThreshold(me.live_level);
+
+    const xpBar = el('div', {
+      className: 'h-2 rounded-full bg-gradient-to-r from-nashi-700 to-nashi-400 transition-all',
+    });
+    xpBar.style.width = `${progPct}%`;
+
+    commentInputEl = el('input', {
+      className:
+        'flex-1 rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2.5 text-sm font-bold text-beige-900 focus:border-nashi-600 focus:outline-none',
+      attrs: {
+        type: 'text',
+        maxlength: String(LIVE_CONFIG.maxCommentChars * 4),
+        placeholder: '配信へコメントを送ろう！（最大140文字・Discordへ自動連携）',
+      },
+    });
+
+    sendBtnEl = el('button', {
+      className:
+        'rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-5 py-2.5 text-sm shadow-sm hover:brightness-105 disabled:opacity-45 transition shrink-0',
+      text: 'コメント送信',
+      attrs: { type: 'button', disabled: 'true' },
+    });
+
+    const handleSend = async () => {
+      if (!commentInputEl || submittingComment || sendCooldownSec > 0) return;
+      const text = commentInputEl.value.trim();
+      const len = countChars(text);
+      if (len === 0 || len > LIVE_CONFIG.maxCommentChars) return;
+
+      submittingComment = true;
+      syncComposerCooldownUi();
+
+      try {
+        const res = await postLiveComment(text);
+        commentInputEl.value = '';
+        sendCooldownSec = LIVE_CONFIG.commentCooldownSeconds;
+        xpCooldownSec = res.rewards.xp_cooldown_remaining;
+
+        if (dashboard) {
+          dashboard.me.live_level = res.rewards.new_level;
+          dashboard.me.live_xp = res.rewards.live_xp;
+          dashboard.me.total_comments = res.rewards.total_comments;
+          dashboard.me.daily_xp_earned = res.rewards.daily_xp_earned;
+        }
+
+        appendOrMergeComment(res.comment);
+        scrollToBottom();
+
+        if (res.rewards.leveled_up) {
+          launchConfetti();
+          showToast(
+            `🎉 梨Live レベルアップ！ Lv.${res.rewards.new_level} になり新しいコメント装飾が解放されました！`,
+            'success',
+            4500,
+          );
+          void loadDashboard(true);
+        } else if (res.rewards.gained_xp > 0) {
+          showToast(`コメント送信！ +${res.rewards.gained_xp}pt 獲得`, 'success', 2200);
+        }
+
+        renderComposer();
+        renderSidePanel();
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'COMMENT_RATE_LIMITED') {
+          sendCooldownSec = Number(err.extra?.remaining_seconds ?? 3);
+          showToast(`連投防止のためあと ${sendCooldownSec} 秒お待ちください。`, 'error');
+        } else if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          callbacks.onAuthError(err);
+          return;
+        } else {
+          showToast('コメントの送信に失敗しました。', 'error');
+        }
+      } finally {
+        submittingComment = false;
+        syncComposerCooldownUi();
+      }
+    };
+
+    commentInputEl.addEventListener('input', syncComposerCooldownUi);
+    commentInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        void handleSend();
+      }
+    });
+    sendBtnEl.addEventListener('click', () => void handleSend());
+
+    cooldownHintEl = el('p', {
+      className: 'text-[11px] font-bold text-beige-700',
+    });
+
+    composerSlot.appendChild(
+      el('section', {
+        className:
+          'rounded-3xl bg-beige-50 border-2 border-beige-300 p-3.5 shadow-sm flex flex-col gap-2',
+        children: [
+          el('div', {
+            className: 'flex items-center justify-between gap-2 flex-wrap text-xs',
+            children: [
+              el('div', {
+                className: 'flex items-center gap-2',
+                children: [
+                  el('span', {
+                    className: 'rounded-lg bg-nashi-700 text-white px-2.5 py-0.5 font-black',
+                    text: me.live_level >= 100 ? '梨Live Lv.100 MAX' : `梨Live Lv.${me.live_level}`,
+                  }),
+                  el('span', {
+                    className: 'font-bold text-beige-800 tabular-nums',
+                    text:
+                      me.live_level >= 100
+                        ? `累計 ${me.live_xp} pt`
+                        : `${me.live_xp} / ${nextXp} pt`,
+                  }),
+                ],
+              }),
+              el('span', {
+                className: 'text-[11px] font-bold text-beige-700 tabular-nums',
+                text: `本日獲得XP: ${me.daily_xp_earned} / ${me.daily_xp_limit} pt`,
+              }),
+            ],
+          }),
+          el('div', {
+            className: 'w-full h-2 rounded-full bg-beige-200 overflow-hidden',
+            children: [xpBar],
+          }),
+          el('div', {
+            className: 'flex items-center gap-2',
+            children: [
+              commentInputEl,
+              createEmojiPicker(commentInputEl, { compact: true }),
+              sendBtnEl,
+            ],
+          }),
+          cooldownHintEl,
+        ],
+      }),
+    );
+
+    syncComposerCooldownUi();
+  };
+
+  const renderSidePanel = () => {
+    clearChildren(sidePanelSlot);
+    if (!dashboard) return;
+
+    const myLv = dashboard.me.live_level;
+
+    const tabRow = el('div', {
+      className: 'rounded-2xl bg-beige-200 p-1 grid grid-cols-2 gap-1',
+    });
+    for (const tb of [
+      { id: 'style' as const, label: '🎨 スタイル装飾' },
+      { id: 'guide' as const, label: '📡 連動ガイド' },
+    ]) {
+      const active = activeRightTab === tb.id;
+      const b = el('button', {
+        className: active
+          ? 'rounded-xl bg-nashi-700 text-white py-1.5 text-xs font-black'
+          : 'rounded-xl text-beige-900 py-1.5 text-xs font-bold',
+        text: tb.label,
+        attrs: { type: 'button' },
+      });
+      b.addEventListener('click', () => {
+        activeRightTab = tb.id;
+        renderSidePanel();
+      });
+      tabRow.appendChild(b);
+    }
+    sidePanelSlot.appendChild(tabRow);
+
+    if (activeRightTab === 'guide') {
+      sidePanelSlot.appendChild(
+        el('section', {
+          className:
+            'rounded-3xl bg-beige-50 border-2 border-beige-300 p-4 flex flex-col gap-2.5 text-xs text-beige-800 leading-relaxed shadow-sm',
+          children: [
+            el('h3', {
+              className: 'text-sm font-black text-beige-900',
+              text: '📡 梨Live の楽しみ方',
+            }),
+            el('p', {
+              text: '1. Discordの監視対象チャンネルで Go Live またはステージ配信が始まると自動で「ON AIR」になります。',
+            }),
+            el('p', {
+              text: '2. ここのコメント欄とDiscordの指定テキストチャンネルは双方向でリアルタイム同期されます。',
+            }),
+            el('p', {
+              text: '3. 配信中に誰かが梨LogBoard（通常・セットログ・Twitterモード）で投稿すると、自動で実況メッセージが流れます！',
+            }),
+            el('p', {
+              text: '4. レベルアップやハイスコア更新などの新記録達成時にはお祝い通知が自動表示されます🎉',
+            }),
+          ],
+        }),
+      );
+      return;
+    }
+
+    // コメント表示スタイルカスタマイザー（非配信時でも変更・プレビュー可能）
+    const previewComment: LiveCommentItem = {
+      id: 0,
+      comment_type: 'chat',
+      source: 'web',
+      author_name: dashboard.me.display_name,
+      author_avatar_url: dashboard.me.avatar_url,
+      author_live_level: myLv,
+      body_text: '配信おつかれさま！🍐✨',
+      style_snapshot: draftStyle,
+      meta: { cosmetics: dashboard.me.equipped_cosmetics },
+      created_at: new Date().toISOString(),
+    };
+
+    const makeSelectField = <T extends { id: string; label: string; requiredLevel: number }>(
+      title: string,
+      options: readonly T[],
+      currentId: string,
+      onChange: (nextId: string) => void,
+    ) => {
+      const sel = el('select', {
+        className:
+          'w-full rounded-xl border-2 border-beige-300 bg-white px-2.5 py-1.5 text-xs font-bold text-beige-900',
+      });
+      for (const opt of options) {
+        const locked = myLv < opt.requiredLevel;
+        const optEl = el('option', {
+          text: locked
+            ? `🔒 ${opt.label} (Live Lv.${opt.requiredLevel})`
+            : `${opt.label} (Lv.${opt.requiredLevel})`,
+          attrs: { value: opt.id },
+        });
+        if (locked) optEl.disabled = true;
+        sel.appendChild(optEl);
+      }
+      sel.value = currentId;
+      sel.addEventListener('change', () => {
+        onChange(sel.value);
+        renderSidePanel();
+      });
+      return el('label', {
+        className: 'flex flex-col gap-1',
+        children: [
+          el('span', { className: 'text-xs font-black text-beige-800', text: title }),
+          sel,
+        ],
+      });
+    };
+
+    const saveStyleBtn = el('button', {
+      className:
+        'w-full rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white py-2 text-xs font-black shadow-sm disabled:opacity-45 transition',
+      text: savingStyle ? '保存中...' : 'このコメント装飾を保存する',
+      attrs: { type: 'button' },
+    });
+    saveStyleBtn.disabled = savingStyle;
+    saveStyleBtn.addEventListener('click', async () => {
+      savingStyle = true;
+      renderSidePanel();
+      try {
+        const res = await updateLiveCommentStyle(draftStyle);
+        if (dashboard) {
+          dashboard.me.comment_style = res.comment_style;
+        }
+        showToast('配信コメントの表示スタイルを保存しました！', 'success');
+      } catch {
+        showToast('スタイルの保存に失敗しました。', 'error');
+      } finally {
+        savingStyle = false;
+        renderSidePanel();
+      }
+    });
+
+    sidePanelSlot.appendChild(
+      el('section', {
+        className:
+          'rounded-3xl bg-beige-50 border-2 border-beige-300 p-4 flex flex-col gap-3 shadow-sm',
+        children: [
+          el('div', {
+            children: [
+              el('h3', {
+                className: 'text-sm font-black text-beige-900',
+                text: '🎨 コメント表示カスタム',
+              }),
+              el('p', {
+                className: 'text-[11px] font-bold text-beige-700',
+                text: '梨Liveレベルに応じて名前の色・枠フレーム・バッジを自由に変更できます（OBSにも反映）',
+              }),
+            ],
+          }),
+          el('div', {
+            className: 'flex flex-col gap-1',
+            children: [
+              el('span', { className: 'text-[11px] font-black text-beige-700', text: 'プレビュー' }),
+              renderSingleCommentCard(previewComment),
+            ],
+          }),
+          makeSelectField('名前の色', LIVE_CONFIG.nameColors, draftStyle.nameColorId, (v) => {
+            draftStyle.nameColorId = v;
+          }),
+          makeSelectField('コメント枠フレーム', LIVE_CONFIG.frames, draftStyle.frameId, (v) => {
+            draftStyle.frameId = v;
+          }),
+          makeSelectField('アイコンバッジ', LIVE_CONFIG.badges, draftStyle.badgeId, (v) => {
+            draftStyle.badgeId = v;
+          }),
+          saveStyleBtn,
+        ],
+      }),
+    );
+  };
+
+  const renderAll = () => {
+    if (unmounted) return;
+    renderHeaderAndStatus();
+    renderCommentsList();
+    renderComposer();
+    renderSidePanel();
+  };
+
+  // Realtime 購読（コメント追加・配信ステータス変化）
+  const liveSub = subscribeLiveRealtime({
+    onNewComment: (comment) => appendOrMergeComment(comment),
+    onStatusChanged: () => void loadDashboard(true),
+    onConnectionChange: (connected) => {
+      if (realtimeConnected !== connected) {
+        realtimeConnected = connected;
+        renderHeaderAndStatus();
+      }
+    },
+  });
+
+  // 1秒ごとのクールダウンカウントダウン
+  const tickTimer = window.setInterval(() => {
+    let changed = false;
+    if (xpCooldownSec > 0) {
+      xpCooldownSec--;
+      changed = true;
+    }
+    if (sendCooldownSec > 0) {
+      sendCooldownSec--;
+      changed = true;
+    }
+    if (changed) syncComposerCooldownUi();
+  }, 1000);
+
+  // Discord REST 補完同期用の控えめなバックグラウンド同期（20秒間隔・画面表示中のみ）
+  const syncTimer = window.setInterval(() => {
+    if (document.visibilityState !== 'visible' || unmounted) return;
+    void loadDashboard(true);
+  }, 20_000);
+
+  void loadDashboard(false);
+
+  return {
+    unmount: () => {
+      unmounted = true;
+      liveSub.stop();
+      window.clearInterval(tickTimer);
+      window.clearInterval(syncTimer);
+      clearChildren(container);
+    },
+  };
+}

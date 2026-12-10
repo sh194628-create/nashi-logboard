@@ -10,7 +10,10 @@
 3. **Redirects** に Supabase のコールバックURLを追加：
    `https://<YOUR_PROJECT_REF>.supabase.co/auth/v1/callback`
 4. 対象 Discord サーバーの **サーバーID（Guild ID）** を控える（開発者モードON → サーバーアイコン右クリック → サーバーIDをコピー）。
-5. 定期投稿先チャンネルの **Webhook URL** を作成して控える（チャンネル設定 → 連携サービス → ウェブフック）。
+5. **Bot アカウント設定（定期投稿リンクボタン＆梨Live配信連動用・最小権限の原則）**：
+   - Discord Developer Portal の **Bot** 画面で Bot Token を発行して控える。
+   - **Privileged Gateway Intents** は `MESSAGE CONTENT INTENT` のみ ON にする（`PRESENCE` や管理者権限は不要）。
+   - Bot を対象サーバーへ招待する際は必要最小限の権限（`View Channels`, `Send Messages`, `Attach Files`, `Read Message History`）のみを付与する。
 
 ---
 
@@ -33,10 +36,15 @@
    ```powershell
    Get-Content supabase\migrations\0001_init_schema.sql, supabase\migrations\0002_rls_and_security.sql, supabase\migrations\0003_rpc_functions.sql, supabase\migrations\0004_seed_v1_0_0.sql, supabase\migrations\0005_service_role_access.sql -Encoding UTF8 | Set-Clipboard
    ```
+   - `supabase/migrations/0017_logboard_modes.sql`（セットログ・Twitterモード拡張）
+   - `supabase/migrations/0018_nashi_live.sql`（梨Live・OBS閲覧専用トークン管理）
+   - `supabase/migrations/0019_arcade_spectate.sql`（梨Arcade リアルタイム観戦）
+
 5. **Edge Functions Secrets 設定**（Windows PowerShell では `npx.cmd` を使用）：
    ```powershell
    npx.cmd supabase login
    npx.cmd supabase secrets set DISCORD_GUILD_ID="<対象サーバーID>" --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase secrets set DISCORD_BOT_TOKEN="<Discord Bot Token>" --project-ref <YOUR_PROJECT_REF>
    npx.cmd supabase secrets set ALLOWED_ORIGINS="https://<YOUR_GITHUB_USER>.github.io" --project-ref <YOUR_PROJECT_REF>
    ```
    ※ `ALLOWED_ORIGINS` にはリポジトリ名や末尾の `/` を含めないこと。
@@ -48,7 +56,16 @@
    npx.cmd supabase functions deploy refresh-media-urls --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
    npx.cmd supabase functions deploy get-archives --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
    npx.cmd supabase functions deploy get-changelogs --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy get-portal-summary --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy update-cosmetics --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy arcade-play --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy arcade-icchi --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy logboard-setlog --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy nashi-live --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
+   npx.cmd supabase functions deploy arcade-spectate --no-verify-jwt --project-ref <YOUR_PROJECT_REF>
    ```
+7. **梨Live Discord Gateway 常駐Botの起動**（Go Live / ステージ自動検知＆リアルタイムコメント受信用）：
+   - サーバー側環境変数（`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`）を設定のうえ、`npm run bot:live` を常駐プロセス（PM2 / systemd / コンテナ等）で起動します。
 
 ---
 
@@ -61,7 +78,8 @@
 3. **Settings → Secrets and variables → Actions → Secrets（厳重秘匿）** に以下を登録：
    - `SUPABASE_URL`: `https://<YOUR_PROJECT_REF>.supabase.co`
    - `SUPABASE_SERVICE_ROLE_KEY`: `<Supabase service_role key>`
-   - `DISCORD_WEBHOOK_URL`: `<Discord Webhook URL>`
+   - `DISCORD_BOT_TOKEN`: `<Discord Bot Token>`
+   - `DISCORD_CHANNEL_ID`: `<定期投稿先テキストチャンネルID>`
    - `PUBLIC_SITE_URL`: `https://<YOUR_GITHUB_USER>.github.io/<REPO_NAME>`（末尾の `/` なし）
 4. `main` ブランチへ push すると `.github/workflows/deploy-pages.yml` が自動実行され、シークレット検査を通過後に GitHub Pages へ公開されます。
 

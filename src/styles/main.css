@@ -115,9 +115,16 @@ html.dark .board-wrapper {
   left: 0;
   width: 1200px;
   height: 1200px;
+  box-sizing: border-box;
   transform-origin: top left;
   contain: layout paint style;
   will-change: transform;
+  font-family: "Noto Sans JP", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  font-kerning: none;
+  font-variant-ligatures: none;
+  letter-spacing: 0px;
   background-color: #FBF7EE;
   background-image:
     radial-gradient(rgba(199, 177, 142, 0.42) 1.5px, transparent 1.5px),
@@ -140,10 +147,11 @@ html.dark .board-canvas {
   inset: 0;
 }
 
-/* ボード上の投稿アイテム（仮想座標 1200px 基準） */
+/* ボード上の投稿アイテム（仮想座標 1200px 基準・右端配置時もCSS shrink-to-fit圧縮を起こさないよう width: max-content 固定） */
 .board-item {
   --post-rot: 0deg;
   position: absolute;
+  width: max-content;
   transform-origin: center center;
   transform: translate(-50%, -50%) rotate(var(--post-rot));
   box-sizing: border-box;
@@ -164,6 +172,82 @@ html.dark .board-canvas {
   border-radius: 12px;
 }
 
+@keyframes replyTargetPulse {
+  0%, 100% {
+    outline-color: #F59E0B;
+    box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.30), 0 0 28px rgba(133, 200, 80, 0.55);
+  }
+  50% {
+    outline-color: #85C850;
+    box-shadow: 0 0 0 13px rgba(133, 200, 80, 0.42), 0 0 36px rgba(245, 158, 11, 0.70);
+  }
+}
+
+.board-item-fixed.is-reply-target {
+  outline: 6px solid #F59E0B;
+  outline-offset: 8px;
+  border-radius: 14px;
+  animation: replyTargetPulse 1.6s ease-in-out infinite;
+}
+
+.board-item-fixed.is-reply-target::after {
+  content: '↩ 返信元の投稿';
+  position: absolute;
+  top: -38px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #F59E0B;
+  color: #1F1600;
+  border: 2px solid #FFFBEB;
+  border-radius: 9999px;
+  padding: 2px 12px;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+/* セットログ撮影時刻バッジ（1200x1200キャンバス固定ピクセル・Discord出力と完全一致） */
+.setlog-time-badge {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  background: rgba(18, 56, 32, 0.88);
+  border: 2px solid #85C850;
+  color: #FBF7EE;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+/* Twitterモード返信先バッジ（テキスト折り返し幅に干渉しない絶対配置ピル・Discord出力と完全一致） */
+.twitter-reply-badge {
+  position: absolute;
+  left: 12px;
+  top: -12px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: #1B4D2E;
+  border: 2px solid #85C850;
+  color: #FBF7EE;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-sizing: border-box;
+  z-index: 2;
+}
+
 .board-item-draft {
   cursor: grab;
   outline: 5px dashed #5DA63E;
@@ -178,6 +262,8 @@ html.dark .board-canvas {
 
 /* 付箋スタイル（ダーク盤面上でも本物の付箋のように明るく映える色を維持） */
 .sticky-card {
+  width: max-content;
+  box-sizing: border-box;
   border-radius: 14px;
   border-width: 3px;
   border-style: solid;
@@ -204,6 +290,7 @@ html.dark .board-canvas {
 /* 画像枠スタイル */
 .photo-card {
   position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   flex-direction: column;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26);
@@ -330,6 +417,7 @@ html.dark .board-canvas {
 /* 手書きカード */
 .draw-card {
   display: inline-block;
+  box-sizing: border-box;
   border-radius: 12px;
 }
 

@@ -280,8 +280,11 @@ export function mountPortalScreen(
     const arcLv =
       summaryData?.systems?.arcade?.level ?? summaryData?.me.arcade_level ?? 1;
     const arcXp = summaryData?.systems?.arcade?.total_xp ?? 0;
+    const liveLv =
+      summaryData?.systems?.live?.level ?? summaryData?.me.live_level ?? 1;
+    const liveXp = summaryData?.systems?.live?.total_xp ?? 0;
 
-    const overallRank = summaryData?.overall_rank ?? lbLv + arcLv;
+    const overallRank = summaryData?.overall_rank ?? lbLv + arcLv + Math.max(0, liveLv - 1);
     const rankBadge = getOverallRankBadge(overallRank);
     const unlockedStats = getUnlockedRewardsCount(lbLv, arcLv);
 
@@ -453,23 +456,32 @@ export function mountPortalScreen(
       ],
     });
 
-    // 3. システム選択カード
+    // 3. システム選択カード（全4コンテンツすべてをPortalハブから一覧・アクセス可能）
     const appCardsGrid = el('div', {
       className: 'grid grid-cols-1 sm:grid-cols-2 gap-4',
     });
 
     for (const app of APPS_REGISTRY.filter((a) => a.showInPortalCards)) {
-      const lv = app.id === 'logboard' ? lbLv : arcLv;
+      const lv = app.id === 'logboard' ? lbLv : app.id === 'arcade' ? arcLv : liveLv;
+      const isCurrentPortal = app.id === 'portal';
 
-      const openBtn = el('button', {
-        className:
-          app.id === 'arcade'
-            ? 'mt-1 w-full rounded-xl bg-[#1B4D2E] hover:bg-[#25663D] text-white px-4 py-2.5 text-sm font-black shadow-sm transition flex items-center justify-center gap-1.5'
-            : 'mt-1 w-full rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-4 py-2.5 text-sm font-black shadow-sm transition flex items-center justify-center gap-1.5',
-        text: `${app.name} を開く →`,
-        attrs: { type: 'button' },
-      });
-      openBtn.addEventListener('click', () => callbacks.onNavigateApp(app.id));
+      const openBtn = isCurrentPortal
+        ? el('div', {
+            className:
+              'mt-1 w-full rounded-xl bg-nashi-100 border border-nashi-300 text-nashi-800 px-4 py-2.5 text-sm font-black flex items-center justify-center gap-1.5 select-none',
+            text: '🍐 現在表示中（中継ハブ）',
+          })
+        : el('button', {
+            className:
+              app.id === 'arcade'
+                ? 'mt-1 w-full rounded-xl bg-[#1B4D2E] hover:bg-[#25663D] text-white px-4 py-2.5 text-sm font-black shadow-sm transition flex items-center justify-center gap-1.5'
+                : 'mt-1 w-full rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-4 py-2.5 text-sm font-black shadow-sm transition flex items-center justify-center gap-1.5',
+            text: `${app.name} を開く →`,
+            attrs: { type: 'button' },
+          });
+      if (!isCurrentPortal) {
+        openBtn.addEventListener('click', () => callbacks.onNavigateApp(app.id));
+      }
 
       const card = el('article', {
         className: `portal-app-card ${app.id === 'arcade' ? 'portal-app-card--arcade' : ''}`,
@@ -527,29 +539,38 @@ export function mountPortalScreen(
 
     // 4. 各システムの現在レベル・XP進捗＋「次のレベル報酬プレビュー」
     const levelCardsContainer = el('div', {
-      className: 'grid grid-cols-1 sm:grid-cols-2 gap-3',
+      className: 'grid grid-cols-1 sm:grid-cols-3 gap-3',
     });
 
     if (loading) {
       levelCardsContainer.appendChild(
         el('div', {
           className:
-            'sm:col-span-2 rounded-2xl bg-beige-50 border border-beige-300 p-5 text-center text-xs font-bold text-beige-700',
+            'sm:col-span-3 rounded-2xl bg-beige-50 border border-beige-300 p-5 text-center text-xs font-bold text-beige-700',
           text: '各システムのレベル情報を読み込んでいます...',
         }),
       );
     } else {
       for (const app of APPS_REGISTRY.filter((a) => a.supportsLevel)) {
+        const isLive = app.id === 'live';
         const track: 'logboard' | 'arcade' = app.id === 'logboard' ? 'logboard' : 'arcade';
         const sys = summaryData?.systems?.[app.id];
-        const level = track === 'logboard' ? lbLv : arcLv;
-        const totalXp = track === 'logboard' ? lbXp : arcXp;
+        const level = app.id === 'logboard' ? lbLv : app.id === 'arcade' ? arcLv : liveLv;
+        const totalXp = app.id === 'logboard' ? lbXp : app.id === 'arcade' ? arcXp : liveXp;
         const subLabel =
           sys?.sub_metric_label ??
-          (app.id === 'logboard' ? '連続ログイン' : 'タマコロ 自己ベスト');
+          (app.id === 'logboard'
+            ? '連続ログイン'
+            : app.id === 'arcade'
+              ? 'タマコロ 自己ベスト'
+              : '配信コメント参加');
         const subVal =
           sys?.sub_metric_value ??
-          (app.id === 'logboard' && st.me ? `${st.me.current_streak}日` : '0m');
+          (app.id === 'logboard' && st.me
+            ? `${st.me.current_streak}日`
+            : app.id === 'arcade'
+              ? '0m'
+              : 'スタイル着せ替え対応');
 
         const prog = app.getLevelProgress
           ? app.getLevelProgress(level, totalXp)
@@ -561,7 +582,7 @@ export function mountPortalScreen(
         });
         fillBar.style.width = `${prog.percent}%`;
 
-        const nextReward = getNextRewardForTrack(track, level);
+        const nextReward = isLive ? null : getNextRewardForTrack(track, level);
         const remPt = Math.max(0, prog.next - totalXp);
 
         const nextPreviewBtn = el('button', {
@@ -571,17 +592,27 @@ export function mountPortalScreen(
           children: [
             el('span', {
               className: 'truncate',
-              text: nextReward
-                ? `🎁 次 Lv.${nextReward.level} 報酬: ${nextReward.label}`
-                : '👑 Lv.100 全報酬コンプリート達成！',
+              text: isLive
+                ? level >= 100
+                  ? '👑 Lv.100 全コメント装飾解放済み！'
+                  : '🎨 配信コメント装飾（色・枠・バッジ）'
+                : nextReward
+                  ? `🎁 次 Lv.${nextReward.level} 報酬: ${nextReward.label}`
+                  : '👑 Lv.100 全報酬コンプリート達成！',
             }),
             el('span', {
               className: 'shrink-0 text-nashi-700 font-black',
-              text: nextReward ? `あと ${remPt}pt →` : '一覧 →',
+              text: isLive ? '梨Liveへ →' : nextReward ? `あと ${remPt}pt →` : '一覧 →',
             }),
           ],
         });
-        nextPreviewBtn.addEventListener('click', () => openCosmetics(track));
+        nextPreviewBtn.addEventListener('click', () => {
+          if (isLive) {
+            callbacks.onNavigateApp('live');
+          } else {
+            openCosmetics(track);
+          }
+        });
 
         levelCardsContainer.appendChild(
           el('div', {
@@ -667,9 +698,9 @@ export function mountPortalScreen(
     // 5. サーバー全体のストレージ使用状況モニター（全体版）
     const storageSection = renderWholeServerStorageSection(storageUsage);
 
-    // 6. 初期表示ページ設定
+    // 6. 初期表示ページ設定（全4コンテンツ対応）
     const optionsGrid = el('div', {
-      className: 'grid grid-cols-1 sm:grid-cols-3 gap-2.5',
+      className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5',
     });
 
     for (const app of APPS_REGISTRY.filter((a) => a.selectableAsDefault)) {

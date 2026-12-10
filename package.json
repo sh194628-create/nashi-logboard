@@ -1,6 +1,6 @@
 {
   "name": "nashi-logboard",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,15 +8,18 @@
     "typecheck": "tsc --noEmit",
     "build": "vite build",
     "preview": "vite preview",
+    "bot:live": "node bot/nashi-live-bot.mjs",
     "check:config": "node scripts/sync-config-check.mjs",
     "check:secrets": "node scripts/check-secrets.mjs dist",
     "check:all": "npm run check:config && npm run typecheck && npm run build && npm run check:secrets"
   },
   "dependencies": {
+    "@fontsource/noto-sans-jp": "^5.3.2",
     "@supabase/supabase-js": "^2.49.1",
     "three": "0.173.0"
   },
   "devDependencies": {
+    "@expo-google-fonts/noto-sans-jp": "^0.4.4",
     "@types/three": "0.173.0",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",

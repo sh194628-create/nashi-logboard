@@ -9,6 +9,7 @@ export interface ProfileRow {
   discord_id: string;
   display_name: string;
   avatar_url: string | null;
+  equipped_cosmetics?: Record<string, string>;
   is_guild_member: boolean;
   guild_verified_at: string | null;
   total_xp: number;

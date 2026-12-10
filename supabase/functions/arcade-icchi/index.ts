@@ -7,6 +7,7 @@
 import { handlePreflight, jsonResponse, resolveCorsHeaders } from '../_shared/cors.ts';
 import { createAdminClient, requireActiveMember } from '../_shared/auth.ts';
 import { ARCADE_CONFIG } from '../_shared/arcadeConfig.ts';
+import { emitLiveCelebration } from '../_shared/liveEvents.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_ROOM_PLAYERS = 20;
@@ -878,12 +879,30 @@ Deno.serve(async (req: Request) => {
             p_daily_xp_limit: ARCADE_CONFIG.dailyXpLimit,
             p_first_play_bonus: ARCADE_CONFIG.dailyFirstPlayBonusXp,
           });
-          const gained = Number((xpRes as Record<string, unknown> | null)?.gained_xp ?? 0);
+          const xpObj = xpRes as Record<string, unknown> | null;
+          const gained = Number(xpObj?.gained_xp ?? 0);
           await admin
             .from('arcade_icchi_players')
             .update({ reward_xp_granted: gained })
             .eq('room_id', roomId)
             .eq('user_id', p.user_id);
+
+          if (xpObj?.leveled_up === true) {
+            const { data: lvProf } = await admin
+              .from('profiles')
+              .select('display_name, avatar_url')
+              .eq('user_id', p.user_id)
+              .maybeSingle<{ display_name: string; avatar_url: string | null }>();
+            if (lvProf) {
+              await emitLiveCelebration(admin, {
+                userId: String(p.user_id),
+                authorName: lvProf.display_name,
+                authorAvatarUrl: lvProf.avatar_url,
+                message: `🎉 【LEVEL UP!】${lvProf.display_name}さんが 梨Arcade Lv.${xpObj.new_level} にレベルアップしました！`,
+                meta: { event: 'arcade_level_up', game_id: 'icchi_owarematen', new_level: xpObj.new_level },
+              });
+            }
+          }
 
           if (p.user_id === userId && xpRes) {
             callerReward = xpRes as Record<string, unknown>;

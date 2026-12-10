@@ -63,6 +63,13 @@ async function callEdge<T>(
   return payload as T;
 }
 
+export async function callEdgeJson<T>(
+  functionName: string,
+  options: { method: 'GET' | 'POST'; body?: Record<string, unknown> },
+): Promise<T> {
+  return callEdge<T>(functionName, options);
+}
+
 export async function verifyMembership(providerToken: string): Promise<{ verified: boolean }> {
   return callEdge<{ verified: boolean }>('verify-membership', {
     method: 'POST',
@@ -77,6 +84,20 @@ export async function fetchBoardData(): Promise<BoardDataPayload> {
 export async function createPost(
   draft: DraftPost,
 ): Promise<{ post: BoardPost; rewards: PostRewards }> {
+  const metaPayload: Record<string, unknown> = {};
+  if (draft.boardMode && draft.boardMode !== 'normal') {
+    metaPayload.board_mode = draft.boardMode;
+  }
+  if (draft.capturedAtIso) {
+    metaPayload.captured_at = draft.capturedAtIso;
+  }
+  if (draft.replyToPostId) {
+    metaPayload.reply_to_post_id = draft.replyToPostId;
+  }
+  if (draft.usedPens) {
+    metaPayload.usedPens = draft.usedPens;
+  }
+
   if (draft.post_type === 'text') {
     return callEdge<{ post: BoardPost; rewards: PostRewards }>('create-post', {
       method: 'POST',
@@ -88,7 +109,7 @@ export async function createPost(
         pos_y: draft.pos_y,
         rotation: draft.rotation,
         deco_id: draft.deco_id,
-        meta: {},
+        meta: metaPayload,
       },
     });
   }
@@ -101,10 +122,7 @@ export async function createPost(
   form.append('pos_y', String(draft.pos_y));
   form.append('rotation', String(draft.rotation));
   form.append('deco_id', draft.deco_id);
-  form.append(
-    'meta',
-    JSON.stringify(draft.usedPens ? { usedPens: draft.usedPens } : {}),
-  );
+  form.append('meta', JSON.stringify(metaPayload));
   if (draft.file) {
     form.append('file', draft.file);
   }

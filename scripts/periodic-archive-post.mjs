@@ -1,39 +1,46 @@
 // scripts/periodic-archive-post.mjs
-// 毎日定期実行: 1200x1200正方形ボード合成（ブラウザの border-box / 禁則処理 / 行高と100%一致）
-// → Private Storage保存(WebP) → archives登録 → 古い埋没画像の自動整理 → Discord Webhook投稿
+// 毎日定期実行: 1200x1200正方形ボード合成（バンドル同一Webフォント Noto Sans JP / border-box / 禁則処理 / 行高と100%一致）
+// → Private Storage保存(WebP) → archives登録 → 古い埋没画像の自動整理 → Discord Bot直接画像添付＋リンクボタン投稿
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const DISCORD_BOT_TOKEN = (process.env.DISCORD_BOT_TOKEN || '').trim();
+const DISCORD_CHANNEL_ID = (process.env.DISCORD_CHANNEL_ID || '').trim();
 const DISCORD_WEBHOOK_URL = (process.env.DISCORD_WEBHOOK_URL || '').trim();
 const PUBLIC_SITE_URL = (process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
 
-if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !DISCORD_WEBHOOK_URL || !PUBLIC_SITE_URL) {
+const hasBotConfig = Boolean(DISCORD_BOT_TOKEN && DISCORD_CHANNEL_ID);
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !PUBLIC_SITE_URL || (!hasBotConfig && !DISCORD_WEBHOOK_URL)) {
   console.error(
-    '必須環境変数（SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, DISCORD_WEBHOOK_URL, PUBLIC_SITE_URL）が不足しています。',
+    '必須環境変数（SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, PUBLIC_SITE_URL, および DISCORD_BOT_TOKEN + DISCORD_CHANNEL_ID）が不足しています。',
   );
   process.exit(1);
 }
 
 const gameConfig = JSON.parse(fs.readFileSync('shared/game-config.json', 'utf8'));
 
-// 日本語フォントを登録（ブラウザの Noto Sans JP 700 と同一メトリクスのフォントを優先採用）
+// Web画面と完全に同一のプロジェクト内バンドルフォント（Noto Sans JP Bold）を最優先で登録
+const BUNDLED_NOTO_BOLD = path.resolve(
+  'node_modules/@expo-google-fonts/noto-sans-jp/700Bold/NotoSansJP_700Bold.ttf',
+);
 const FONT_CANDIDATES = [
+  BUNDLED_NOTO_BOLD,
   '/usr/share/fonts/truetype/noto/NotoSansJP-Bold.ttf',
   '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',
-  '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
   'C:\\Windows\\Fonts\\YuGothB.ttc',
-  'C:\\Windows\\Fonts\\meiryo.ttc',
 ];
 let fontFamily = 'sans-serif';
 for (const fp of FONT_CANDIDATES) {
   if (fs.existsSync(fp)) {
     try {
-      GlobalFonts.registerFromPath(fp, 'NashiSansJP');
-      fontFamily = 'NashiSansJP';
+      GlobalFonts.registerFromPath(fp, 'Noto Sans JP');
+      fontFamily = 'Noto Sans JP';
+      console.log(`[font] バンドルWebフォント登録完了: ${fp}`);
       break;
     } catch (fontErr) {
       console.warn(`フォント登録スキップ (${fp}):`, fontErr);
@@ -261,6 +268,20 @@ function drawStickyPatternOverlay(ctx, x, y, w, h, r, pattern) {
         ctx.fill();
       }
     }
+  } else if (pattern === 'kraft') {
+    ctx.fillStyle = 'rgba(90, 60, 30, 0.10)';
+    for (let gy = y + 6; gy < y + h; gy += 12) {
+      for (let gx = x + 6; gx < x + w; gx += 12) {
+        ctx.beginPath();
+        ctx.arc(gx, gy, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (pattern === 'chalk') {
+    ctx.strokeStyle = '#8B693E';
+    ctx.lineWidth = 6;
+    drawRoundedRect(ctx, x, y, w, h, r);
+    ctx.stroke();
   } else if (pattern === 'holo') {
     const holoGrad = ctx.createLinearGradient(x, y, x + w, y + h);
     holoGrad.addColorStop(0, 'rgba(255, 210, 245, 0.45)');
@@ -270,6 +291,26 @@ function drawStickyPatternOverlay(ctx, x, y, w, h, r, pattern) {
     ctx.fillRect(x, y, w, h);
   }
 
+  ctx.restore();
+}
+
+function drawModePillBadge(ctx, x, y, height, padX, fontSize, bg, borderColor, textColor, label) {
+  ctx.save();
+  ctx.font = `700 ${fontSize}px ${canvasFontStack}`;
+  const textW = ctx.measureText(label).width;
+  const pillW = Math.ceil(textW) + padX * 2 + 4;
+  const radius = height / 2;
+  drawRoundedRect(ctx, x, y, pillW, height, radius);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = borderColor;
+  drawRoundedRect(ctx, x + 1, y + 1, pillW - 2, height - 2, radius - 1);
+  ctx.stroke();
+  ctx.fillStyle = textColor;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x + padX + 2, y + height / 2);
   ctx.restore();
 }
 
@@ -384,6 +425,25 @@ async function compositeBoardPng(supabase, posts) {
         lines.forEach((line, i) => {
           ctx.fillText(line, textStartX, textStartY + i * lineH + lineH / 2);
         });
+
+        // Twitterモード返信先ピルバッジ（Webの .twitter-reply-badge と同一座標）
+        const replyToAuthor =
+          typeof post.meta?.reply_to_author === 'string' ? post.meta.reply_to_author.trim() : '';
+        if (replyToAuthor) {
+          const shortAuthor = splitGraphemes(replyToAuthor).slice(0, 12).join('');
+          drawModePillBadge(
+            ctx,
+            -boxW / 2 + 12,
+            -boxH / 2 - 12,
+            22,
+            8,
+            12,
+            '#1B4D2E',
+            '#85C850',
+            '#FBF7EE',
+            `↩ ${shortAuthor}`,
+          );
+        }
       } else if ((post.post_type === 'image' || post.post_type === 'draw') && post.image_path) {
         const img = imageCache.get(post.image_path);
         if (img) {
@@ -518,6 +578,45 @@ async function compositeBoardPng(supabase, posts) {
             ctx.clip();
             ctx.drawImage(img, -innerW / 2, imgTopY, innerW, imgH);
             ctx.restore();
+
+            // セットログ撮影時刻ピルバッジ（Webの .setlog-time-badge と完全同一座標）
+            const setlogTime =
+              post.meta?.board_mode === 'setlog' && typeof post.meta?.captured_time_label === 'string'
+                ? post.meta.captured_time_label.trim()
+                : '';
+            if (setlogTime) {
+              drawModePillBadge(
+                ctx,
+                -innerW / 2 + 8,
+                imgTopY + 8,
+                24,
+                9,
+                14,
+                'rgba(18, 56, 32, 0.88)',
+                '#85C850',
+                '#FBF7EE',
+                setlogTime,
+              );
+            }
+
+            // Twitterモード画像返信時の返信先ピルバッジ
+            const imgReplyAuthor =
+              typeof post.meta?.reply_to_author === 'string' ? post.meta.reply_to_author.trim() : '';
+            if (imgReplyAuthor) {
+              const shortAuthor = splitGraphemes(imgReplyAuthor).slice(0, 12).join('');
+              drawModePillBadge(
+                ctx,
+                -cardW / 2 + 12,
+                -cardH / 2 - 12,
+                22,
+                8,
+                12,
+                '#1B4D2E',
+                '#85C850',
+                '#FBF7EE',
+                `↩ ${shortAuthor}`,
+              );
+            }
 
             // マステ装飾
             if (frame.id === 'tape_green') {
@@ -698,7 +797,7 @@ async function main() {
 
   await cleanupStaleIcchiData(supabase);
 
-  const KEEP_VISIBLE_POSTS = 400;
+  const KEEP_VISIBLE_POSTS = gameConfig.limits.visibleBoardPosts || 400;
   const { data: recentDesc, count: totalPostCount, error } = await supabase
     .from('posts')
     .select(
@@ -748,73 +847,114 @@ async function main() {
     }
   }
 
+  const portalUrl = `${PUBLIC_SITE_URL}/?app=portal`;
   const logboardDirectUrl = `${PUBLIC_SITE_URL}/?app=logboard`;
-  const logoPublicUrl = `${PUBLIC_SITE_URL}/assets/Gemini_Generated_Image.jpeg`;
   const filename = `nashi-logboard-${jstDate}.png`;
 
-  const baseEmbed = {
-    title: `梨LogBoard スナップショット（${jstDate}）`,
-    url: logboardDirectUrl,
-    description: `累計投稿数: **${postCount}件**\nみんなも日常のひとこと・写真・手書きを気軽に貼ってみよう！`,
-    color: 0x2e723c,
-    thumbnail: { url: logoPublicUrl },
-    image: { url: `attachment://${filename}` },
-    footer: {
-      text: `梨システム v${gameConfig.appVersion} by 梨Inc.`,
-      icon_url: logoPublicUrl,
-    },
-    timestamp: new Date().toISOString(),
-  };
+  const messageContent =
+    `🍐 **梨LogBoard 定期スナップショット（${jstDate}）**\n` +
+    `累計投稿数: **${postCount}件** — 下のボタンからワンタップでサイトを開けます👇`;
 
-  const payloadWithButton = {
-    username: '梨LogBoard 定期便',
-    avatar_url: logoPublicUrl,
-    content: '現在の梨LogBoardをお届けします！下のボタンからすぐにボードを開けます👇',
-    embeds: [baseEmbed],
-    components: [
-      {
-        type: 1,
-        components: [
-          {
-            type: 2,
-            style: 5,
-            label: '梨LogBoard を開く',
-            emoji: { name: '🍐' },
-            url: logboardDirectUrl,
-          },
-        ],
-      },
-    ],
-  };
-
-  const webhookWithCompUrl = new URL(DISCORD_WEBHOOK_URL);
-  webhookWithCompUrl.searchParams.set('with_components', 'true');
-
-  const buildForm = (payload) => {
+  const buildMultipartForm = (payload) => {
     const f = new FormData();
     f.append('payload_json', JSON.stringify(payload));
     f.append('files[0]', new Blob([pngBuffer], { type: 'image/png' }), filename);
     return f;
   };
 
-  let webhookRes = await fetch(webhookWithCompUrl.toString(), {
-    method: 'POST',
-    body: buildForm(payloadWithButton),
-  });
-
-  if (!webhookRes.ok) {
-    console.warn(`ボタン付き投稿が拒否されたため通常リンク形式で再送します (${webhookRes.status})`);
-    const fallbackPayload = {
-      username: '梨LogBoard 定期便',
-      avatar_url: logoPublicUrl,
-      content: `現在の梨LogBoardをお届けします！\n🍐 梨LogBoard を開く → ${logboardDirectUrl}`,
-      embeds: [baseEmbed],
+  if (hasBotConfig) {
+    // Discord Bot アカウント経由で送信（Embed枠で縮小させず 1200x1200 画像を直接添付 ＋ 下部にリンクボタン配置）
+    const botPayload = {
+      content: messageContent,
+      attachments: [
+        {
+          id: 0,
+          filename,
+          description: `梨LogBoard 1200x1200 スナップショット (${jstDate})`,
+        },
+      ],
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 5,
+              label: '梨Portalを開く',
+              emoji: { name: '🍐' },
+              url: portalUrl,
+            },
+            {
+              type: 2,
+              style: 5,
+              label: '梨LogBoardを開く',
+              emoji: { name: '📌' },
+              url: logboardDirectUrl,
+            },
+          ],
+        },
+      ],
+      allowed_mentions: { parse: [] },
     };
-    webhookRes = await fetch(DISCORD_WEBHOOK_URL, {
+
+    const botEndpoint = `https://discord.com/api/v10/channels/${encodeURIComponent(DISCORD_CHANNEL_ID)}/messages`;
+    let botRes = await fetch(botEndpoint, {
       method: 'POST',
-      body: buildForm(fallbackPayload),
+      headers: {
+        Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
+      },
+      body: buildMultipartForm(botPayload),
     });
+
+    // Discord API レート制限 (429) 遵守リトライ
+    if (botRes.status === 429) {
+      const rateBody = await botRes.json().catch(() => ({}));
+      const waitMs = Math.min(15_000, Math.ceil((Number(rateBody.retry_after) || 2) * 1000) + 250);
+      console.warn(`[Discord RateLimit] ${waitMs}ms 待機後に再送します...`);
+      await new Promise((r) => setTimeout(r, waitMs));
+      botRes = await fetch(botEndpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
+        },
+        body: buildMultipartForm(botPayload),
+      });
+    }
+
+    if (!botRes.ok) {
+      const errText = await botRes.text().catch(() => '');
+      throw new Error(`Discord Bot 送信失敗 (${botRes.status}): ${errText}`);
+    }
+
+    console.log(
+      `定期アーカイブ保存＆Discord Bot投稿完了（1200x1200直接添付＋リンクボタン）: ${storagePath} (累計 ${postCount} 件)`,
+    );
+    return;
   }
+
+  // フォールバック: DISCORD_BOT_TOKEN 未設定環境でのみ Webhook 経由で直接画像添付（Embed不使用）
+  console.warn(
+    '[notice] DISCORD_BOT_TOKEN / DISCORD_CHANNEL_ID が未設定のため Webhook フォールバックで直接画像添付送信します（ボタン表示には Bot 設定を推奨）。',
+  );
+  const logoPublicUrl = `${PUBLIC_SITE_URL}/assets/Gemini_Generated_Image.jpeg`;
+  const webhookDirectPayload = {
+    username: '梨LogBoard 定期便',
+    avatar_url: logoPublicUrl,
+    content: `${messageContent}\n🍐 梨Portalを開く → <${portalUrl}>\n📌 梨LogBoardを開く → <${logboardDirectUrl}>`,
+    attachments: [
+      {
+        id: 0,
+        filename,
+        description: `梨LogBoard 1200x1200 スナップショット (${jstDate})`,
+      },
+    ],
+    allowed_mentions: { parse: [] },
+  };
+
+  const webhookRes = await fetch(DISCORD_WEBHOOK_URL, {
+    method: 'POST',
+    body: buildMultipartForm(webhookDirectPayload),
+  });
 
   if (!webhookRes.ok) {
     const errText = await webhookRes.text().catch(() => '');

@@ -49,6 +49,15 @@ export function renderInspectBar(
   closeBtn.addEventListener('click', onClose);
 
   const authorBadge = renderUserTitleBadge(post.author_cosmetics, true);
+  const boardMode = typeof post.meta?.board_mode === 'string' ? post.meta.board_mode : 'normal';
+  const modeTagText =
+    boardMode === 'setlog'
+      ? `📷 セットログ${typeof post.meta?.captured_time_label === 'string' ? ` (${post.meta.captured_time_label})` : ''}`
+      : boardMode === 'twitter'
+        ? typeof post.meta?.reply_to_author === 'string'
+          ? `💬 Twitter返信 (↩ ${post.meta.reply_to_author})`
+          : '💬 Twitterモード'
+        : TYPE_LABELS[post.post_type];
 
   const metaRow = el('div', {
     className: 'flex items-center justify-between gap-2 flex-wrap',
@@ -58,7 +67,7 @@ export function renderInspectBar(
         children: [
           el('span', {
             className: 'rounded-full bg-nashi-100 text-nashi-800 px-2.5 py-0.5 text-xs font-black',
-            text: TYPE_LABELS[post.post_type],
+            text: modeTagText,
           }),
           renderUserAvatar(
             post.author_name,
