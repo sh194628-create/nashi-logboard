@@ -446,11 +446,50 @@ export function mountArcadeScreen(
         ? (dashboard?.level_ranking ?? [])
         : (cachedGameRankings.get(currentTab) ?? []);
 
+      // 選択中モードの「あなたの個人記録」バナー（未記録・圏外でも各モード別に保存されていることを明示）
+      if (!isLevelTab && modeSpec) {
+        const myRec = dashboard?.my_bests?.[currentTab];
+        const hasRec = Boolean(myRec && myRec.best_score > 0);
+        const recValText = hasRec && myRec ? modeSpec.formatScore(myRec.best_score) : '未記録';
+        const recMetaText =
+          hasRec && myRec
+            ? `プレイ ${myRec.play_count}回${myRec.achieved_at ? ` ／ 更新 ${formatJstDateTime(myRec.achieved_at)}` : ''}`
+            : 'このモードをプレイすると個人記録が独立して保存されます';
+
+        listHost.appendChild(
+          el('div', {
+            className:
+              'rounded-xl bg-[#10281A] border border-[#85C850]/70 px-3 py-2.5 flex items-center justify-between gap-2 flex-wrap shrink-0',
+            children: [
+              el('div', {
+                className: 'flex flex-col gap-0.5 min-w-0',
+                children: [
+                  el('span', {
+                    className: 'text-[11px] font-black text-[#C7F99B]',
+                    text: `📌 あなたの個人記録（${modeSpec.label}）`,
+                  }),
+                  el('span', {
+                    className: 'text-[10px] font-bold text-[#9BC6A5] tabular-nums',
+                    text: recMetaText,
+                  }),
+                ],
+              }),
+              el('span', {
+                className: hasRec
+                  ? 'text-base font-black text-[#F4C95D] tabular-nums shrink-0'
+                  : 'text-xs font-black text-[#89B596] shrink-0',
+                text: recValText,
+              }),
+            ],
+          }),
+        );
+      }
+
       if (entries.length === 0) {
         listHost.appendChild(
           el('p', {
-            className: 'py-10 text-center text-xs font-bold text-[#9CC5A6]',
-            text: 'まだ記録がありません。一番乗りでスコアを刻みましょう！',
+            className: 'py-8 text-center text-xs font-bold text-[#9CC5A6]',
+            text: 'まだランキング記録がありません。一番乗りでスコアを刻みましょう！',
           }),
         );
         return;
@@ -844,19 +883,57 @@ export function mountArcadeScreen(
 
     for (const game of ARCADE_GAMES) {
       const myBestObj = dashboard?.my_bests?.[game.gameId];
-      const slopeAssistBest =
+      const slopeAssistObj =
         game.gameId === 'slope_nashi'
-          ? (dashboard?.my_bests?.slope_nashi_assist?.best_score ?? 0)
-          : 0;
+          ? dashboard?.my_bests?.slope_nashi_assist
+          : undefined;
+      const slopeNormalBest = myBestObj?.best_score ?? 0;
+      const slopeAssistBest = slopeAssistObj?.best_score ?? 0;
       const bestLabel = game.isMultiplayerParty
         ? '2〜20 PLAYERS'
         : game.gameId === 'slope_nashi'
-          ? (myBestObj?.best_score ?? 0) > 0 || slopeAssistBest > 0
-            ? `通常 ${myBestObj?.best_score ?? 0}m / 修行 ${slopeAssistBest}m`
+          ? slopeNormalBest > 0 || slopeAssistBest > 0
+            ? '2 MODE RECORDS'
             : 'NO RECORD'
           : myBestObj && myBestObj.best_score > 0
             ? `BEST ${game.formatScore(myBestObj.best_score)}`
             : 'NO RECORD';
+      const slopeDualRecordRow =
+        game.gameId === 'slope_nashi'
+          ? el('div', {
+              className: 'grid grid-cols-2 gap-1.5 mt-1',
+              children: [
+                el('div', {
+                  className:
+                    'rounded-lg bg-[#0B2014] border border-[#2F6842] px-2 py-1 flex items-center justify-between gap-1',
+                  children: [
+                    el('span', {
+                      className: 'text-[10px] font-black text-[#AEE0BB]',
+                      text: '🟢 通常',
+                    }),
+                    el('span', {
+                      className: 'text-[11px] font-black text-[#F4C95D] tabular-nums',
+                      text: slopeNormalBest > 0 ? `${slopeNormalBest}m` : '未記録',
+                    }),
+                  ],
+                }),
+                el('div', {
+                  className:
+                    'rounded-lg bg-[#09202D] border border-[#2C6582] px-2 py-1 flex items-center justify-between gap-1',
+                  children: [
+                    el('span', {
+                      className: 'text-[10px] font-black text-[#BAE6FD]',
+                      text: '🛡️ 修行',
+                    }),
+                    el('span', {
+                      className: 'text-[11px] font-black text-[#F4C95D] tabular-nums',
+                      text: slopeAssistBest > 0 ? `${slopeAssistBest}m` : '未記録',
+                    }),
+                  ],
+                }),
+              ],
+            })
+          : null;
       const isLaunching = launchingGameId === game.gameId;
 
       const previewCanvas = el('canvas', {
@@ -948,6 +1025,7 @@ export function mountArcadeScreen(
                 className: 'text-xs text-[#D5EFE0] leading-relaxed',
                 text: game.description,
               }),
+              slopeDualRecordRow,
               el('p', {
                 className: 'text-[11px] font-bold text-[#8EC29B]',
                 text: game.controlsSummary,

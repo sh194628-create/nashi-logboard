@@ -565,14 +565,14 @@ export function mountPortalScreen(
           (app.id === 'logboard'
             ? '連続ログイン'
             : app.id === 'arcade'
-              ? 'タマコロ 自己ベスト'
+              ? 'タマコロ 個人記録'
               : '配信コメント参加');
         const subVal =
           sys?.sub_metric_value ??
           (app.id === 'logboard' && st.me
             ? `${st.me.current_streak}日`
             : app.id === 'arcade'
-              ? '0m'
+              ? '通常 0m / 修行 0m'
               : 'スタイル着せ替え対応');
 
         const prog = app.getLevelProgress

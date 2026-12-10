@@ -86,10 +86,16 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     normal: ctx.allBests?.[GAME_ID_NORMAL]?.best_score ?? ctx.initialBestScore,
     assist: ctx.allBests?.[GAME_ID_ASSIST]?.best_score ?? 0,
   };
+  const playCounts: Record<SlopeMode, number> = {
+    normal: ctx.allBests?.[GAME_ID_NORMAL]?.play_count ?? 0,
+    assist: ctx.allBests?.[GAME_ID_ASSIST]?.play_count ?? 0,
+  };
   const getActiveGameId = (mode: SlopeMode = currentMode) =>
     mode === 'assist' ? GAME_ID_ASSIST : GAME_ID_NORMAL;
   const getActiveModeTitle = (mode: SlopeMode = currentMode) =>
     mode === 'assist' ? 'タマコロ（修行）' : 'タマコロ（通常）';
+  const getShortModeLabel = (mode: SlopeMode = currentMode) =>
+    mode === 'assist' ? '修行モード' : '通常モード';
 
   let arcadeLevel = ctx.initialArcadeLevel;
   let arcadeXp = ctx.initialArcadeXp;
@@ -976,7 +982,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           }),
           el('p', {
             className: 'text-[10px] font-black text-[#F4C95D] tabular-nums mt-0.5',
-            text: `BEST ${bestScores[mode]}m`,
+            text:
+              bestScores[mode] > 0
+                ? `個人ベスト ${bestScores[mode]}m${playCounts[mode] > 0 ? `（${playCounts[mode]}回）` : ''}`
+                : '個人ベスト 未記録',
           }),
         ],
       });
@@ -1069,8 +1078,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                     text: '📱 スマホ: 画面の左半分 / 右半分をタッチ（右上で感度変更可）',
                   }),
                   el('p', {
-                    className: 'text-[#F4C95D] mt-0.5',
-                    text: `🏆 選択中ベスト: ${bestScores[currentMode]}m ｜ Arcade Lv.${arcadeLevel}`,
+                    className: 'text-[#F4C95D] mt-0.5 tabular-nums',
+                    text: `🏆 個人記録: 通常 ${bestScores.normal}m ／ 修行 ${bestScores.assist}m ｜ Arcade Lv.${arcadeLevel}`,
                   }),
                 ],
               }),
@@ -1149,6 +1158,54 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       children: [el('p', { text: '記録を確認しています...' })],
     });
 
+    const normalRecordPill = el('div', {
+      className:
+        finishedMode === 'normal'
+          ? 'rounded-lg bg-[#143622] border border-[#85C850] px-2.5 py-1.5 text-center'
+          : 'rounded-lg bg-[#0A1810] border border-[#244931] px-2.5 py-1.5 text-center',
+    });
+    const assistRecordPill = el('div', {
+      className:
+        finishedMode === 'assist'
+          ? 'rounded-lg bg-[#0B3044] border border-[#38BDF8] px-2.5 py-1.5 text-center'
+          : 'rounded-lg bg-[#0A1810] border border-[#244931] px-2.5 py-1.5 text-center',
+    });
+    const renderModeRecordsStrip = () => {
+      clearChildren(normalRecordPill);
+      normalRecordPill.appendChild(
+        el('p', {
+          className: 'text-[10px] font-bold text-[#AEE0BB]',
+          text: '🟢 通常 個人記録',
+        }),
+      );
+      normalRecordPill.appendChild(
+        el('p', {
+          className: 'text-sm font-black text-[#F4C95D] tabular-nums',
+          text: bestScores.normal > 0 ? `${bestScores.normal}m` : '未記録',
+        }),
+      );
+
+      clearChildren(assistRecordPill);
+      assistRecordPill.appendChild(
+        el('p', {
+          className: 'text-[10px] font-bold text-[#BAE6FD]',
+          text: '🛡️ 修行 個人記録',
+        }),
+      );
+      assistRecordPill.appendChild(
+        el('p', {
+          className: 'text-sm font-black text-[#F4C95D] tabular-nums',
+          text: bestScores.assist > 0 ? `${bestScores.assist}m` : '未記録',
+        }),
+      );
+    };
+    renderModeRecordsStrip();
+
+    const modeRecordsRow = el('div', {
+      className: 'grid grid-cols-2 gap-2',
+      children: [normalRecordPill, assistRecordPill],
+    });
+
     const retryBtn = el('button', {
       className: 'arcade-play-btn text-base py-3',
       text: '↻ もう一度プレイ（Space / Enter）',
@@ -1204,6 +1261,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                   }),
                 ],
               }),
+              modeRecordsRow,
               statusBox,
               retryBtn,
               switchModeBtn,
@@ -1223,6 +1281,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       runShields,
       runIce,
       statusBox,
+      renderModeRecordsStrip,
     );
   }
 
@@ -1235,9 +1294,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     runShieldsBlocked: number,
     runIceUsed: number,
     statusBox: HTMLElement,
+    onRecordsUiRefresh: () => void,
   ): Promise<void> {
     const minValid = ARCADE_CONFIG.games[submittedGameId]?.minValidScore ?? 10;
     const modeBest = bestScores[submittedMode];
+    const modeLabel = getShortModeLabel(submittedMode);
 
     // 節約ルール1: 10m未満 または 0.85秒未満の序盤即落下は送信スキップし、未消費セッションを次回へ温存
     if (finalScore < minValid || finalDurationMs < 850) {
@@ -1311,12 +1372,21 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
       const res: ArcadeSubmitResult = response.result;
       bestScores[submittedMode] = res.best_score;
+      playCounts[submittedMode] = (playCounts[submittedMode] ?? 0) + 1;
       arcadeLevel = res.new_level;
       arcadeXp = res.arcade_xp;
       dailyXpEarned = res.daily_xp_earned;
-      syncModeHud();
 
       if (response.dashboard) {
+        const mb = response.dashboard.my_bests;
+        if (mb?.[GAME_ID_NORMAL]) {
+          bestScores.normal = mb[GAME_ID_NORMAL].best_score;
+          playCounts.normal = mb[GAME_ID_NORMAL].play_count;
+        }
+        if (mb?.[GAME_ID_ASSIST]) {
+          bestScores.assist = mb[GAME_ID_ASSIST].best_score;
+          playCounts.assist = mb[GAME_ID_ASSIST].play_count;
+        }
         ctx.onDashboardUpdated(response.dashboard);
       } else {
         ctx.onBestOrXpUpdated({
@@ -1327,6 +1397,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           dailyXpEarned,
         });
       }
+
+      syncModeHud();
+      onRecordsUiRefresh();
 
       notifyUnlockedAchievements(response.newly_unlocked_achievements);
 
@@ -1350,14 +1423,14 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         statusBox.appendChild(
           el('p', {
             className: 'text-sm font-black text-[#F4C95D]',
-            text: `🎉 NEW RECORD！ 自己ベスト ${res.best_score}m を達成！`,
+            text: `🎉 NEW RECORD！ ${modeLabel} 自己ベスト ${res.best_score}m を達成！`,
           }),
         );
       } else {
         statusBox.appendChild(
           el('p', {
             className: 'text-[#B5DEC0]',
-            text: `自己ベスト: ${res.best_score}m`,
+            text: `${modeLabel} 自己ベスト: ${res.best_score}m`,
           }),
         );
       }
