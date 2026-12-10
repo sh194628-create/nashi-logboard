@@ -852,7 +852,7 @@ export function mountArcadeScreen(
         ? '2〜20 PLAYERS'
         : game.gameId === 'slope_nashi'
           ? (myBestObj?.best_score ?? 0) > 0 || slopeAssistBest > 0
-            ? `通常 ${myBestObj?.best_score ?? 0}m / 補助輪 ${slopeAssistBest}m`
+            ? `通常 ${myBestObj?.best_score ?? 0}m / 修行 ${slopeAssistBest}m`
             : 'NO RECORD'
           : myBestObj && myBestObj.best_score > 0
             ? `BEST ${game.formatScore(myBestObj.best_score)}`

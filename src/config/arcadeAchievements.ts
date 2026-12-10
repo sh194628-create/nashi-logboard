@@ -23,7 +23,7 @@ export const ACHIEVEMENT_CATEGORY_LABELS: Record<AchievementCategory | 'all', st
   all: 'すべて',
   overall: '🕹️ 総合',
   slope_normal: '🟢 タマコロ通常',
-  slope_assist: '🛡️ タマコロ補助輪',
+  slope_assist: '🛡️ タマコロ修行',
   nashipaku: '🟡 ナシパク',
   social: '🤝 マルチ・観戦',
 };
@@ -129,14 +129,14 @@ export const ARCADE_ACHIEVEMENTS: readonly ArcadeAchievementDef[] = [
     description: 'タマコロ（通常モード）で 2,000m に到達する',
   },
 
-  // 🛡️ タマコロ補助輪モード (5種)
+  // 🛡️ タマコロ修行モード (5種)
   {
     id: 'slope_ast_first',
     category: 'slope_assist',
     rarity: 'common',
     icon: '🛡️',
-    title: '補助輪デビュー',
-    description: 'タマコロ（補助輪モード）をプレイして記録を残す',
+    title: '修行の始まり',
+    description: 'タマコロ（修行モード）をプレイして記録を残す',
   },
   {
     id: 'slope_ast_500',
@@ -144,23 +144,23 @@ export const ARCADE_ACHIEVEMENTS: readonly ArcadeAchievementDef[] = [
     rarity: 'common',
     icon: '❄️',
     title: 'クールランナー',
-    description: 'タマコロ（補助輪モード）で 500m に到達する',
+    description: 'タマコロ（修行モード）で 500m に到達する',
   },
   {
     id: 'slope_ast_1500',
     category: 'slope_assist',
     rarity: 'rare',
     icon: '🚀',
-    title: '補助輪エース',
-    description: 'タマコロ（補助輪モード）で 1,500m に到達する',
+    title: '修行エース',
+    description: 'タマコロ（修行モード）で 1,500m に到達する',
   },
   {
     id: 'slope_ast_3000',
     category: 'slope_assist',
     rarity: 'legendary',
     icon: '🌠',
-    title: '補助輪レジェンド',
-    description: 'タマコロ（補助輪モード）で 3,000m に到達する',
+    title: '修行の極み',
+    description: 'タマコロ（修行モード）で 3,000m に到達する',
   },
   {
     id: 'slope_ast_gimmick',
@@ -168,7 +168,7 @@ export const ARCADE_ACHIEVEMENTS: readonly ArcadeAchievementDef[] = [
     rarity: 'rare',
     icon: '✨',
     title: 'ギミックマスター',
-    description: '補助輪モードの1プレイ中にシールド防御とアイスブレーキの両方を発動する',
+    description: '修行モードの1プレイ中にシールド防御とアイスブレーキの両方を発動する',
   },
 
   // 🟡 ナシパク (5種)

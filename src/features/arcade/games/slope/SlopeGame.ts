@@ -89,7 +89,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   const getActiveGameId = (mode: SlopeMode = currentMode) =>
     mode === 'assist' ? GAME_ID_ASSIST : GAME_ID_NORMAL;
   const getActiveModeTitle = (mode: SlopeMode = currentMode) =>
-    mode === 'assist' ? 'タマコロ（補助輪）' : 'タマコロ（通常）';
+    mode === 'assist' ? 'タマコロ（修行）' : 'タマコロ（通常）';
 
   let arcadeLevel = ctx.initialArcadeLevel;
   let arcadeXp = ctx.initialArcadeXp;
@@ -461,7 +461,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   }
 
   function syncModeHud(): void {
-    modeBadgeEl.textContent = currentMode === 'assist' ? '🛡️ 補助輪' : '🟢 通常';
+    modeBadgeEl.textContent = currentMode === 'assist' ? '🛡️ 修行' : '🟢 通常';
     modeBadgeEl.className =
       currentMode === 'assist'
         ? 'rounded-full bg-[#0A2F42] border border-[#38BDF8]/80 px-2 py-0.2 text-[10px] font-black text-[#BAE6FD]'
@@ -993,7 +993,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       className: 'grid grid-cols-2 gap-2',
       children: [
         makeBtn('normal', '🟢 通常モード', '従来ギミックのみ'),
-        makeBtn('assist', '🛡️ 補助輪モード', 'シールド＆減速あり'),
+        makeBtn('assist', '🛡️ 修行モード', 'シールド＆減速あり'),
       ],
     });
   }
@@ -1003,7 +1003,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     clearChildren(overlayHost);
     const startBtn = el('button', {
       className: 'arcade-play-btn text-base py-3',
-      text: `▶ ${currentMode === 'assist' ? '補助輪モード' : '通常モード'}でスタート（Space）`,
+      text: `▶ ${currentMode === 'assist' ? '修行モード' : '通常モード'}でスタート（Space）`,
       attrs: { type: 'button' },
     });
     startBtn.addEventListener('click', startRun);
@@ -1042,11 +1042,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                       el('p', { text: '🟡 JUMPパッド: 大ジャンプ ／ 🟢 SPEEDパッド: 加速' }),
                       el('p', {
                         className: 'text-[#6EE7B7]',
-                        text: '🛡️ 梨シールドオーブ（補助輪限定）: 障害物を1回ガード！',
+                        text: '🛡️ 梨シールドオーブ（修行限定）: 障害物を1回ガード！',
                       }),
                       el('p', {
                         className: 'text-[#7DD3FC]',
-                        text: '❄️ SLOWアイスマット（補助輪限定）: 3秒間減速で安全走行！',
+                        text: '❄️ SLOWアイスマット（修行限定）: 3秒間減速で安全走行！',
                       }),
                     ]
                   : [
@@ -1161,7 +1161,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       text:
         finishedMode === 'assist'
           ? '🟢 通常モードへ切り替える'
-          : '🛡️ 補助輪モードへ切り替える',
+          : '🛡️ 修行モードへ切り替える',
       attrs: { type: 'button' },
     });
     switchModeBtn.addEventListener('click', () => {
@@ -1189,7 +1189,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
               el('span', {
                 className:
                   'self-center rounded-full bg-[#3A1016] border border-[#FF6B7A] px-3 py-0.5 text-[11px] font-black text-[#FFB3BC]',
-                text: `GAME OVER — ${finishedMode === 'assist' ? '🛡️ 補助輪モード' : '🟢 通常モード'}`,
+                text: `GAME OVER — ${finishedMode === 'assist' ? '🛡️ 修行モード' : '🟢 通常モード'}`,
               }),
               el('div', {
                 className: 'flex flex-col gap-0.5',

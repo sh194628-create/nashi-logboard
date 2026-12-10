@@ -155,7 +155,7 @@ export const ARCADE_CONFIG: {
     },
     "slope_nashi_assist": {
       "gameId": "slope_nashi_assist",
-      "title": "タマコロ（補助輪）",
+      "title": "タマコロ（修行）",
       "scoreOrder": "desc",
       "scoreUnit": "m",
       "minValidScore": 10,

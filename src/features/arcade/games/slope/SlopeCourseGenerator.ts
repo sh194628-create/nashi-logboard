@@ -826,7 +826,7 @@ export class SlopeCourseGenerator {
         !hasGap &&
         Math.random() < 0.42 + diff * 0.22
       ) {
-        // ❄️ 新ギミック① アイスブレーキマット（補助輪モード限定）：踏むと3秒間減速して安全走行できる氷プレート
+        // ❄️ 新ギミック① アイスブレーキマット（修行モード限定）：踏むと3秒間減速して安全走行できる氷プレート
         this.segmentsSinceIce = 0;
         padOccupiedZ = zStart - length * 0.36;
         // 障害物がない安全レーンへ配置し、高速走行中に迷わず踏めるようにする
@@ -851,7 +851,7 @@ export class SlopeCourseGenerator {
       }
     }
 
-    // 6. 🛡️ 新ギミック② 梨シールドオーブ（補助輪モード限定：1回ぶつかっても壊れないバリアを付与）
+    // 6. 🛡️ 新ギミック② 梨シールドオーブ（修行モード限定：1回ぶつかっても壊れないバリアを付与）
     if (
       this.assistMode &&
       !isIntro &&
