@@ -12,7 +12,7 @@ import {
 } from '../../utils/avatar';
 import { el } from '../../utils/dom';
 import { getLevelProgressPercent, getNextLevelThreshold } from '../../utils/level';
-import { formatRelativeTime } from '../../utils/time';
+import { formatJstDateTime, formatRelativeTime } from '../../utils/time';
 import { formatMegabytes } from './StorageAlertBanner';
 
 const RANKING_TABS: Array<{ id: RankingTab; label: string; unit: string }> = [
@@ -256,6 +256,7 @@ export function renderSidebarContent(params: {
       rows.forEach((entry, idx) => {
         const isMe = entry.user_id === params.me.user_id;
         const badge = renderUserTitleBadge(entry.equipped_cosmetics, true);
+        const updatedStr = entry.updated_at ? formatJstDateTime(entry.updated_at) : '';
         body.appendChild(
           el('div', {
             className: `rounded-xl px-2.5 py-2 border flex items-center justify-between gap-2 ${
@@ -294,12 +295,18 @@ export function renderSidebarContent(params: {
                         className: 'text-[10px] font-bold text-nashi-600 dark:text-nashi-400',
                         text: `Lv.${entry.level}`,
                       }),
+                      updatedStr
+                        ? el('p', {
+                            className: 'text-[9px] font-bold text-beige-600 tabular-nums',
+                            text: `更新 ${updatedStr}`,
+                          })
+                        : null,
                     ],
                   }),
                 ],
               }),
               el('span', {
-                className: 'shrink-0 text-xs font-black text-beige-900',
+                className: 'shrink-0 text-xs font-black text-beige-900 tabular-nums',
                 text: `${entry.value}${activeMeta.unit}`,
               }),
             ],

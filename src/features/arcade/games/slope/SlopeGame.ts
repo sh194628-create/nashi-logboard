@@ -82,6 +82,20 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     className: 'text-[11px] font-bold text-[#9BD9A8] tabular-nums',
     text: 'SPD 18',
   });
+  const shieldBadgeEl = el('span', {
+    className:
+      'hidden rounded-full bg-[#093626]/90 border border-[#6EE7B7] px-2 py-0.5 text-[10px] font-black text-[#A7F3D0]',
+    text: '🛡️ シールド装備中',
+  });
+  const iceBadgeEl = el('span', {
+    className:
+      'hidden rounded-full bg-[#082F49]/90 border border-[#38BDF8] px-2 py-0.5 text-[10px] font-black text-[#BAE6FD] tabular-nums',
+    text: '❄️ 減速中',
+  });
+  const gimmickBannerEl = el('div', {
+    className:
+      'hidden self-center rounded-full px-3.5 py-1 text-xs font-black shadow-lg border backdrop-blur-sm transition-opacity',
+  });
 
   const audio = new SlopeAudio();
 
@@ -129,6 +143,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 className: 'flex items-center gap-2.5 mt-0.5',
                 children: [bestValueEl, speedValueEl],
               }),
+              el('div', {
+                className: 'flex items-center gap-1.5 flex-wrap mt-0.5',
+                children: [shieldBadgeEl, iceBadgeEl],
+              }),
             ],
           }),
           el('div', {
@@ -137,6 +155,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           }),
         ],
       }),
+      gimmickBannerEl,
       reactionBar.outerBarEl,
     ],
   });
@@ -242,6 +261,27 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   );
   scene.add(ballGroup);
 
+  // 🛡️ 梨シールド装備時の3D保護バリアドーム（取得中のみ可視）
+  const shieldDomeGroup = new THREE.Group();
+  const shieldDomeGeo = new THREE.SphereGeometry(BALL_RADIUS * 1.48, 16, 12);
+  const shieldDomeMat = new THREE.MeshBasicMaterial({
+    color: 0x34d399,
+    transparent: true,
+    opacity: 0.24,
+    wireframe: true,
+  });
+  const shieldHaloGeo = new THREE.TorusGeometry(BALL_RADIUS * 1.56, 0.045, 8, 28);
+  const shieldHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xfef08a,
+    transparent: true,
+    opacity: 0.82,
+  });
+  const shieldHaloMesh = new THREE.Mesh(shieldHaloGeo, shieldHaloMat);
+  shieldHaloMesh.rotation.x = Math.PI / 2;
+  shieldDomeGroup.add(new THREE.Mesh(shieldDomeGeo, shieldDomeMat), shieldHaloMesh);
+  shieldDomeGroup.visible = false;
+  scene.add(shieldDomeGroup);
+
   // 走行トレイル（軌跡パーティクルリングプール：報酬装備中または標準の控えめ残光）
   const TRAIL_COUNT = 16;
   const trailGeo = new THREE.SphereGeometry(BALL_RADIUS * 0.48, 8, 8);
@@ -271,6 +311,32 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let vz = BASE_START_SPEED;
   let boostBonusSpeed = 0;
   let grounded = true;
+  let hasShield = false;
+  let shieldInvulnTimer = 0;
+  let iceSlowTimer = 0;
+  let gimmickBannerTimer = 0;
+  let lastGroundedSurfaceY = 0;
+  let lastGroundedZ = 0;
+  let currentAirY = 0;
+
+  const showGimmickBanner = (
+    text: string,
+    tone: 'shield' | 'break' | 'ice',
+    durationSec = 2.0,
+  ) => {
+    gimmickBannerTimer = durationSec;
+    gimmickBannerEl.textContent = text;
+    if (tone === 'shield') {
+      gimmickBannerEl.className =
+        'self-center rounded-full px-3.5 py-1 text-xs font-black shadow-lg border backdrop-blur-sm bg-[#064E3B]/90 border-[#6EE7B7] text-[#ECFDF5]';
+    } else if (tone === 'break') {
+      gimmickBannerEl.className =
+        'self-center rounded-full px-3.5 py-1 text-xs font-black shadow-lg border backdrop-blur-sm bg-[#451A03]/90 border-[#FCD34D] text-[#FEF3C7]';
+    } else {
+      gimmickBannerEl.className =
+        'self-center rounded-full px-3.5 py-1 text-xs font-black shadow-lg border backdrop-blur-sm bg-[#0C4A6E]/90 border-[#7DD3FC] text-[#E0F2FE]';
+    }
+  };
 
   let simTimeSec = 0;
   let activePlaySec = 0;
@@ -354,6 +420,19 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     vz = BASE_START_SPEED;
     boostBonusSpeed = 0;
     grounded = true;
+    hasShield = false;
+    shieldInvulnTimer = 0;
+    iceSlowTimer = 0;
+    gimmickBannerTimer = 0;
+    lastGroundedSurfaceY = 0;
+    lastGroundedZ = 0;
+    currentAirY = 0;
+    shieldDomeGroup.visible = false;
+    shieldBadgeEl.classList.add('hidden');
+    iceBadgeEl.classList.add('hidden');
+    gimmickBannerEl.classList.add('hidden');
+    renderer.setClearColor(0x040906, 1);
+    scene.fog = new THREE.FogExp2(0x040906, 0.0115);
 
     simTimeSec = 0;
     activePlaySec = 0;
@@ -434,13 +513,27 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     simTimeSec += dt;
     activePlaySec += dt;
 
-    // 距離に応じて滑らかに基礎速度が上昇
+    // 距離に応じて滑らかに基礎速度が上昇（❄️アイス減速中は約26%ブレーキで安定走行）
     const distanceFactor = Math.min(1, maxDistanceMeters / 1100);
-    const targetBaseSpeed =
+    const rawBaseSpeed =
       BASE_START_SPEED + (MAX_BASE_SPEED - BASE_START_SPEED) * Math.pow(distanceFactor, 0.78);
 
+    if (iceSlowTimer > 0) {
+      iceSlowTimer = Math.max(0, iceSlowTimer - dt);
+    }
+    if (shieldInvulnTimer > 0) {
+      shieldInvulnTimer = Math.max(0, shieldInvulnTimer - dt);
+    }
+    if (gimmickBannerTimer > 0) {
+      gimmickBannerTimer = Math.max(0, gimmickBannerTimer - dt);
+      if (gimmickBannerTimer <= 0) {
+        gimmickBannerEl.classList.add('hidden');
+      }
+    }
+
+    const slowMultiplier = iceSlowTimer > 0 ? 0.74 : 1.0;
     boostBonusSpeed = Math.max(0, boostBonusSpeed - dt * 5.2);
-    vz = Math.min(HARD_MAX_SPEED, targetBaseSpeed + boostBonusSpeed);
+    vz = Math.min(HARD_MAX_SPEED, Math.max(14.0, rawBaseSpeed * slowMultiplier + boostBonusSpeed));
     if (vz > maxRecordedSpeed) {
       maxRecordedSpeed = vz;
     }
@@ -467,10 +560,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     // コースと障害物の更新
     course.update(ballZ, ballY, vz, simTimeSec);
 
-    // 1. 床セグメント接地＆バンク傾斜判定
+    // 1. 床セグメント接地＆バンク傾斜判定（観戦用ジャンプ高さ算出のための直下路面も同時記録）
     grounded = false;
     let lowestNearbySurfaceY = ballY;
     let foundNearbySeg = false;
+    let referenceSurfaceY: number | null = null;
 
     for (const seg of course.getActiveSegments()) {
       if (!seg.active) continue;
@@ -486,6 +580,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }
 
       const { surfaceY, localX } = course.getSegmentSurfaceAtZ(seg, ballZ, ballX);
+      if (referenceSurfaceY === null || surfaceY > referenceSurfaceY) {
+        referenceSurfaceY = surfaceY;
+      }
       const halfWidth = seg.width * 0.5;
 
       // 横幅内判定（エッジギリギリでの自然な落下境界）
@@ -497,6 +594,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           const slopeDownVy = -vz * ((seg.yStart - seg.yEnd) / seg.length);
           vy = Math.min(0, slopeDownVy);
           grounded = true;
+          lastGroundedSurfaceY = surfaceY;
+          lastGroundedZ = ballZ;
 
           // バンク傾斜による自然な横重力成分
           if (seg.rollAngle !== 0) {
@@ -507,7 +606,17 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }
     }
 
-    // 2. ジャンプ台・加速パッド接触判定
+    if (grounded) {
+      currentAirY = 0;
+    } else {
+      const refY =
+        referenceSurfaceY !== null
+          ? referenceSurfaceY
+          : lastGroundedSurfaceY - Math.max(0, lastGroundedZ - ballZ) * 0.21;
+      currentAirY = Math.max(0, ballY - BALL_RADIUS - refY);
+    }
+
+    // 2. パッド接触判定（ジャンプ台 / 加速パッド / ❄️アイスブレーキマット）
     for (const pad of course.getActivePads()) {
       if (!pad.active || pad.triggered) continue;
       if (Math.abs(ballZ - pad.zCenter) > pad.depth * 0.5 + BALL_RADIUS * 0.6) continue;
@@ -521,9 +630,14 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       if (Math.abs(ballX - padWorldX) <= pad.width * 0.5 + BALL_RADIUS * 0.5 && grounded) {
         pad.triggered = true;
         if (pad.kind === 'jump') {
-          vy = 13.2;
+          vy = 13.4;
           grounded = false;
           audio.playJump();
+        } else if (pad.kind === 'ice_slow') {
+          iceSlowTimer = 3.2;
+          boostBonusSpeed = 0;
+          audio.playIceSlow();
+          showGimmickBanner('❄️ アイスブレーキ！3秒間スピードダウン', 'ice', 2.2);
         } else {
           boostBonusSpeed = Math.min(6.0, boostBonusSpeed + 5.5);
           audio.playBoost();
@@ -531,7 +645,23 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }
     }
 
-    // 3. 赤い障害物ブロックとの高精度 Sphere-vs-OBB 当たり判定（120Hzなのでトンネリングなし）
+    // 2.5 🛡️ 梨シールドオーブ取得判定（空中通過でも気持ちよく取れる広め判定）
+    for (const orb of course.getActiveShieldOrbs()) {
+      if (!orb.active || orb.collected) continue;
+      const dx = ballX - orb.worldX;
+      const dy = ballY - orb.worldY;
+      const dz = ballZ - orb.zCenter;
+      const pickupR = BALL_RADIUS + 0.98;
+      if (dx * dx + dy * dy + dz * dz <= pickupR * pickupR) {
+        orb.collected = true;
+        orb.mesh.visible = false;
+        hasShield = true;
+        audio.playShieldPickup();
+        showGimmickBanner('🛡️ 梨シールド装備！障害物を1回ガード', 'shield', 2.3);
+      }
+    }
+
+    // 3. 赤い障害物ブロックとの高精度 Sphere-vs-OBB 当たり判定（シールド装備時は粉砕して生還！）
     for (const obs of course.getActiveObstacles()) {
       if (!obs.active) continue;
       const dz = ballZ - obs.zCenter;
@@ -565,6 +695,18 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
       const hitRadius = BALL_RADIUS * 0.84;
       if (distSq < hitRadius * hitRadius) {
+        if (shieldInvulnTimer > 0) {
+          course.shatterObstacle(obs);
+          continue;
+        }
+        if (hasShield) {
+          hasShield = false;
+          shieldInvulnTimer = 0.45;
+          course.shatterObstacle(obs);
+          audio.playShieldBreak();
+          showGimmickBanner('💥 シールド防御！障害物を粉砕！', 'break', 2.1);
+          continue;
+        }
         triggerGameOver();
         return;
       }
@@ -597,6 +739,39 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
   function updateCameraAndHud(dt: number): void {
     ballGroup.position.set(ballX, ballY, ballZ);
+
+    // 🛡️ シールドドーム追従・回転＆無敵点滅表示
+    if (hasShield || shieldInvulnTimer > 0) {
+      shieldDomeGroup.visible =
+        hasShield || Math.floor(simTimeSec * 22) % 2 === 0;
+      shieldDomeGroup.position.set(ballX, ballY, ballZ);
+      shieldDomeGroup.rotation.y = simTimeSec * 2.4;
+      shieldDomeGroup.rotation.z = Math.sin(simTimeSec * 2.0) * 0.25;
+    } else {
+      shieldDomeGroup.visible = false;
+    }
+
+    // ❄️ アイス減速中の視覚フィードバック（背景＆HUDバッジ）
+    if (iceSlowTimer > 0) {
+      renderer.setClearColor(0x04121b, 1);
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.setHex(0x04121b);
+      }
+      iceBadgeEl.classList.remove('hidden');
+      iceBadgeEl.textContent = `❄️ 減速中 ${iceSlowTimer.toFixed(1)}s`;
+    } else {
+      renderer.setClearColor(0x040906, 1);
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.setHex(0x040906);
+      }
+      iceBadgeEl.classList.add('hidden');
+    }
+
+    if (hasShield) {
+      shieldBadgeEl.classList.remove('hidden');
+    } else {
+      shieldBadgeEl.classList.add('hidden');
+    }
 
     // レインボースキン＆走行トレイル更新
     if (isRainbowSkin) {
@@ -686,7 +861,23 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
               }),
               el('p', {
                 className: 'text-xs text-[#CDEBD5] leading-relaxed',
-                text: '加速し続けるネオンスロープを転がり、赤い障害物やエッジ落下を避けて最長到達距離を目指しましょう！黄色パッドは大ジャンプ、水色パッドは加速します。',
+                text: '加速し続けるネオンスロープを転がり、赤い障害物やエッジ落下を避けて最長到達距離を目指しましょう！',
+              }),
+              el('div', {
+                className:
+                  'rounded-xl bg-[#0B1E14] border border-[#2C5B3D] p-2.5 text-left text-[11px] font-bold text-[#DCFCE7] flex flex-col gap-1',
+                children: [
+                  el('p', { text: '🟡 JUMPパッド: 大ジャンプでギャップを飛び越える' }),
+                  el('p', { text: '🟢 SPEEDパッド: 一気に加速してスピードアップ' }),
+                  el('p', {
+                    className: 'text-[#6EE7B7]',
+                    text: '🛡️ 梨シールドオーブ（NEW!）: 浮遊オーブを取ると障害物を1回ガード！',
+                  }),
+                  el('p', {
+                    className: 'text-[#7DD3FC]',
+                    text: '❄️ SLOWアイスマット（NEW!）: 青い氷を踏むと3秒間減速して安全走行！',
+                  }),
+                ],
               }),
               el('div', {
                 className:
@@ -1164,10 +1355,13 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           kind: 'slope',
           playState,
           distanceMeters: Math.floor(maxDistanceMeters),
-          speed: Math.round(vz + boostBonusSpeed),
+          speed: Math.round(vz),
           ballX: Math.round(ballX * 100) / 100,
           ballY: Math.round(ballY * 100) / 100,
           ballZ: Math.round(ballZ * 100) / 100,
+          airY: Math.round(currentAirY * 100) / 100,
+          hasShield,
+          slowRemaining: Math.round(iceSlowTimer * 10) / 10,
           ballColor: skinReward?.coreColor || '#8fd14f',
           ...courseSnap,
         },
@@ -1176,7 +1370,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           gameTitle: 'タマコロ',
           status: 'playing',
           scoreLabel: `${Math.floor(maxDistanceMeters)}m`,
-          stageLabel: `SPD ${Math.round(vz + boostBonusSpeed)}`,
+          stageLabel: `SPD ${Math.round(vz)}`,
         },
       );
     } else if (playState === 'paused') {
@@ -1186,10 +1380,13 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           kind: 'slope',
           playState,
           distanceMeters: Math.floor(maxDistanceMeters),
-          speed: Math.round(vz + boostBonusSpeed),
+          speed: Math.round(vz),
           ballX: Math.round(ballX * 100) / 100,
           ballY: Math.round(ballY * 100) / 100,
           ballZ: Math.round(ballZ * 100) / 100,
+          airY: Math.round(currentAirY * 100) / 100,
+          hasShield,
+          slowRemaining: Math.round(iceSlowTimer * 10) / 10,
           ballColor: skinReward?.coreColor || '#8fd14f',
           ...courseSnap,
         },
@@ -1242,6 +1439,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       ballCoreMat.dispose();
       ballWireGeo.dispose();
       ballWireMat.dispose();
+      shieldDomeGeo.dispose();
+      shieldDomeMat.dispose();
+      shieldHaloGeo.dispose();
+      shieldHaloMat.dispose();
       trailGeo.dispose();
       trailMat.dispose();
       scene.clear();

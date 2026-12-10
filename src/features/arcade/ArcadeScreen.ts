@@ -29,6 +29,7 @@ import {
   renderUserTitleBadge,
 } from '../../utils/avatar';
 import { clearChildren, el } from '../../utils/dom';
+import { formatJstDateTime } from '../../utils/time';
 import { openChangelogModal } from '../changelog/ChangelogModal';
 import { showToast } from '../layout/ToastAndConfetti';
 import { openRewardsModal } from '../rewards/RewardsModal';
@@ -466,6 +467,7 @@ export function mountArcadeScreen(
             : `${entry.value}`;
 
         const titleBadge = renderUserTitleBadge(entry.equipped_cosmetics, true);
+        const achievedLabel = entry.achieved_at ? formatJstDateTime(entry.achieved_at) : '';
 
         listHost.appendChild(
           el('div', {
@@ -508,9 +510,20 @@ export function mountArcadeScreen(
                   }),
                 ],
               }),
-              el('span', {
-                className: 'shrink-0 text-sm font-black text-[#C7F99B] tabular-nums',
-                text: valueLabel,
+              el('div', {
+                className: 'shrink-0 flex flex-col items-end gap-0.5 text-right',
+                children: [
+                  el('span', {
+                    className: 'text-sm font-black text-[#C7F99B] tabular-nums',
+                    text: valueLabel,
+                  }),
+                  achievedLabel
+                    ? el('span', {
+                        className: 'text-[10px] font-bold text-[#83B090] tabular-nums',
+                        text: `更新 ${achievedLabel}`,
+                      })
+                    : null,
+                ],
               }),
             ],
           }),

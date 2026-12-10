@@ -45,6 +45,9 @@ export interface SlopeSpectatorSnapshot {
   ballX: number;
   ballY: number;
   ballZ: number;
+  airY?: number;
+  hasShield?: boolean;
+  slowRemaining?: number;
   ballColor: string;
   segments: Array<{
     zStart: number;
@@ -61,7 +64,11 @@ export interface SlopeSpectatorSnapshot {
     z: number;
     x: number;
     w: number;
-    t: 'j' | 'b';
+    t: 'j' | 'b' | 'i';
+  }>;
+  orbs?: Array<{
+    z: number;
+    x: number;
   }>;
 }
 
@@ -265,6 +272,16 @@ export function createPlayerWatchBroadcaster(params: {
   let initialDbRegistered = false;
   let activeChannel: RealtimeChannel | null = null;
   let activeSessionToken = '';
+  const recentReactions: ArcadeReactionEvent[] = [];
+
+  const rememberReaction = (ev: ArcadeReactionEvent) => {
+    if (!ev || !ev.id) return;
+    if (recentReactions.some((item) => item.id === ev.id)) return;
+    recentReactions.push(ev);
+    if (recentReactions.length > 20) {
+      recentReactions.splice(0, recentReactions.length - 20);
+    }
+  };
 
   const openWatchChannel = (sessionToken: string) => {
     if (stopped || !sessionToken || activeSessionToken === sessionToken) return;
@@ -303,12 +320,16 @@ export function createPlayerWatchBroadcaster(params: {
       .on('presence', { event: 'sync' }, recountSpectators)
       .on('presence', { event: 'join' }, () => {
         recountSpectators();
-        // 新規観戦者が入室したら直ちに最新盤面スナップショットを1回送信
+        // 新規観戦者が入室したら直ちに最新盤面スナップショット＋直近リアクション履歴を送信
         if (subscribed && latestSnapshot) {
           void channel.send({
             type: 'broadcast',
             event: 'state',
-            payload: { snapshot: latestSnapshot, ts: Date.now() },
+            payload: {
+              snapshot: latestSnapshot,
+              recentReactions: recentReactions.slice(-20),
+              ts: Date.now(),
+            },
           });
         }
       })
@@ -318,12 +339,18 @@ export function createPlayerWatchBroadcaster(params: {
         void channel.send({
           type: 'broadcast',
           event: 'state',
-          payload: { snapshot: latestSnapshot, ts: Date.now() },
+          payload: {
+            snapshot: latestSnapshot,
+            recentReactions: recentReactions.slice(-20),
+            ts: Date.now(),
+          },
         });
       })
       .on('broadcast', { event: 'reaction' }, (msg) => {
         if (stopped || !msg.payload) return;
-        params.onReaction(msg.payload as ArcadeReactionEvent);
+        const ev = msg.payload as ArcadeReactionEvent;
+        rememberReaction(ev);
+        params.onReaction(ev);
       })
       .subscribe(async (st) => {
         if (stopped) return;
@@ -415,6 +442,8 @@ export function subscribeSpectatorRoom(
   callbacks: {
     onState: (snapshot: ArcadeGameSpectatorSnapshot) => void;
     onReaction: (ev: ArcadeReactionEvent) => void;
+    onReactionHistory?: (list: ArcadeReactionEvent[]) => void;
+    onSpectatorCountChange?: (count: number) => void;
     onSessionEnded: (reason: string) => void;
   },
 ): { stop: () => void } {
@@ -422,6 +451,7 @@ export function subscribeSpectatorRoom(
   let stopped = false;
   let lastPacketMs = Date.now();
   let sawPlayerPresence = false;
+  let lastReportedSpectatorCount = -1;
 
   const topic = sessionToken
     ? `arcade-watch-${targetUserId}-${sessionToken}`
@@ -432,13 +462,41 @@ export function subscribeSpectatorRoom(
     },
   });
 
+  const syncPresenceState = () => {
+    if (stopped) return;
+    const state = channel.presenceState();
+    let hasPlayer = false;
+    let spectatorCount = 0;
+    for (const [key, presences] of Object.entries(state)) {
+      if (key.startsWith('player:')) {
+        hasPlayer = true;
+      } else if (key.startsWith('spectator:')) {
+        spectatorCount += Array.isArray(presences) ? presences.length : 1;
+      }
+    }
+    if (spectatorCount !== lastReportedSpectatorCount) {
+      lastReportedSpectatorCount = spectatorCount;
+      callbacks.onSpectatorCountChange?.(Math.max(1, spectatorCount));
+    }
+    if (hasPlayer) {
+      sawPlayerPresence = true;
+      lastPacketMs = Date.now();
+    } else if (sawPlayerPresence) {
+      callbacks.onSessionEnded('プレイヤーの接続が終了しました。');
+    }
+  };
+
   channel
     .on('broadcast', { event: 'state' }, (msg) => {
       if (stopped) return;
       lastPacketMs = Date.now();
-      const snap = (msg.payload as { snapshot?: ArcadeGameSpectatorSnapshot } | undefined)
-        ?.snapshot;
-      if (snap) callbacks.onState(snap);
+      const payload = msg.payload as
+        | { snapshot?: ArcadeGameSpectatorSnapshot; recentReactions?: ArcadeReactionEvent[] }
+        | undefined;
+      if (payload?.snapshot) callbacks.onState(payload.snapshot);
+      if (Array.isArray(payload?.recentReactions) && payload.recentReactions.length > 0) {
+        callbacks.onReactionHistory?.(payload.recentReactions);
+      }
     })
     .on('broadcast', { event: 'reaction' }, (msg) => {
       if (stopped || !msg.payload) return;
@@ -447,22 +505,14 @@ export function subscribeSpectatorRoom(
     .on('broadcast', { event: 'ended' }, () => {
       if (!stopped) callbacks.onSessionEnded('プレイヤーがゲームを終了しました。');
     })
-    .on('presence', { event: 'sync' }, () => {
-      if (stopped) return;
-      const state = channel.presenceState();
-      const hasPlayer = Object.keys(state).some((k) => k.startsWith('player:'));
-      if (hasPlayer) {
-        sawPlayerPresence = true;
-        lastPacketMs = Date.now();
-      } else if (sawPlayerPresence) {
-        callbacks.onSessionEnded('プレイヤーの接続が終了しました。');
-      }
-    })
+    .on('presence', { event: 'sync' }, syncPresenceState)
+    .on('presence', { event: 'join' }, syncPresenceState)
+    .on('presence', { event: 'leave' }, syncPresenceState)
     .subscribe(async (st) => {
       if (stopped) return;
       if (st === 'SUBSCRIBED') {
         await channel.track({ role: 'spectator', at: Date.now() });
-        // 接続完了直後に現在盤面スナップショットを明示要求（非フレームループ型ゲームでも即時表示！）
+        // 接続完了直後に現在盤面スナップショットと直近コメント履歴を明示要求
         void channel.send({
           type: 'broadcast',
           event: 'request_state',

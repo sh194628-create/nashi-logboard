@@ -53,6 +53,7 @@ export interface RankingEntry {
   equipped_cosmetics?: EquippedCosmetics;
   level: number;
   value: number;
+  updated_at?: string;
 }
 
 export interface RankingsPayload {

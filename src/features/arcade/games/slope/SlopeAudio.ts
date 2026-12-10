@@ -120,6 +120,56 @@ export class SlopeAudio {
     });
   }
 
+  playShieldPickup(): void {
+    const notes = [659.25, 880, 1174.66];
+    notes.forEach((freq, idx) => {
+      this.playTone({
+        type: 'sine',
+        startFreq: freq,
+        endFreq: freq * 1.06,
+        durationSec: 0.14,
+        gainPeak: 0.085,
+        delaySec: idx * 0.045,
+      });
+    });
+  }
+
+  playShieldBreak(): void {
+    this.playTone({
+      type: 'triangle',
+      startFreq: 720,
+      endFreq: 190,
+      durationSec: 0.22,
+      gainPeak: 0.11,
+    });
+    this.playTone({
+      type: 'sine',
+      startFreq: 1046.5,
+      endFreq: 523.25,
+      durationSec: 0.16,
+      gainPeak: 0.075,
+      delaySec: 0.03,
+    });
+  }
+
+  playIceSlow(): void {
+    this.playTone({
+      type: 'sine',
+      startFreq: 980,
+      endFreq: 420,
+      durationSec: 0.28,
+      gainPeak: 0.08,
+    });
+    this.playTone({
+      type: 'triangle',
+      startFreq: 1320,
+      endFreq: 660,
+      durationSec: 0.22,
+      gainPeak: 0.055,
+      delaySec: 0.05,
+    });
+  }
+
   playMilestone(): void {
     this.playTone({
       type: 'triangle',

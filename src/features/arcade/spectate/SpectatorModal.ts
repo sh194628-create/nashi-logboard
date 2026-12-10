@@ -92,16 +92,31 @@ const SPECTATE_MAZES: readonly string[][] = [
   ],
 ];
 
+function formatClockJst(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(d);
+}
+
 function drawSlopeSpectatorCanvas(
   ctx: CanvasRenderingContext2D,
   w: number,
   h: number,
   snap: SlopeSpectatorSnapshot,
 ): void {
-  // ネオン空間背景
+  // ネオン空間背景（アイス減速中はわずかに氷ブルーの雰囲気）
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#040B07');
-  bg.addColorStop(1, '#0A1C12');
+  if ((snap.slowRemaining ?? 0) > 0) {
+    bg.addColorStop(0, '#040F17');
+    bg.addColorStop(1, '#0A2535');
+  } else {
+    bg.addColorStop(0, '#040B07');
+    bg.addColorStop(1, '#0A1C12');
+  }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -140,19 +155,56 @@ function drawSlopeSpectatorCanvas(
     ctx.fillStyle = '#0D2618';
     ctx.fill();
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#85C850';
+    ctx.strokeStyle = (snap.slowRemaining ?? 0) > 0 ? '#7DD3FC' : '#85C850';
     ctx.stroke();
   }
 
-  // ジャンプ・加速パッド
+  // ジャンプ台（黄）・加速パッド（ミント）・アイス減速マット（氷ブルー）
   for (const pad of snap.pads) {
     const relZ = snap.ballZ - pad.z;
     if (relZ < -2 || relZ > viewDepth) continue;
     const p = project(pad.x, relZ);
     const pw = Math.max(8, pad.w * (w * 0.075) * p.scale);
-    const ph = Math.max(4, 10 * p.scale);
-    ctx.fillStyle = pad.t === 'j' ? '#F4C95D' : '#52F2B8';
+    const ph = Math.max(4, (pad.t === 'i' ? 16 : 10) * p.scale);
+    if (pad.t === 'j') {
+      ctx.fillStyle = '#F4C95D';
+    } else if (pad.t === 'i') {
+      ctx.fillStyle = '#38BDF8';
+    } else {
+      ctx.fillStyle = '#52F2B8';
+    }
     ctx.fillRect(p.sx - pw / 2, p.sy - ph / 2, pw, ph);
+    if (pad.t === 'i') {
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(p.sx - pw / 2, p.sy - ph / 2, pw, ph);
+    }
+  }
+
+  // 🛡️ 梨シールドオーブ（コース上に浮遊する緑＆金のリング付きオーブ）
+  if (Array.isArray(snap.orbs)) {
+    const sortedOrbs = [...snap.orbs].sort((a, b) => a.z - b.z);
+    for (const orb of sortedOrbs) {
+      const relZ = snap.ballZ - orb.z;
+      if (relZ < -2 || relZ > viewDepth) continue;
+      const p = project(orb.x, relZ);
+      const or = Math.max(5, 13 * p.scale);
+      const floatY = p.sy - Math.max(10, 24 * p.scale);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.sx, floatY, or * 1.45, 0, Math.PI * 2);
+      ctx.strokeStyle = '#6EE7B7';
+      ctx.lineWidth = Math.max(1.2, 2.2 * p.scale);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(p.sx, floatY, or * 0.78, 0, Math.PI * 2);
+      ctx.fillStyle = '#34D399';
+      ctx.fill();
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // 赤い障害物ブロック（奥から手前へ）
@@ -170,16 +222,97 @@ function drawSlopeSpectatorCanvas(
     ctx.strokeRect(p.sx - ow / 2, p.sy - oh, ow, oh);
   }
 
-  // プレイヤーの梨ボール
+  // プレイヤーの梨ボール（airY に応じたジャンプ高さ＋地面の影＋ジャンプ光輪＋シールドバリア）
   const bp = project(snap.ballX, 0);
-  const r = Math.max(12, 20 * bp.scale);
+  const airY = Math.max(0, Number(snap.airY ?? 0));
+  const isJumping = airY > 0.16;
+  const jumpLiftPx = Math.min(135, airY * 24 * bp.scale);
+  const jumpScale = 1 + Math.min(0.24, airY * 0.045);
+  const baseR = Math.max(12, 20 * bp.scale);
+  const r = baseR * jumpScale;
+  const ballCenterY = bp.sy - baseR * 0.85 - jumpLiftPx;
+
+  // 地面の影（高く跳ぶほど小さく薄くなるため浮遊感が一目で分かる）
+  const shadowRatio = Math.max(0.32, 1 - airY * 0.12);
+  ctx.save();
   ctx.beginPath();
-  ctx.arc(bp.sx, bp.sy - r * 0.85, r, 0, Math.PI * 2);
+  ctx.ellipse(bp.sx, bp.sy + 2, baseR * 0.95 * shadowRatio, baseR * 0.32 * shadowRatio, 0, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(0, 0, 0, ${(0.52 * shadowRatio).toFixed(2)})`;
+  ctx.fill();
+  ctx.restore();
+
+  // ジャンプ中の上昇エフェクト（地面とのガイドライン＆黄色の跳躍リング）
+  if (isJumping) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(244, 201, 93, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(bp.sx, bp.sy);
+    ctx.lineTo(bp.sx, ballCenterY + r);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.ellipse(bp.sx, bp.sy, baseR * 1.15, baseR * 0.36, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(244, 201, 93, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ボール本体
+  ctx.beginPath();
+  ctx.arc(bp.sx, ballCenterY, r, 0, Math.PI * 2);
   ctx.fillStyle = snap.ballColor || '#8FD14F';
   ctx.fill();
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = '#E6FFAD';
+  ctx.strokeStyle = isJumping ? '#FDE68A' : '#E6FFAD';
   ctx.stroke();
+
+  // シールド装備中オーラ
+  if (snap.hasShield) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(bp.sx, ballCenterY, r * 1.34, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.16)';
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = '#6EE7B7';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 左上にステータスバッジ描画（JUMP / SHIELD / ICE SLOW）
+  let badgeY = 16;
+  const drawHudChip = (text: string, bgColor: string, borderColor: string, textColor: string) => {
+    ctx.save();
+    ctx.font = 'bold 12px sans-serif';
+    const tw = ctx.measureText(text).width;
+    const padX = 10;
+    const chipW = tw + padX * 2;
+    const chipH = 22;
+    ctx.fillStyle = bgColor;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(12, badgeY, chipW, chipH, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = textColor;
+    ctx.fillText(text, 12 + padX, badgeY + 15);
+    ctx.restore();
+    badgeY += 28;
+  };
+  if (isJumping) {
+    drawHudChip('⬆ JUMP!', 'rgba(56, 40, 8, 0.85)', '#F4C95D', '#FDE68A');
+  }
+  if (snap.hasShield) {
+    drawHudChip('🛡️ シールド装備中', 'rgba(8, 47, 34, 0.85)', '#6EE7B7', '#A7F3D0');
+  }
+  if ((snap.slowRemaining ?? 0) > 0) {
+    drawHudChip('❄️ アイス減速中', 'rgba(8, 36, 56, 0.85)', '#38BDF8', '#BAE6FD');
+  }
 }
 
 function drawNashipakuSpectatorCanvas(
@@ -322,6 +455,12 @@ export function openArcadeSpectatorModal(params: {
       : `${params.target.game_title} を観戦接続中...`,
   });
 
+  const spectatorCountEl = el('span', {
+    className:
+      'rounded-full bg-[#133020] border border-[#85C850]/70 px-2.5 py-0.5 text-[11px] font-black text-[#E8FFAE] tabular-nums shrink-0',
+    text: '👀 観戦中 1人',
+  });
+
   const canvasEl = el('canvas', {
     className: 'w-full max-w-[460px] aspect-[19/21] rounded-2xl bg-[#040A06] border-2 border-[#3E7B4E] mx-auto block',
     attrs: { width: '456', height: '504' },
@@ -337,27 +476,107 @@ export function openArcadeSpectatorModal(params: {
     text: 'プレイヤーからリアルタイム盤面データを受信しています...',
   });
 
-  const reactionFeedEl = el('div', {
-    className: 'min-h-[28px] flex items-center gap-1.5 flex-wrap',
+  const reactionListEl = el('div', {
+    className:
+      'max-h-32 overflow-y-auto flex flex-col gap-1.5 pr-1',
   });
 
+  const reactionFeedCountEl = el('span', {
+    className: 'text-[10px] font-bold text-[#9CC5A6] tabular-nums',
+    text: '0件',
+  });
+
+  const reactionFeedEl = el('div', {
+    className:
+      'rounded-2xl bg-[#06110B] border border-[#285438] p-2.5 flex flex-col gap-1.5',
+    children: [
+      el('div', {
+        className: 'flex items-center justify-between gap-2',
+        children: [
+          el('span', {
+            className: 'text-[11px] font-black text-[#C7F99B]',
+            text: '💬 みんなの観戦コメント＆リアクション',
+          }),
+          reactionFeedCountEl,
+        ],
+      }),
+      reactionListEl,
+    ],
+  });
+
+  const appendReactionUnique = (ev: ArcadeReactionEvent): boolean => {
+    if (!ev || !ev.id) return false;
+    if (recentReactions.some((x) => x.id === ev.id)) return false;
+    recentReactions.push(ev);
+    if (recentReactions.length > 40) {
+      recentReactions.splice(0, recentReactions.length - 40);
+    }
+    return true;
+  };
+
   const renderReactions = () => {
-    clearChildren(reactionFeedEl);
-    for (const r of recentReactions.slice(-5)) {
+    clearChildren(reactionListEl);
+    reactionFeedCountEl.textContent = `${recentReactions.length}件`;
+    if (recentReactions.length === 0) {
+      reactionListEl.appendChild(
+        el('p', {
+          className: 'text-[11px] text-[#7DA88A] py-2 text-center',
+          text: 'スタンプや応援コメントを送ると、プレイヤーと他の観戦者みんなに表示されます！',
+        }),
+      );
+      return;
+    }
+
+    for (const r of recentReactions) {
       const st = r.stamp_id ? ARCADE_STAMP_CATALOG.find((s) => s.id === r.stamp_id) : null;
-      const label =
+      const isMine = r.actor_user_id === params.myUserId;
+      const contentText =
         r.kind === 'stamp'
           ? `${st?.symbol ?? '👏'} ${st?.label ?? ''}`
-          : `💬 ${r.comment_text}`;
-      reactionFeedEl.appendChild(
-        el('span', {
-          className:
-            'rounded-full bg-[#122B1C] border border-[#85C850]/60 px-2.5 py-0.5 text-[11px] font-bold text-[#E8FFAE]',
-          text: `${r.actor_name}: ${label}`,
+          : r.comment_text;
+      const timeStr = formatClockJst(r.created_at);
+
+      reactionListEl.appendChild(
+        el('div', {
+          className: isMine
+            ? 'rounded-xl bg-[#143322] border border-[#85C850]/55 px-2.5 py-1.5 flex items-start gap-2'
+            : 'rounded-xl bg-[#0D2116] border border-[#234730] px-2.5 py-1.5 flex items-start gap-2',
+          children: [
+            renderUserAvatar(r.actor_name, r.actor_avatar_url, 'w-5 h-5 text-[10px] mt-0.5'),
+            el('div', {
+              className: 'min-w-0 flex-1 flex flex-col gap-0.5',
+              children: [
+                el('div', {
+                  className: 'flex items-center justify-between gap-1.5',
+                  children: [
+                    el('span', {
+                      className: 'text-[11px] font-black text-[#C7F99B] truncate',
+                      text: isMine ? `${r.actor_name}（自分）` : r.actor_name,
+                    }),
+                    timeStr
+                      ? el('span', {
+                          className: 'text-[10px] font-bold text-[#7DA88A] shrink-0 tabular-nums',
+                          text: timeStr,
+                        })
+                      : null,
+                  ],
+                }),
+                el('p', {
+                  className:
+                    r.kind === 'stamp'
+                      ? 'text-xs font-black text-[#FDE68A] break-words'
+                      : 'text-xs font-bold text-[#F0FFF4] break-words',
+                  text: contentText,
+                }),
+              ],
+            }),
+          ],
         }),
       );
     }
+    reactionListEl.scrollTop = reactionListEl.scrollHeight;
   };
+  renderReactions();
 
   const renderIcchiBoard = (snap: IcchiSpectatorSnapshot) => {
     clearChildren(icchiStageHost);
@@ -430,21 +649,31 @@ export function openArcadeSpectatorModal(params: {
     params.myUserId,
     params.target.session_token,
     {
-    onState: (snap) => {
-      latestSnapshot = snap;
-      renderSnapshot();
+      onState: (snap) => {
+        latestSnapshot = snap;
+        renderSnapshot();
+      },
+      onReaction: (ev) => {
+        if (appendReactionUnique(ev)) {
+          renderReactions();
+        }
+      },
+      onReactionHistory: (list) => {
+        let changed = false;
+        for (const ev of list) {
+          if (appendReactionUnique(ev)) changed = true;
+        }
+        if (changed) renderReactions();
+      },
+      onSpectatorCountChange: (count) => {
+        spectatorCountEl.textContent = `👀 観戦中 ${count}人`;
+      },
+      onSessionEnded: (reason) => {
+        endedMessage = reason;
+        renderSnapshot();
+      },
     },
-    onReaction: (ev) => {
-      if (!recentReactions.some((x) => x.id === ev.id)) {
-        recentReactions.push(ev);
-        renderReactions();
-      }
-    },
-    onSessionEnded: (reason) => {
-      endedMessage = reason;
-      renderSnapshot();
-    },
-  });
+  );
 
   const close = () => {
     if (closed) return;
@@ -474,8 +703,7 @@ export function openArcadeSpectatorModal(params: {
           kind: 'stamp',
           stampId: st.id,
         });
-        if (!recentReactions.some((x) => x.id === res.reaction.id)) {
-          recentReactions.push(res.reaction);
+        if (appendReactionUnique(res.reaction)) {
           renderReactions();
         }
       } catch (err) {
@@ -590,7 +818,10 @@ export function openArcadeSpectatorModal(params: {
               }),
             ],
           }),
-          closeBtn,
+          el('div', {
+            className: 'flex items-center gap-2 shrink-0',
+            children: [spectatorCountEl, closeBtn],
+          }),
         ],
       }),
       waitingOverlayEl,
