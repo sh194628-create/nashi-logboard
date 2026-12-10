@@ -1,5 +1,5 @@
 // src/config/arcadeAchievements.ts
-// 梨Arcade 実績（アチーブメント）マスターカタログ（全24種）
+// 梨Arcade 実績（アチーブメント）マスターカタログ（全27種）
 
 export type AchievementCategory =
   | 'overall'
@@ -129,7 +129,7 @@ export const ARCADE_ACHIEVEMENTS: readonly ArcadeAchievementDef[] = [
     description: 'タマコロ（通常モード）で 2,000m に到達する',
   },
 
-  // 🛡️ タマコロ修行モード (5種)
+  // 🛡️ タマコロ修行モード (8種)
   {
     id: 'slope_ast_first',
     category: 'slope_assist',
@@ -157,10 +157,34 @@ export const ARCADE_ACHIEVEMENTS: readonly ArcadeAchievementDef[] = [
   {
     id: 'slope_ast_3000',
     category: 'slope_assist',
-    rarity: 'legendary',
+    rarity: 'rare',
     icon: '🌠',
     title: '修行の極み',
     description: 'タマコロ（修行モード）で 3,000m に到達する',
+  },
+  {
+    id: 'slope_ast_10000',
+    category: 'slope_assist',
+    rarity: 'epic',
+    icon: '🌌',
+    title: '一万メートルの境地',
+    description: 'タマコロ（修行モード）で 10,000m（5桁台）に到達する',
+  },
+  {
+    id: 'slope_ast_50000',
+    category: 'slope_assist',
+    rarity: 'epic',
+    icon: '⚡',
+    title: '音速スロープの求道者',
+    description: 'タマコロ（修行モード）で 50,000m に到達する',
+  },
+  {
+    id: 'slope_ast_100000',
+    category: 'slope_assist',
+    rarity: 'legendary',
+    icon: '👑',
+    title: '十万メートルの伝説',
+    description: 'タマコロ（修行モード）で 100,000m（6桁台）に到達する',
   },
   {
     id: 'slope_ast_gimmick',

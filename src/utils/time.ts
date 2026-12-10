@@ -27,3 +27,40 @@ export function formatRelativeTime(iso: string): string {
   if (day < 30) return `${day}日前`;
   return formatJstDateTime(iso);
 }
+
+/**
+ * 試合時間（ミリ秒）を読みやすく整形（例: 42.35秒 / 4分08.35秒 / 1時間02分08.35秒）
+ */
+export function formatPlayDurationMs(durationMs: number | null | undefined): string {
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs <= 0) {
+    return '';
+  }
+  const totalSec = durationMs / 1000;
+  if (totalSec < 60) {
+    return `${totalSec.toFixed(2)}秒`;
+  }
+  const hours = Math.floor(totalSec / 3600);
+  const remAfterHours = totalSec - hours * 3600;
+  const mins = Math.floor(remAfterHours / 60);
+  const secs = remAfterHours - mins * 60;
+  const secText = secs.toFixed(2).padStart(5, '0');
+  if (hours > 0) {
+    return `${hours}時間${String(mins).padStart(2, '0')}分${secText}秒`;
+  }
+  return `${mins}分${secText}秒`;
+}
+
+/**
+ * プレイ中HUD用のコンパクトなライブタイマー（例: 00:42.3 / 1:02:05.8）
+ */
+export function formatLiveTimerSec(sec: number): string {
+  const safe = Math.max(0, Number.isFinite(sec) ? sec : 0);
+  const hours = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  const secStr = secs.toFixed(1).padStart(4, '0');
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${secStr}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${secStr}`;
+}

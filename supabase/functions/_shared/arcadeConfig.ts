@@ -135,8 +135,8 @@ export const ARCADE_CONFIG: {
   "dailyFirstPlayBonusXp": 15,
   "newBestBonusXp": 15,
   "submitCooldownSeconds": 5,
-  "sessionTtlMinutes": 30,
-  "clientSessionReuseMinutes": 25,
+  "sessionTtlMinutes": 120,
+  "clientSessionReuseMinutes": 90,
   "games": {
     "slope_nashi": {
       "gameId": "slope_nashi",
@@ -145,7 +145,7 @@ export const ARCADE_CONFIG: {
       "scoreUnit": "m",
       "minValidScore": 10,
       "maxScore": 999999,
-      "maxDurationMs": 1800000,
+      "maxDurationMs": 7200000,
       "maxTheoreticalScorePerSec": 50,
       "theoreticalScoreBuffer": 30,
       "maxAllowedSpeed": 82,
@@ -160,7 +160,7 @@ export const ARCADE_CONFIG: {
       "scoreUnit": "m",
       "minValidScore": 10,
       "maxScore": 999999,
-      "maxDurationMs": 1800000,
+      "maxDurationMs": 7200000,
       "maxTheoreticalScorePerSec": 50,
       "theoreticalScoreBuffer": 30,
       "maxAllowedSpeed": 82,

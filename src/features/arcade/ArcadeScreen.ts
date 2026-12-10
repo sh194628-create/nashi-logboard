@@ -30,7 +30,7 @@ import {
   renderUserTitleBadge,
 } from '../../utils/avatar';
 import { clearChildren, el } from '../../utils/dom';
-import { formatJstDateTime } from '../../utils/time';
+import { formatJstDateTime, formatPlayDurationMs } from '../../utils/time';
 import { openChangelogModal } from '../changelog/ChangelogModal';
 import { showToast } from '../layout/ToastAndConfetti';
 import { openRewardsModal } from '../rewards/RewardsModal';
@@ -351,6 +351,7 @@ export function mountArcadeScreen(
             const prev = dashboard.my_bests[targetGid];
             dashboard.my_bests[targetGid] = {
               best_score: patch.bestScore,
+              best_duration_ms: patch.bestDurationMs ?? prev?.best_duration_ms,
               play_count: (prev?.play_count ?? 0) + 1,
               achieved_at: new Date().toISOString(),
             };
@@ -451,9 +452,19 @@ export function mountArcadeScreen(
         const myRec = dashboard?.my_bests?.[currentTab];
         const hasRec = Boolean(myRec && myRec.best_score > 0);
         const recValText = hasRec && myRec ? modeSpec.formatScore(myRec.best_score) : '未記録';
+        const myDurText =
+          hasRec && myRec && modeSpec.scoreOrder === 'desc'
+            ? formatPlayDurationMs(myRec.best_duration_ms)
+            : '';
+        const recMetaParts: string[] = [];
+        if (hasRec && myRec) {
+          if (myDurText) recMetaParts.push(`⏱ 試合時間 ${myDurText}`);
+          recMetaParts.push(`プレイ ${myRec.play_count}回`);
+          if (myRec.achieved_at) recMetaParts.push(`更新 ${formatJstDateTime(myRec.achieved_at)}`);
+        }
         const recMetaText =
-          hasRec && myRec
-            ? `プレイ ${myRec.play_count}回${myRec.achieved_at ? ` ／ 更新 ${formatJstDateTime(myRec.achieved_at)}` : ''}`
+          recMetaParts.length > 0
+            ? recMetaParts.join(' ／ ')
             : 'このモードをプレイすると個人記録が独立して保存されます';
 
         listHost.appendChild(
@@ -483,6 +494,15 @@ export function mountArcadeScreen(
             ],
           }),
         );
+
+        if (currentTab === 'slope_nashi' || currentTab === 'slope_nashi_assist') {
+          listHost.appendChild(
+            el('p', {
+              className: 'text-[10px] font-bold text-[#9BC6A5] px-1 shrink-0',
+              text: '⏱ 同じ距離の場合は、試合時間が短いプレイヤーが上位に表示されます',
+            }),
+          );
+        }
       }
 
       if (entries.length === 0) {
@@ -509,6 +529,10 @@ export function mountArcadeScreen(
 
         const titleBadge = renderUserTitleBadge(entry.equipped_cosmetics, true);
         const achievedLabel = entry.achieved_at ? formatJstDateTime(entry.achieved_at) : '';
+        const durationLabel =
+          !isLevelTab && modeSpec?.scoreOrder === 'desc'
+            ? formatPlayDurationMs(entry.best_duration_ms)
+            : '';
 
         listHost.appendChild(
           el('div', {
@@ -558,6 +582,12 @@ export function mountArcadeScreen(
                     className: 'text-sm font-black text-[#C7F99B] tabular-nums',
                     text: valueLabel,
                   }),
+                  durationLabel
+                    ? el('span', {
+                        className: 'text-[10px] font-extrabold text-[#BAE6FD] tabular-nums',
+                        text: `⏱ 試合時間 ${durationLabel}`,
+                      })
+                    : null,
                   achievedLabel
                     ? el('span', {
                         className: 'text-[10px] font-bold text-[#83B090] tabular-nums',

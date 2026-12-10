@@ -29,6 +29,7 @@ export interface ArcadeGameMountContext {
   onBestOrXpUpdated: (patch: {
     gameId?: string;
     bestScore?: number;
+    bestDurationMs?: number;
     arcadeLevel?: number;
     arcadeXp?: number;
     dailyXpEarned?: number;

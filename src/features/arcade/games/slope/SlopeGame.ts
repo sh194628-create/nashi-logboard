@@ -11,6 +11,7 @@ import { ARCADE_CONFIG } from '../../../../config/arcadeConfig';
 import { getCachedCosmetics, getRewardById } from '../../../../config/rewards';
 import type { ArcadeSessionPayload, ArcadeSubmitResult } from '../../../../types/models';
 import { clearChildren, el } from '../../../../utils/dom';
+import { formatLiveTimerSec, formatPlayDurationMs } from '../../../../utils/time';
 import { launchConfetti, showToast } from '../../../layout/ToastAndConfetti';
 import { openLevelUpRewardsModal } from '../../../rewards/RewardsModal';
 import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
@@ -86,6 +87,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     normal: ctx.allBests?.[GAME_ID_NORMAL]?.best_score ?? ctx.initialBestScore,
     assist: ctx.allBests?.[GAME_ID_ASSIST]?.best_score ?? 0,
   };
+  const bestDurations: Record<SlopeMode, number> = {
+    normal: ctx.allBests?.[GAME_ID_NORMAL]?.best_duration_ms ?? 0,
+    assist: ctx.allBests?.[GAME_ID_ASSIST]?.best_duration_ms ?? 0,
+  };
   const playCounts: Record<SlopeMode, number> = {
     normal: ctx.allBests?.[GAME_ID_NORMAL]?.play_count ?? 0,
     assist: ctx.allBests?.[GAME_ID_ASSIST]?.play_count ?? 0,
@@ -127,6 +132,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   const speedValueEl = el('span', {
     className: 'text-[11px] font-bold text-[#9BD9A8] tabular-nums',
     text: 'SPD 18',
+  });
+  const timeValueEl = el('span', {
+    className: 'text-[11px] font-bold text-[#BAE6FD] tabular-nums',
+    text: '⏱ 00:00.0',
   });
   const shieldBadgeEl = el('span', {
     className:
@@ -207,8 +216,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 children: [scoreValueEl, modeBadgeEl],
               }),
               el('div', {
-                className: 'flex items-center gap-2.5 mt-0.5',
-                children: [bestValueEl, speedValueEl],
+                className: 'flex items-center gap-2.5 mt-0.5 flex-wrap',
+                children: [bestValueEl, timeValueEl, speedValueEl],
               }),
               el('div', {
                 className: 'flex items-center gap-1.5 flex-wrap mt-0.5',
@@ -563,6 +572,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     camera.lookAt(camSmoothX, camSmoothY - 4.7, ballZ - 14.0);
 
     scoreValueEl.textContent = '0m';
+    timeValueEl.textContent = '⏱ 00:00.0';
     speedValueEl.textContent = `SPD ${Math.round(vz)}`;
     touchHintEl.style.opacity = '0.6';
   }
@@ -949,6 +959,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
     const shownScore = Math.floor(maxDistanceMeters);
     scoreValueEl.textContent = `${shownScore}m`;
+    timeValueEl.textContent = `⏱ ${formatLiveTimerSec(activePlaySec)}`;
     speedValueEl.textContent = `SPD ${Math.round(vz)}`;
 
     // タッチ操作ガイドのリアルタイム点灯フィードバック
@@ -1127,8 +1138,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 text: '⏸ PAUSED（一時停止中）',
               }),
               el('p', {
-                className: 'text-xs font-bold text-[#B3DAC0]',
-                text: `現在距離: ${Math.floor(maxDistanceMeters)}m`,
+                className: 'text-xs font-bold text-[#B3DAC0] tabular-nums',
+                text: `現在距離: ${Math.floor(maxDistanceMeters)}m ｜ 試合時間: ${formatPlayDurationMs(Math.round(activePlaySec * 1000)) || '0.00秒'}`,
               }),
               resumeBtn,
               retryBtn,
@@ -1184,6 +1195,14 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           text: bestScores.normal > 0 ? `${bestScores.normal}m` : '未記録',
         }),
       );
+      if (bestScores.normal > 0 && bestDurations.normal > 0) {
+        normalRecordPill.appendChild(
+          el('p', {
+            className: 'text-[10px] font-bold text-[#9BD9A8] tabular-nums',
+            text: `⏱ ${formatPlayDurationMs(bestDurations.normal)}`,
+          }),
+        );
+      }
 
       clearChildren(assistRecordPill);
       assistRecordPill.appendChild(
@@ -1198,6 +1217,14 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           text: bestScores.assist > 0 ? `${bestScores.assist}m` : '未記録',
         }),
       );
+      if (bestScores.assist > 0 && bestDurations.assist > 0) {
+        assistRecordPill.appendChild(
+          el('p', {
+            className: 'text-[10px] font-bold text-[#BAE6FD] tabular-nums',
+            text: `⏱ ${formatPlayDurationMs(bestDurations.assist)}`,
+          }),
+        );
+      }
     };
     renderModeRecordsStrip();
 
@@ -1259,6 +1286,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                     className: 'text-4xl font-black text-[#E8FFAE] tabular-nums',
                     text: `${finalScore}m`,
                   }),
+                  el('p', {
+                    className: 'text-xs font-extrabold text-[#BAE6FD] tabular-nums mt-0.5',
+                    text: `⏱ 試合時間: ${formatPlayDurationMs(finalDurationMs) || '0.00秒'}`,
+                  }),
                 ],
               }),
               modeRecordsRow,
@@ -1312,10 +1343,15 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       return;
     }
 
-    // 節約ルール2: 自己ベスト未更新 かつ 本日のArcade XP上限に到達済み かつ ギミック実績条件も未該当時のみスキップ
+    // 節約ルール2: 自己ベスト未更新（同距離の最速タイム更新もなし）かつ 本日のArcade XP上限に到達済み かつ ギミック実績条件も未該当時のみスキップ
+    const prevBestDuration = bestDurations[submittedMode];
+    const isFasterTie =
+      finalScore === modeBest &&
+      modeBest > 0 &&
+      (prevBestDuration <= 0 || finalDurationMs < prevBestDuration);
     const mayUnlockGimmick =
       submittedMode === 'assist' && runShieldsBlocked >= 1 && runIceUsed >= 1;
-    if (finalScore <= modeBest && dailyXpEarned >= dailyXpLimit && !mayUnlockGimmick) {
+    if (finalScore <= modeBest && !isFasterTie && dailyXpEarned >= dailyXpLimit && !mayUnlockGimmick) {
       clearChildren(statusBox);
       statusBox.appendChild(
         el('p', {
@@ -1371,7 +1407,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       if (destroyed) return;
 
       const res: ArcadeSubmitResult = response.result;
+      const wasSameDistanceFaster = res.is_new_best && modeBest > 0 && finalScore === modeBest;
       bestScores[submittedMode] = res.best_score;
+      if (res.is_new_best) {
+        bestDurations[submittedMode] = finalDurationMs;
+      }
       playCounts[submittedMode] = (playCounts[submittedMode] ?? 0) + 1;
       arcadeLevel = res.new_level;
       arcadeXp = res.arcade_xp;
@@ -1381,10 +1421,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         const mb = response.dashboard.my_bests;
         if (mb?.[GAME_ID_NORMAL]) {
           bestScores.normal = mb[GAME_ID_NORMAL].best_score;
+          bestDurations.normal = mb[GAME_ID_NORMAL].best_duration_ms ?? bestDurations.normal;
           playCounts.normal = mb[GAME_ID_NORMAL].play_count;
         }
         if (mb?.[GAME_ID_ASSIST]) {
           bestScores.assist = mb[GAME_ID_ASSIST].best_score;
+          bestDurations.assist = mb[GAME_ID_ASSIST].best_duration_ms ?? bestDurations.assist;
           playCounts.assist = mb[GAME_ID_ASSIST].play_count;
         }
         ctx.onDashboardUpdated(response.dashboard);
@@ -1392,6 +1434,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         ctx.onBestOrXpUpdated({
           gameId: submittedGameId,
           bestScore: res.best_score,
+          bestDurationMs: bestDurations[submittedMode],
           arcadeLevel,
           arcadeXp,
           dailyXpEarned,
@@ -1423,14 +1466,20 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         statusBox.appendChild(
           el('p', {
             className: 'text-sm font-black text-[#F4C95D]',
-            text: `🎉 NEW RECORD！ ${modeLabel} 自己ベスト ${res.best_score}m を達成！`,
+            text: wasSameDistanceFaster
+              ? `🎉 NEW RECORD！ ${modeLabel} 同距離 ${res.best_score}m の最速試合時間（${formatPlayDurationMs(finalDurationMs)}）を更新！`
+              : `🎉 NEW RECORD！ ${modeLabel} 自己ベスト ${res.best_score}m（${formatPlayDurationMs(finalDurationMs)}）を達成！`,
           }),
         );
       } else {
+        const bestDurStr =
+          bestDurations[submittedMode] > 0
+            ? `（試合時間 ${formatPlayDurationMs(bestDurations[submittedMode])}）`
+            : '';
         statusBox.appendChild(
           el('p', {
             className: 'text-[#B5DEC0]',
-            text: `${modeLabel} 自己ベスト: ${res.best_score}m`,
+            text: `${modeLabel} 自己ベスト: ${res.best_score}m${bestDurStr}`,
           }),
         );
       }
@@ -1703,7 +1752,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           gameTitle: getActiveModeTitle(),
           status: 'playing',
           scoreLabel: `${Math.floor(maxDistanceMeters)}m`,
-          stageLabel: `SPD ${Math.round(vz)}`,
+          stageLabel: `⏱ ${formatLiveTimerSec(activePlaySec)} ｜ SPD ${Math.round(vz)}`,
         },
       );
     } else if (playState === 'paused') {

@@ -158,6 +158,7 @@ export interface ArcadeProfileSummary {
 
 export interface ArcadeGameBest {
   best_score: number;
+  best_duration_ms?: number;
   play_count: number;
   achieved_at: string;
 }
@@ -169,6 +170,7 @@ export interface ArcadeRankingEntry {
   equipped_cosmetics?: EquippedCosmetics;
   arcade_level: number;
   value: number;
+  best_duration_ms?: number;
   achieved_at?: string;
 }
 
