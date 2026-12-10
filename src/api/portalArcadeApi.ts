@@ -78,8 +78,16 @@ export async function submitArcadeScore(params: {
   score: number;
   durationMs: number;
   metrics?: Record<string, unknown>;
-}): Promise<{ result: ArcadeSubmitResult; dashboard: ArcadeDashboardPayload | null }> {
-  return requestEdgeJson<{ result: ArcadeSubmitResult; dashboard: ArcadeDashboardPayload | null }>(
+}): Promise<{
+  result: ArcadeSubmitResult;
+  dashboard: ArcadeDashboardPayload | null;
+  newly_unlocked_achievements?: string[];
+}> {
+  return requestEdgeJson<{
+    result: ArcadeSubmitResult;
+    dashboard: ArcadeDashboardPayload | null;
+    newly_unlocked_achievements?: string[];
+  }>(
     'arcade-play',
     {
       method: 'POST',

@@ -17,6 +17,7 @@ import { renderStyledDisplayName, renderUserAvatar } from '../../../utils/avatar
 import { clearChildren, el } from '../../../utils/dom';
 import { countChars } from '../../../utils/emoji';
 import { showToast } from '../../layout/ToastAndConfetti';
+import { notifyUnlockedAchievements } from '../ArcadeAchievementsModal';
 import { ARCADE_STAMP_CATALOG } from './PlayerReactionBar';
 
 // ナシパク観戦用マップテンプレート（NashipakuGame.ts と完全同一の19x21構造）
@@ -706,6 +707,7 @@ export function openArcadeSpectatorModal(params: {
         if (appendReactionUnique(res.reaction)) {
           renderReactions();
         }
+        notifyUnlockedAchievements(res.newly_unlocked_achievements);
       } catch (err) {
         if (err instanceof ApiError && err.code === 'REACTION_RATE_LIMITED') {
           showToast('スタンプ連打制限中です。少し待ってからお試しください。', 'info');

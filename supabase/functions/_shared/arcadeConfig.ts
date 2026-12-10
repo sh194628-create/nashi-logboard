@@ -140,7 +140,22 @@ export const ARCADE_CONFIG: {
   "games": {
     "slope_nashi": {
       "gameId": "slope_nashi",
-      "title": "タマコロ",
+      "title": "タマコロ（通常）",
+      "scoreOrder": "desc",
+      "scoreUnit": "m",
+      "minValidScore": 10,
+      "maxScore": 999999,
+      "maxDurationMs": 1800000,
+      "maxTheoreticalScorePerSec": 50,
+      "theoreticalScoreBuffer": 30,
+      "maxAllowedSpeed": 82,
+      "xpDivisor": 25,
+      "minPlayXp": 2,
+      "maxPlayXp": 40
+    },
+    "slope_nashi_assist": {
+      "gameId": "slope_nashi_assist",
+      "title": "タマコロ（補助輪）",
       "scoreOrder": "desc",
       "scoreUnit": "m",
       "minValidScore": 10,

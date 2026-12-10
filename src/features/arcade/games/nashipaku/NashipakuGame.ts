@@ -20,6 +20,7 @@ import { openLevelUpRewardsModal } from '../../../rewards/RewardsModal';
 import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { NashipakuAudio } from './NashipakuAudio';
 import { createPlayerWatchBroadcaster } from '../../../../api/arcadeSpectateApi';
+import { notifyUnlockedAchievements } from '../../ArcadeAchievementsModal';
 import { createPlayerReactionBar } from '../../spectate/PlayerReactionBar';
 
 type GameMode = 'score' | 'time';
@@ -1515,6 +1516,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           dailyXpEarned,
         });
       }
+
+      notifyUnlockedAchievements(response.newly_unlocked_achievements);
 
       if (res.leveled_up) {
         audio.playLevelUp();

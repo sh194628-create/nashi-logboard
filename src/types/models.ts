@@ -172,12 +172,19 @@ export interface ArcadeRankingEntry {
   achieved_at?: string;
 }
 
+export interface ArcadeAchievementUnlock {
+  achievement_id: string;
+  unlocked_at: string;
+}
+
 export interface ArcadeDashboardPayload {
   me: ArcadeProfileSummary;
   my_bests: Record<string, ArcadeGameBest>;
   game_id: string;
   game_ranking: ArcadeRankingEntry[];
   level_ranking: ArcadeRankingEntry[];
+  my_achievements?: ArcadeAchievementUnlock[];
+  achievement_holders?: Record<string, number>;
 }
 
 export interface ArcadeSessionPayload {

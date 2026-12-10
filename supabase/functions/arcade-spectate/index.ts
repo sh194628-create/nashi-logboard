@@ -8,6 +8,7 @@ import { sendRealtimeHttpBroadcast } from '../_shared/liveEvents.ts';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_GAME_IDS = new Set([
   'slope_nashi',
+  'slope_nashi_assist',
   'nashipaku_score',
   'nashipaku_time',
   'icchi_owarematen',
@@ -172,7 +173,22 @@ Deno.serve(async (req: Request) => {
       const topic = `arcade-watch-${targetUserId}-${targetSession.session_token}`;
       await sendRealtimeHttpBroadcast(topic, 'reaction', reactionEvent);
 
-      return jsonResponse({ reaction: reactionEvent }, 200, cors);
+      // 観戦応援実績の解除判定
+      const { data: achRes } = await admin.rpc('sync_user_arcade_achievements', {
+        p_user_id: member.profile.user_id,
+        p_extra_ids: ['spectate_cheer'],
+      });
+      const newlyUnlocked = Array.isArray(
+        (achRes as { newly_unlocked?: unknown } | null)?.newly_unlocked,
+      )
+        ? ((achRes as { newly_unlocked: string[] }).newly_unlocked)
+        : [];
+
+      return jsonResponse(
+        { reaction: reactionEvent, newly_unlocked_achievements: newlyUnlocked },
+        200,
+        cors,
+      );
     }
 
     return jsonResponse({ error: 'UNKNOWN_ACTION' }, 400, cors);

@@ -35,6 +35,12 @@ Deno.serve(async (req: Request) => {
       const requestedGameId = (urlObj.searchParams.get('game_id') ?? 'slope_nashi').trim();
       const gameCfg = ARCADE_CONFIG.games[requestedGameId] ?? ARCADE_CONFIG.games.slope_nashi;
 
+      // 過去記録・レベルに応じた未解除実績を自動バックフィル同期
+      await admin.rpc('sync_user_arcade_achievements', {
+        p_user_id: member.profile.user_id,
+        p_extra_ids: [],
+      });
+
       const { data, error } = await admin.rpc('get_arcade_dashboard', {
         p_user_id: member.profile.user_id,
         p_game_id: gameCfg.gameId,
@@ -157,7 +163,27 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      // 更新後の最新ダッシュボード（ランキング含む）も1回で一緒に返す
+      // 実績の自動判定＆新規解除リスト取得
+      const extraAchievementIds: string[] = [];
+      if (
+        gameId === 'slope_nashi_assist' &&
+        (checked.safeMeta.shieldsBlocked ?? 0) >= 1 &&
+        (checked.safeMeta.iceUsed ?? 0) >= 1
+      ) {
+        extraAchievementIds.push('slope_ast_gimmick');
+      }
+
+      const { data: achRes } = await admin.rpc('sync_user_arcade_achievements', {
+        p_user_id: member.profile.user_id,
+        p_extra_ids: extraAchievementIds,
+      });
+      const newlyUnlockedAchievements = Array.isArray(
+        (achRes as { newly_unlocked?: unknown } | null)?.newly_unlocked,
+      )
+        ? ((achRes as { newly_unlocked: string[] }).newly_unlocked)
+        : [];
+
+      // 更新後の最新ダッシュボード（ランキング・実績含む）も1回で一緒に返す
       const { data: dashboard } = await admin.rpc('get_arcade_dashboard', {
         p_user_id: member.profile.user_id,
         p_game_id: gameId,
@@ -168,6 +194,7 @@ Deno.serve(async (req: Request) => {
         {
           result: submitResult,
           dashboard: dashboard ?? null,
+          newly_unlocked_achievements: newlyUnlockedAchievements,
         },
         200,
         cors,

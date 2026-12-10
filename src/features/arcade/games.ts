@@ -104,8 +104,8 @@ export const ARCADE_GAMES: readonly ArcadeGameDefinition[] = [
     subtitle: 'ENDLESS 3D BALL RUNNER',
     genreBadge: '3D RUNNER',
     description:
-      '加速し続けるネオンスロープを転がり、赤いブロックや奈落をかわして最長到達距離を競うオリジナル3Dランナー！',
-    controlsSummary: 'PC: ←→ / A・D キー ｜ スマホ: 画面左右タッチ押し続け',
+      '加速し続けるネオンスロープを転がる3Dランナー！従来ギミックのみの「通常モード」と、シールド＆減速マット付きの「補助輪モード」の2モード搭載！',
+    controlsSummary: 'PC: ←→ / A・D / クリック ｜ スマホ: 画面左右タッチ押し続け',
     scoreOrder: 'desc',
     scoreUnit: 'm',
     minValidScore: 10,
@@ -113,7 +113,13 @@ export const ARCADE_GAMES: readonly ArcadeGameDefinition[] = [
     leaderboardModes: [
       {
         gameId: 'slope_nashi',
-        label: '🟢 タマコロ（最長距離）',
+        label: '🟢 タマコロ（通常）',
+        scoreOrder: 'desc',
+        formatScore: (s) => `${s}m`,
+      },
+      {
+        gameId: 'slope_nashi_assist',
+        label: '🛡️ タマコロ（補助輪）',
         scoreOrder: 'desc',
         formatScore: (s) => `${s}m`,
       },

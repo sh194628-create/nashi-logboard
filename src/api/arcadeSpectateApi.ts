@@ -171,17 +171,20 @@ export async function sendArcadeSpectatorReaction(params: {
   kind: 'stamp' | 'comment';
   stampId?: ArcadeSpectatorStampId;
   commentText?: string;
-}): Promise<{ reaction: ArcadeReactionEvent }> {
-  return callEdgeJson<{ reaction: ArcadeReactionEvent }>('arcade-spectate', {
-    method: 'POST',
-    body: {
-      action: 'send_reaction',
-      target_user_id: params.targetUserId,
-      kind: params.kind,
-      stamp_id: params.stampId ?? null,
-      comment_text: params.commentText ?? '',
+}): Promise<{ reaction: ArcadeReactionEvent; newly_unlocked_achievements?: string[] }> {
+  return callEdgeJson<{ reaction: ArcadeReactionEvent; newly_unlocked_achievements?: string[] }>(
+    'arcade-spectate',
+    {
+      method: 'POST',
+      body: {
+        action: 'send_reaction',
+        target_user_id: params.targetUserId,
+        kind: params.kind,
+        stamp_id: params.stampId ?? null,
+        comment_text: params.commentText ?? '',
+      },
     },
-  });
+  );
 }
 
 /**

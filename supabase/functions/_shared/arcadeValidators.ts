@@ -60,6 +60,9 @@ const validateTamakoro: GameValidatorFn = (payload, cfg) => {
     Math.min(cfg.maxPlayXp, Math.floor(score / cfg.xpDivisor)),
   );
 
+  const shieldsBlocked = Math.max(0, Math.min(500, Math.floor(Number(metrics.shieldsBlocked ?? 0) || 0)));
+  const iceUsed = Math.max(0, Math.min(500, Math.floor(Number(metrics.iceUsed ?? 0) || 0)));
+
   return {
     ok: true,
     config: cfg,
@@ -67,6 +70,8 @@ const validateTamakoro: GameValidatorFn = (payload, cfg) => {
     safeMeta: {
       maxSpeed: Math.round(maxSpeed * 10) / 10,
       durationMs,
+      shieldsBlocked,
+      iceUsed,
     },
   };
 };
@@ -173,6 +178,7 @@ const validateNashipakuTime: GameValidatorFn = (payload, cfg) => {
 
 const GAME_VALIDATORS: Record<string, GameValidatorFn> = {
   slope_nashi: validateTamakoro,
+  slope_nashi_assist: validateTamakoro,
   nashipaku_score: validateNashipakuScore,
   nashipaku_time: validateNashipakuTime,
 };

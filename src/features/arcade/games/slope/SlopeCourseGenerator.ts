@@ -290,6 +290,7 @@ export class SlopeCourseGenerator {
   private prevCenterX = 0;
   private prevSafeWorldX = 0;
   private prevHadJumpPad = false;
+  private assistMode = false;
   private segmentsSinceGap = 0;
   private segmentsSinceShield = 0;
   private segmentsSinceIce = 0;
@@ -297,6 +298,10 @@ export class SlopeCourseGenerator {
   constructor(scene: THREE.Scene) {
     scene.add(this.rootGroup);
     this.initPools();
+  }
+
+  setAssistMode(enabled: boolean): void {
+    this.assistMode = enabled;
   }
 
   private initPools(): void {
@@ -815,12 +820,13 @@ export class SlopeCourseGenerator {
           depth: 3.2,
         });
       } else if (
+        this.assistMode &&
         distanceMeters > 95 &&
         this.segmentsSinceIce >= 5 &&
         !hasGap &&
         Math.random() < 0.42 + diff * 0.22
       ) {
-        // ❄️ 新ギミック① アイスブレーキマット：踏むと3秒間減速して安全走行できる氷プレート
+        // ❄️ 新ギミック① アイスブレーキマット（補助輪モード限定）：踏むと3秒間減速して安全走行できる氷プレート
         this.segmentsSinceIce = 0;
         padOccupiedZ = zStart - length * 0.36;
         // 障害物がない安全レーンへ配置し、高速走行中に迷わず踏めるようにする
@@ -845,8 +851,9 @@ export class SlopeCourseGenerator {
       }
     }
 
-    // 6. 🛡️ 新ギミック② 梨シールドオーブ（1回ぶつかっても壊れないバリアを付与）
+    // 6. 🛡️ 新ギミック② 梨シールドオーブ（補助輪モード限定：1回ぶつかっても壊れないバリアを付与）
     if (
+      this.assistMode &&
       !isIntro &&
       distanceMeters > 45 &&
       this.segmentsSinceShield >= 5 &&

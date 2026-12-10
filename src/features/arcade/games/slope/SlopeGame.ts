@@ -17,9 +17,12 @@ import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { SlopeAudio } from './SlopeAudio';
 import { SlopeCourseGenerator, type CourseSegment } from './SlopeCourseGenerator';
 import { createPlayerWatchBroadcaster } from '../../../../api/arcadeSpectateApi';
+import { notifyUnlockedAchievements } from '../../ArcadeAchievementsModal';
 import { createPlayerReactionBar } from '../../spectate/PlayerReactionBar';
 
-const GAME_ID = 'slope_nashi';
+type SlopeMode = 'normal' | 'assist';
+const GAME_ID_NORMAL = 'slope_nashi';
+const GAME_ID_ASSIST = 'slope_nashi_assist';
 const FIXED_DT = 1 / 120; // 120Hz固定物理ステップ
 const MAX_FRAME_DT = 0.1; // タブ復帰やフレーム落ち時の暴走防止キャップ
 
@@ -77,16 +80,25 @@ function checkWebGLAvailable(): boolean {
 export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let destroyed = false;
   let playState: PlayState = 'ready';
+  let currentMode: SlopeMode = 'normal';
 
-  let bestScore = ctx.initialBestScore;
+  const bestScores: Record<SlopeMode, number> = {
+    normal: ctx.allBests?.[GAME_ID_NORMAL]?.best_score ?? ctx.initialBestScore,
+    assist: ctx.allBests?.[GAME_ID_ASSIST]?.best_score ?? 0,
+  };
+  const getActiveGameId = (mode: SlopeMode = currentMode) =>
+    mode === 'assist' ? GAME_ID_ASSIST : GAME_ID_NORMAL;
+  const getActiveModeTitle = (mode: SlopeMode = currentMode) =>
+    mode === 'assist' ? 'タマコロ（補助輪）' : 'タマコロ（通常）';
+
   let arcadeLevel = ctx.initialArcadeLevel;
   let arcadeXp = ctx.initialArcadeXp;
   let dailyXpEarned = ctx.dailyXpEarned;
   const dailyXpLimit = ctx.dailyXpLimit;
 
-  // セッション再利用キャッシュ（序盤リトライ時の不要な通信をゼロにする）
-  let cachedSession: CachedSession | null = null;
-  let inFlightSessionPromise: Promise<ArcadeSessionPayload | null> | null = null;
+  // モード別セッション再利用キャッシュ（序盤リトライ時の不要な通信をゼロにする）
+  const cachedSessions = new Map<string, CachedSession>();
+  const inFlightSessions = new Map<string, Promise<ArcadeSessionPayload | null>>();
   let lastSubmitCompletedMs = 0;
 
   // UIツリー構築（すべて textContent / el のみ）
@@ -97,9 +109,14 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     className: 'text-2xl sm:text-3xl font-black text-[#E8FFAE] tabular-nums leading-none',
     text: '0m',
   });
+  const modeBadgeEl = el('span', {
+    className:
+      'rounded-full bg-[#133320] border border-[#85C850]/70 px-2 py-0.2 text-[10px] font-black text-[#C7F99B]',
+    text: '🟢 通常',
+  });
   const bestValueEl = el('span', {
     className: 'text-xs font-bold text-[#F4C95D] tabular-nums',
-    text: `BEST ${bestScore}m`,
+    text: `BEST ${bestScores[currentMode]}m`,
   });
   const speedValueEl = el('span', {
     className: 'text-[11px] font-bold text-[#9BD9A8] tabular-nums',
@@ -179,7 +196,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           el('div', {
             className: 'slope-pill flex flex-col gap-0.5',
             children: [
-              scoreValueEl,
+              el('div', {
+                className: 'flex items-center gap-2',
+                children: [scoreValueEl, modeBadgeEl],
+              }),
               el('div', {
                 className: 'flex items-center gap-2.5 mt-0.5',
                 children: [bestValueEl, speedValueEl],
@@ -354,6 +374,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let hasShield = false;
   let shieldInvulnTimer = 0;
   let iceSlowTimer = 0;
+  let shieldsBlockedInRun = 0;
+  let iceUsedInRun = 0;
   let gimmickBannerTimer = 0;
   let lastGroundedSurfaceY = 0;
   let lastGroundedZ = 0;
@@ -438,24 +460,35 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     camera.updateProjectionMatrix();
   }
 
-  // セッション確保（有効な未消費セッションがあれば再利用）
-  function ensurePlaySession(): Promise<ArcadeSessionPayload | null> {
+  function syncModeHud(): void {
+    modeBadgeEl.textContent = currentMode === 'assist' ? '🛡️ 補助輪' : '🟢 通常';
+    modeBadgeEl.className =
+      currentMode === 'assist'
+        ? 'rounded-full bg-[#0A2F42] border border-[#38BDF8]/80 px-2 py-0.2 text-[10px] font-black text-[#BAE6FD]'
+        : 'rounded-full bg-[#133320] border border-[#85C850]/70 px-2 py-0.2 text-[10px] font-black text-[#C7F99B]';
+    bestValueEl.textContent = `BEST ${bestScores[currentMode]}m`;
+  }
+
+  // セッション確保（モード別に有効な未消費セッションがあれば再利用）
+  function ensurePlaySession(targetGameId = getActiveGameId()): Promise<ArcadeSessionPayload | null> {
     const reuseLimitMs = ARCADE_CONFIG.clientSessionReuseMinutes * 60_000;
-    if (cachedSession && Date.now() - cachedSession.issuedAtMs < reuseLimitMs) {
+    const cached = cachedSessions.get(targetGameId);
+    if (cached && Date.now() - cached.issuedAtMs < reuseLimitMs) {
       return Promise.resolve({
-        session_id: cachedSession.sessionId,
-        game_id: GAME_ID,
-        issued_at: new Date(cachedSession.issuedAtMs).toISOString(),
+        session_id: cached.sessionId,
+        game_id: targetGameId,
+        issued_at: new Date(cached.issuedAtMs).toISOString(),
       });
     }
-    if (inFlightSessionPromise) return inFlightSessionPromise;
+    const existing = inFlightSessions.get(targetGameId);
+    if (existing) return existing;
 
-    inFlightSessionPromise = startArcadeSession(GAME_ID)
+    const promise = startArcadeSession(targetGameId)
       .then((res) => {
-        cachedSession = {
+        cachedSessions.set(targetGameId, {
           sessionId: res.session_id,
           issuedAtMs: Date.now(),
-        };
+        });
         return res;
       })
       .catch((err) => {
@@ -465,13 +498,15 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         return null;
       })
       .finally(() => {
-        inFlightSessionPromise = null;
+        inFlightSessions.delete(targetGameId);
       });
 
-    return inFlightSessionPromise;
+    inFlightSessions.set(targetGameId, promise);
+    return promise;
   }
 
   function resetPhysicsForRun(): void {
+    course.setAssistMode(currentMode === 'assist');
     course.reset();
     ballX = 0;
     ballY = BALL_RADIUS + 0.05;
@@ -484,7 +519,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     hasShield = false;
     shieldInvulnTimer = 0;
     iceSlowTimer = 0;
+    shieldsBlockedInRun = 0;
+    iceUsedInRun = 0;
     gimmickBannerTimer = 0;
+    syncModeHud();
     lastGroundedSurfaceY = 0;
     lastGroundedZ = 0;
     currentAirY = 0;
@@ -714,6 +752,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           audio.playJump();
         } else if (pad.kind === 'ice_slow') {
           iceSlowTimer = 3.2;
+          iceUsedInRun++;
           boostBonusSpeed = 0;
           audio.playIceSlow();
           showGimmickBanner('❄️ アイスブレーキ！3秒間スピードダウン', 'ice', 2.2);
@@ -781,6 +820,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         if (hasShield) {
           hasShield = false;
           shieldInvulnTimer = 0.45;
+          shieldsBlockedInRun++;
           course.shatterObstacle(obs);
           audio.playShieldBreak();
           showGimmickBanner('💥 シールド防御！障害物を粉砕！', 'break', 2.1);
@@ -915,12 +955,55 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     rightTouchGuideEl.style.transform = curSteer > 0.1 ? 'scale(1.04)' : 'scale(1)';
   }
 
+  function buildModeSelectorRow(onSwitched: () => void): HTMLElement {
+    const makeBtn = (mode: SlopeMode, title: string, sub: string) => {
+      const active = currentMode === mode;
+      const btn = el('button', {
+        className: active
+          ? mode === 'assist'
+            ? 'flex-1 rounded-xl bg-[#0D384F] border-2 border-[#38BDF8] px-2.5 py-2 text-left transition'
+            : 'flex-1 rounded-xl bg-[#184428] border-2 border-[#85C850] px-2.5 py-2 text-left transition'
+          : 'flex-1 rounded-xl bg-[#09150E] border border-[#244931] hover:border-[#5DA63E] px-2.5 py-2 text-left transition opacity-80',
+        attrs: { type: 'button' },
+        children: [
+          el('p', {
+            className: 'text-xs font-black text-[#F2FFE9]',
+            text: title,
+          }),
+          el('p', {
+            className: 'text-[10px] font-bold text-[#9BD9A8] mt-0.5',
+            text: sub,
+          }),
+          el('p', {
+            className: 'text-[10px] font-black text-[#F4C95D] tabular-nums mt-0.5',
+            text: `BEST ${bestScores[mode]}m`,
+          }),
+        ],
+      });
+      btn.addEventListener('click', () => {
+        if (currentMode === mode) return;
+        currentMode = mode;
+        syncModeHud();
+        onSwitched();
+      });
+      return btn;
+    };
+
+    return el('div', {
+      className: 'grid grid-cols-2 gap-2',
+      children: [
+        makeBtn('normal', '🟢 通常モード', '従来ギミックのみ'),
+        makeBtn('assist', '🛡️ 補助輪モード', 'シールド＆減速あり'),
+      ],
+    });
+  }
+
   // オーバーレイUI群（Start / Pause / GameOver / FatalError）
   function renderReadyOverlay(): void {
     clearChildren(overlayHost);
     const startBtn = el('button', {
       className: 'arcade-play-btn text-base py-3',
-      text: '▶ スタート（Space / タップ）',
+      text: `▶ ${currentMode === 'assist' ? '補助輪モード' : '通常モード'}でスタート（Space）`,
       attrs: { type: 'button' },
     });
     startBtn.addEventListener('click', startRun);
@@ -931,6 +1014,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       attrs: { type: 'button' },
     });
     lobbyBtn.addEventListener('click', () => ctx.onExitToLobby());
+
+    const isAssist = currentMode === 'assist';
 
     overlayHost.appendChild(
       el('div', {
@@ -948,39 +1033,44 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 className: 'text-2xl font-black arcade-neon-sign',
                 text: 'タマコロ',
               }),
-              el('p', {
-                className: 'text-xs text-[#CDEBD5] leading-relaxed',
-                text: '加速し続けるネオンスロープを転がり、赤い障害物やエッジ落下を避けて最長到達距離を目指しましょう！',
-              }),
+              buildModeSelectorRow(renderReadyOverlay),
               el('div', {
                 className:
                   'rounded-xl bg-[#0B1E14] border border-[#2C5B3D] p-2.5 text-left text-[11px] font-bold text-[#DCFCE7] flex flex-col gap-1',
-                children: [
-                  el('p', { text: '🟡 JUMPパッド: 大ジャンプでギャップを飛び越える' }),
-                  el('p', { text: '🟢 SPEEDパッド: 一気に加速してスピードアップ' }),
-                  el('p', {
-                    className: 'text-[#6EE7B7]',
-                    text: '🛡️ 梨シールドオーブ（NEW!）: 浮遊オーブを取ると障害物を1回ガード！',
-                  }),
-                  el('p', {
-                    className: 'text-[#7DD3FC]',
-                    text: '❄️ SLOWアイスマット（NEW!）: 青い氷を踏むと3秒間減速して安全走行！',
-                  }),
-                ],
+                children: isAssist
+                  ? [
+                      el('p', { text: '🟡 JUMPパッド: 大ジャンプ ／ 🟢 SPEEDパッド: 加速' }),
+                      el('p', {
+                        className: 'text-[#6EE7B7]',
+                        text: '🛡️ 梨シールドオーブ（補助輪限定）: 障害物を1回ガード！',
+                      }),
+                      el('p', {
+                        className: 'text-[#7DD3FC]',
+                        text: '❄️ SLOWアイスマット（補助輪限定）: 3秒間減速で安全走行！',
+                      }),
+                    ]
+                  : [
+                      el('p', { text: '🟡 JUMPパッド: 大ジャンプでギャップを飛び越える' }),
+                      el('p', { text: '🟢 SPEEDパッド: 一気に加速してスピードアップ' }),
+                      el('p', {
+                        className: 'text-[#AEE0BB]',
+                        text: '※通常モードは従来ギミックのみで腕を競うランキングです！',
+                      }),
+                    ],
               }),
               el('div', {
                 className:
-                  'rounded-xl bg-[#07120C] border border-[#244931] p-3 text-left text-xs font-bold text-[#AEE0BB] flex flex-col gap-1',
+                  'rounded-xl bg-[#07120C] border border-[#244931] p-2.5 text-left text-xs font-bold text-[#AEE0BB] flex flex-col gap-1',
                 children: [
                   el('p', {
-                    text: '💻 PC操作: ← → / A・D キー または 画面左半分・右半分クリック押し続け（Pで一時停止）',
+                    text: '💻 PC: ← → / A・D キー または 左右クリック（Pで一時停止）',
                   }),
                   el('p', {
-                    text: '📱 スマホ操作: 画面の左半分 / 右半分をタッチ押し続け（右上で操作感度を変更可）',
+                    text: '📱 スマホ: 画面の左半分 / 右半分をタッチ（右上で感度変更可）',
                   }),
                   el('p', {
                     className: 'text-[#F4C95D] mt-0.5',
-                    text: `🏆 現在の自己ベスト: ${bestScore}m ｜ Arcade Lv.${arcadeLevel}`,
+                    text: `🏆 選択中ベスト: ${bestScores[currentMode]}m ｜ Arcade Lv.${arcadeLevel}`,
                   }),
                 ],
               }),
@@ -1048,6 +1138,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   ): void {
     clearChildren(overlayHost);
 
+    const finishedMode = currentMode;
+    const finishedGameId = getActiveGameId(finishedMode);
+    const runShields = shieldsBlockedInRun;
+    const runIce = iceUsedInRun;
+
     const statusBox = el('div', {
       className:
         'rounded-xl bg-[#07120C] border border-[#285237] p-3 text-xs font-bold text-[#CBEAD3] flex flex-col gap-1',
@@ -1060,6 +1155,22 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       attrs: { type: 'button' },
     });
     retryBtn.addEventListener('click', startRun);
+
+    const switchModeBtn = el('button', {
+      className: 'arcade-rank-btn',
+      text:
+        finishedMode === 'assist'
+          ? '🟢 通常モードへ切り替える'
+          : '🛡️ 補助輪モードへ切り替える',
+      attrs: { type: 'button' },
+    });
+    switchModeBtn.addEventListener('click', () => {
+      currentMode = finishedMode === 'assist' ? 'normal' : 'assist';
+      syncModeHud();
+      playState = 'ready';
+      resetPhysicsForRun();
+      renderReadyOverlay();
+    });
 
     const lobbyBtn = el('button', {
       className: 'arcade-rank-btn',
@@ -1078,7 +1189,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
               el('span', {
                 className:
                   'self-center rounded-full bg-[#3A1016] border border-[#FF6B7A] px-3 py-0.5 text-[11px] font-black text-[#FFB3BC]',
-                text: 'GAME OVER',
+                text: `GAME OVER — ${finishedMode === 'assist' ? '🛡️ 補助輪モード' : '🟢 通常モード'}`,
               }),
               el('div', {
                 className: 'flex flex-col gap-0.5',
@@ -1095,6 +1206,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
               }),
               statusBox,
               retryBtn,
+              switchModeBtn,
               lobbyBtn,
             ],
           }),
@@ -1102,16 +1214,30 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }),
     );
 
-    void handleScoreSubmission(finalScore, finalDurationMs, finalMaxSpeed, statusBox);
+    void handleScoreSubmission(
+      finishedMode,
+      finishedGameId,
+      finalScore,
+      finalDurationMs,
+      finalMaxSpeed,
+      runShields,
+      runIce,
+      statusBox,
+    );
   }
 
   async function handleScoreSubmission(
+    submittedMode: SlopeMode,
+    submittedGameId: string,
     finalScore: number,
     finalDurationMs: number,
     finalMaxSpeed: number,
+    runShieldsBlocked: number,
+    runIceUsed: number,
     statusBox: HTMLElement,
   ): Promise<void> {
-    const minValid = ARCADE_CONFIG.games.slope_nashi?.minValidScore ?? 10;
+    const minValid = ARCADE_CONFIG.games[submittedGameId]?.minValidScore ?? 10;
+    const modeBest = bestScores[submittedMode];
 
     // 節約ルール1: 10m未満 または 0.85秒未満の序盤即落下は送信スキップし、未消費セッションを次回へ温存
     if (finalScore < minValid || finalDurationMs < 850) {
@@ -1125,13 +1251,15 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       return;
     }
 
-    // 節約ルール2: 自己ベスト未更新 かつ 本日のArcade XP上限に到達済みの場合は不要通信をスキップ
-    if (finalScore <= bestScore && dailyXpEarned >= dailyXpLimit) {
+    // 節約ルール2: 自己ベスト未更新 かつ 本日のArcade XP上限に到達済み かつ ギミック実績条件も未該当時のみスキップ
+    const mayUnlockGimmick =
+      submittedMode === 'assist' && runShieldsBlocked >= 1 && runIceUsed >= 1;
+    if (finalScore <= modeBest && dailyXpEarned >= dailyXpLimit && !mayUnlockGimmick) {
       clearChildren(statusBox);
       statusBox.appendChild(
         el('p', {
           className: 'text-[#A8CFB3]',
-          text: `本日の獲得XP上限（${dailyXpLimit}pt）到達済み＆自己ベスト（${bestScore}m）未更新のため通信を省略しました。`,
+          text: `本日の獲得XP上限（${dailyXpLimit}pt）到達済み＆自己ベスト（${modeBest}m）未更新のため通信を省略しました。`,
         }),
       );
       return;
@@ -1142,7 +1270,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       el('p', { className: 'text-[#C7F99B]', text: 'サーバーへスコアを送信しています...' }),
     );
 
-    const session = await ensurePlaySession();
+    const session = await ensurePlaySession(submittedGameId);
     if (destroyed) return;
 
     if (!session) {
@@ -1164,36 +1292,43 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     }
 
     // 消費確定のためキャッシュを破棄
-    cachedSession = null;
+    cachedSessions.delete(submittedGameId);
 
     try {
       const response = await submitArcadeScore({
-        gameId: GAME_ID,
+        gameId: submittedGameId,
         sessionId: session.session_id,
         score: finalScore,
         durationMs: finalDurationMs,
-        metrics: { maxSpeed: finalMaxSpeed },
+        metrics: {
+          maxSpeed: finalMaxSpeed,
+          shieldsBlocked: runShieldsBlocked,
+          iceUsed: runIceUsed,
+        },
       });
       lastSubmitCompletedMs = Date.now();
       if (destroyed) return;
 
       const res: ArcadeSubmitResult = response.result;
-      bestScore = res.best_score;
+      bestScores[submittedMode] = res.best_score;
       arcadeLevel = res.new_level;
       arcadeXp = res.arcade_xp;
       dailyXpEarned = res.daily_xp_earned;
-      bestValueEl.textContent = `BEST ${bestScore}m`;
+      syncModeHud();
 
       if (response.dashboard) {
         ctx.onDashboardUpdated(response.dashboard);
       } else {
         ctx.onBestOrXpUpdated({
-          bestScore,
+          gameId: submittedGameId,
+          bestScore: res.best_score,
           arcadeLevel,
           arcadeXp,
           dailyXpEarned,
         });
       }
+
+      notifyUnlockedAchievements(response.newly_unlocked_achievements);
 
       if (res.leveled_up) {
         audio.playLevelUp();
@@ -1491,8 +1626,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           ...courseSnap,
         },
         {
-          gameId: GAME_ID,
-          gameTitle: 'タマコロ',
+          gameId: getActiveGameId(),
+          gameTitle: getActiveModeTitle(),
           status: 'playing',
           scoreLabel: `${Math.floor(maxDistanceMeters)}m`,
           stageLabel: `SPD ${Math.round(vz)}`,
@@ -1516,8 +1651,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           ...courseSnap,
         },
         {
-          gameId: GAME_ID,
-          gameTitle: 'タマコロ',
+          gameId: getActiveGameId(),
+          gameTitle: getActiveModeTitle(),
           status: 'paused',
           scoreLabel: `${Math.floor(maxDistanceMeters)}m`,
           stageLabel: 'PAUSED',

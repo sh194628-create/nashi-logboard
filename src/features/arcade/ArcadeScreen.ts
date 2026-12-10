@@ -8,6 +8,7 @@ import {
   type ActiveArcadeLiveSession,
 } from '../../api/arcadeSpectateApi';
 import { fetchArcadeDashboard } from '../../api/portalArcadeApi';
+import { ARCADE_ACHIEVEMENTS } from '../../config/arcadeAchievements';
 import {
   ARCADE_CONFIG,
   getArcadeLevelProgressPercent,
@@ -41,6 +42,7 @@ import {
   type ArcadeGameInstance,
 } from './games';
 import type { CabinetPreviewController } from './previews/SlopeCabinetPreview';
+import { openArcadeAchievementsModal } from './ArcadeAchievementsModal';
 import { openArcadeSpectatorModal } from './spectate/SpectatorModal';
 
 const ECO_STORAGE_KEY = 'nashi_arcade_eco_v1';
@@ -637,6 +639,22 @@ export function mountArcadeScreen(
     });
     portalBackBtn.addEventListener('click', () => callbacks.onBackToPortal());
 
+    const myAchList = dashboard?.my_achievements ?? [];
+    const achHolders = dashboard?.achievement_holders ?? {};
+    const openAchievements = () => {
+      openArcadeAchievementsModal({
+        myAchievements: myAchList,
+        achievementHolders: achHolders,
+      });
+    };
+
+    const achievementsHeaderBtn = el('button', {
+      className: 'arcade-nav-btn',
+      text: `🏅 実績 (${myAchList.length}/${ARCADE_ACHIEVEMENTS.length})`,
+      attrs: { type: 'button', title: '梨Arcade 実績コレクションを開く' },
+    });
+    achievementsHeaderBtn.addEventListener('click', openAchievements);
+
     const rewardsBtn = el('button', {
       className: 'arcade-nav-btn',
       text: '🎁 報酬・スキン着せ替え',
@@ -711,7 +729,7 @@ export function mountArcadeScreen(
         }),
         el('nav', {
           className: 'flex items-center gap-1.5 flex-wrap',
-          children: [portalBackBtn, rewardsBtn, ecoBtn, changelogBtn],
+          children: [portalBackBtn, achievementsHeaderBtn, rewardsBtn, ecoBtn, changelogBtn],
         }),
       ],
     });
@@ -719,6 +737,13 @@ export function mountArcadeScreen(
     // 2. 現在の Arcade レベル・XP バー＋次レベル報酬プレビュー
     const xpFill = el('div', { className: 'arcade-xp-fill' });
     xpFill.style.width = `${progressPct}%`;
+
+    const achievementsBtn = el('button', {
+      className: 'arcade-nav-btn shrink-0',
+      text: `🏅 実績 ${myAchList.length}/${ARCADE_ACHIEVEMENTS.length}`,
+      attrs: { type: 'button' },
+    });
+    achievementsBtn.addEventListener('click', openAchievements);
 
     const levelRankBtn = el('button', {
       className: 'arcade-nav-btn shrink-0',
@@ -774,8 +799,8 @@ export function mountArcadeScreen(
               ],
             }),
             el('div', {
-              className: 'flex items-center gap-1.5',
-              children: [levelRankBtn],
+              className: 'flex items-center gap-1.5 flex-wrap',
+              children: [achievementsBtn, levelRankBtn],
             }),
           ],
         }),
@@ -819,11 +844,19 @@ export function mountArcadeScreen(
 
     for (const game of ARCADE_GAMES) {
       const myBestObj = dashboard?.my_bests?.[game.gameId];
+      const slopeAssistBest =
+        game.gameId === 'slope_nashi'
+          ? (dashboard?.my_bests?.slope_nashi_assist?.best_score ?? 0)
+          : 0;
       const bestLabel = game.isMultiplayerParty
         ? '2〜20 PLAYERS'
-        : myBestObj && myBestObj.best_score > 0
-          ? `BEST ${game.formatScore(myBestObj.best_score)}`
-          : 'NO RECORD';
+        : game.gameId === 'slope_nashi'
+          ? (myBestObj?.best_score ?? 0) > 0 || slopeAssistBest > 0
+            ? `通常 ${myBestObj?.best_score ?? 0}m / 補助輪 ${slopeAssistBest}m`
+            : 'NO RECORD'
+          : myBestObj && myBestObj.best_score > 0
+            ? `BEST ${game.formatScore(myBestObj.best_score)}`
+            : 'NO RECORD';
       const isLaunching = launchingGameId === game.gameId;
 
       const previewCanvas = el('canvas', {
