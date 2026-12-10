@@ -9,8 +9,9 @@ import { emitLiveCelebration, emitLiveLogboardCommentary } from '../_shared/live
 
 const VALID_TYPES = new Set(['text', 'image', 'draw']);
 const VALID_SIZES = new Set(['sm', 'md', 'lg']);
-const VALID_BOARD_MODES = new Set(['normal', 'setlog', 'twitter']);
+const VALID_BOARD_MODES = new Set(['normal', 'setlog', 'setlog_reply', 'twitter']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function computeSetlogSlotFromTimestamp(capturedMs: number): {
   setlogDayJst: string;
@@ -140,7 +141,7 @@ Deno.serve(async (req: Request) => {
     if (!VALID_BOARD_MODES.has(rawBoardMode)) {
       return jsonResponse({ error: 'INVALID_BOARD_MODE' }, 400, cors);
     }
-    const boardMode = rawBoardMode as 'normal' | 'setlog' | 'twitter';
+    const boardMode = rawBoardMode as 'normal' | 'setlog' | 'setlog_reply' | 'twitter';
 
     // セットログモード専用の厳密検証（カメラ撮影画像必須・シャッター時刻基準の時間枠確定・過去枠遡り禁止・1枠1人1回制限）
     let setlogInfo: {
@@ -189,6 +190,75 @@ Deno.serve(async (req: Request) => {
       setlogInfo = {
         ...slot,
         capturedAtIso: new Date(capturedMs).toISOString(),
+      };
+    }
+
+    // セットログリプライ専用の検証（通常ボードへ付箋として手動配置＋対象枠・写真カードとの紐付け）
+    let setlogReplyInfo: {
+      setlogTargetUserId: string;
+      setlogDayJst: string;
+      setlogSlotHour: number;
+      replyToPostId?: string;
+      replyToAuthor: string;
+    } | null = null;
+
+    if (boardMode === 'setlog_reply') {
+      if (postType !== 'text') {
+        return jsonResponse({ error: 'SETLOG_REPLY_TEXT_ONLY' }, 400, cors);
+      }
+      const targetUserId = typeof meta.setlog_target_user_id === 'string' ? meta.setlog_target_user_id.trim() : '';
+      const dayJst = typeof meta.setlog_day_jst === 'string' ? meta.setlog_day_jst.trim() : '';
+      const slotHour = Number(meta.setlog_slot_hour);
+      const todaySlot = computeSetlogSlotFromTimestamp(Date.now());
+
+      if (!UUID_RE.test(targetUserId) || !DATE_RE.test(dayJst) || dayJst > todaySlot.setlogDayJst) {
+        return jsonResponse({ error: 'INVALID_SETLOG_REPLY_TARGET' }, 400, cors);
+      }
+      if (!Number.isInteger(slotHour) || slotHour < 4 || slotHour > 27) {
+        return jsonResponse({ error: 'INVALID_SLOT_HOUR' }, 400, cors);
+      }
+      if (dayJst === todaySlot.setlogDayJst && slotHour > todaySlot.setlogSlotHour) {
+        return jsonResponse({ error: 'FUTURE_SLOT_FORBIDDEN' }, 400, cors);
+      }
+
+      const { data: targetProf } = await admin
+        .from('profiles')
+        .select('user_id, display_name')
+        .eq('user_id', targetUserId)
+        .eq('is_guild_member', true)
+        .maybeSingle<{ user_id: string; display_name: string }>();
+
+      if (!targetProf) {
+        return jsonResponse({ error: 'REPLY_TARGET_NOT_FOUND' }, 404, cors);
+      }
+
+      let verifiedReplyPostId: string | undefined;
+      if (typeof meta.reply_to_post_id === 'string' && meta.reply_to_post_id.trim()) {
+        const targetId = meta.reply_to_post_id.trim();
+        if (!UUID_RE.test(targetId)) {
+          return jsonResponse({ error: 'INVALID_REPLY_TARGET' }, 400, cors);
+        }
+        const { data: parentPost } = await admin
+          .from('posts')
+          .select('id, meta')
+          .eq('id', targetId)
+          .maybeSingle();
+        if (!parentPost) {
+          return jsonResponse({ error: 'REPLY_TARGET_NOT_FOUND' }, 404, cors);
+        }
+        const parentMeta = (parentPost.meta ?? {}) as Record<string, unknown>;
+        if (parentMeta.board_mode !== 'setlog') {
+          return jsonResponse({ error: 'REPLY_TARGET_MODE_MISMATCH' }, 400, cors);
+        }
+        verifiedReplyPostId = targetId;
+      }
+
+      setlogReplyInfo = {
+        setlogTargetUserId: targetUserId,
+        setlogDayJst: dayJst,
+        setlogSlotHour: slotHour,
+        replyToPostId: verifiedReplyPostId,
+        replyToAuthor: (targetProf.display_name || 'メンバー').slice(0, 40),
       };
     }
 
@@ -305,6 +375,15 @@ Deno.serve(async (req: Request) => {
       safeMeta.captured_time_label = setlogInfo.capturedTimeLabel;
       safeMeta.captured_at_iso = setlogInfo.capturedAtIso;
     }
+    if (setlogReplyInfo) {
+      safeMeta.setlog_target_user_id = setlogReplyInfo.setlogTargetUserId;
+      safeMeta.setlog_day_jst = setlogReplyInfo.setlogDayJst;
+      safeMeta.setlog_slot_hour = setlogReplyInfo.setlogSlotHour;
+      safeMeta.reply_to_author = setlogReplyInfo.replyToAuthor;
+      if (setlogReplyInfo.replyToPostId) {
+        safeMeta.reply_to_post_id = setlogReplyInfo.replyToPostId;
+      }
+    }
     if (replyInfo) {
       safeMeta.reply_to_post_id = replyInfo.replyToPostId;
       safeMeta.reply_to_author = replyInfo.replyToAuthor;
@@ -371,7 +450,9 @@ Deno.serve(async (req: Request) => {
     const actionLabel =
       boardMode === 'setlog'
         ? `📷 【セットログ実況】${member.profile.display_name}さんが ${setlogInfo?.capturedTimeLabel ?? ''} のセットログ写真を撮影してボードに貼りました！`
-        : boardMode === 'twitter'
+        : boardMode === 'setlog_reply'
+          ? `💬 【セットログ返信実況】${member.profile.display_name}さんが ${setlogReplyInfo?.replyToAuthor ?? 'メンバー'}さんのセットログへの返信をボードに貼りました！`
+          : boardMode === 'twitter'
           ? replyInfo
             ? `💬 【Twitterモード実況】${member.profile.display_name}さんが ${replyInfo.replyToAuthor}さんへの返信をボードに貼りました！`
             : `💬 【Twitterモード実況】${member.profile.display_name}さんが新しいつぶやきをボードに貼りました！`

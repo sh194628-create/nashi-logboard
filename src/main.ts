@@ -46,6 +46,10 @@ import { renderStorageAlertBanner } from './features/sidebar/StorageAlertBanner'
 import { renderSidebarContent } from './features/sidebar/SidebarContent';
 import { renderHeaderBar } from './features/layout/HeaderBar';
 import { launchConfetti, showToast } from './features/layout/ToastAndConfetti';
+import {
+  notifyServerLatestVersion,
+  startAppUpdateWatcher,
+} from './features/layout/UpdatePromptBanner';
 import { getCachedCosmetics, setCachedCosmetics } from './config/rewards';
 import { computeSetlogLogicalContext } from './api/setlogApi';
 import { renderModeSwitcherBar } from './features/board-modes/ModeSwitcherBar';
@@ -832,6 +836,7 @@ function ensureAuthenticatedShell(): void {
 function renderApp(): void {
   if (IS_OBS_OVERLAY_BOOT) return;
   const st = getState();
+  notifyServerLatestVersion(st.latestVersion);
 
   // 未認証・検証中・403拒否時はログインゲートのみ描画（いかなるシステムDOMも生成しない）
   if (st.auth.status !== 'authenticated') {
@@ -1128,6 +1133,8 @@ window.addEventListener('popstate', () => {
 });
 
 async function bootstrap(): Promise<void> {
+  startAppUpdateWatcher({ isObsOverlay: IS_OBS_OVERLAY_BOOT });
+
   if (!isEnvConfigured()) {
     resetAppState({ status: 'unauthenticated' });
     return;

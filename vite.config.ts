@@ -1,10 +1,50 @@
-import { defineConfig } from 'vite';
+import fs from 'node:fs';
+import { defineConfig, type Plugin } from 'vite';
+
+function readDisplayVersion(): string {
+  try {
+    const src = fs.readFileSync('src/config/version.ts', 'utf8');
+    const m = src.match(/SYSTEM_VERSION\s*=\s*'(\d+\.\d+\.\d+)'/);
+    if (m) return `v${m[1]}`;
+  } catch {
+    // ignore
+  }
+  return 'v3.0.0';
+}
+
+function emitBuildMetaPlugin(buildId: string): Plugin {
+  const version = readDisplayVersion();
+  const payload = JSON.stringify({
+    version,
+    buildId,
+    builtAt: new Date().toISOString(),
+  });
+  return {
+    name: 'nashi-emit-build-meta',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'build-meta.json',
+        source: payload,
+      });
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const basePath = process.env.VITE_BASE_PATH || (mode === 'production' ? './' : '/');
+  const buildId =
+    mode === 'production'
+      ? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      : 'dev';
+
   return {
     base: basePath,
     publicDir: 'public',
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+    },
+    plugins: [emitBuildMetaPlugin(buildId)],
     esbuild: {
       // Three.js (MIT License) 等の @license コメントをバンドル末尾に保持
       legalComments: 'eof',

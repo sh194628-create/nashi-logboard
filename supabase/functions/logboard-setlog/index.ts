@@ -56,7 +56,7 @@ Deno.serve(async (req: Request) => {
       const rawDay = (urlObj.searchParams.get('day') ?? '').trim();
       const targetDay = DATE_RE.test(rawDay) ? rawDay : todayDayJst;
 
-      const [membersRes, postsRes, memosRes, interactionsRes] = await Promise.all([
+      const [membersRes, postsRes, repliesRes, memosRes, interactionsRes] = await Promise.all([
         admin
           .from('profiles')
           .select('user_id, display_name, avatar_url, level, equipped_cosmetics')
@@ -69,6 +69,14 @@ Deno.serve(async (req: Request) => {
             'id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name, avatar_url, equipped_cosmetics)',
           )
           .eq('meta->>board_mode', 'setlog')
+          .eq('meta->>setlog_day_jst', targetDay)
+          .order('created_at', { ascending: true }),
+        admin
+          .from('posts')
+          .select(
+            'id, user_id, post_type, body_text, image_path, size_tier, pos_x, pos_y, rotation, deco_id, z_index, meta, created_at, profiles!inner(display_name, avatar_url, equipped_cosmetics)',
+          )
+          .eq('meta->>board_mode', 'setlog_reply')
           .eq('meta->>setlog_day_jst', targetDay)
           .order('created_at', { ascending: true }),
         admin
@@ -129,6 +137,34 @@ Deno.serve(async (req: Request) => {
         };
       });
 
+      const rawReplies = (repliesRes.data ?? []) as Array<Record<string, unknown>>;
+      const replies = rawReplies.map((p) => {
+        const prof = p.profiles as {
+          display_name?: string;
+          avatar_url?: string | null;
+          equipped_cosmetics?: Record<string, string> | null;
+        } | null;
+        return {
+          id: p.id,
+          user_id: p.user_id,
+          author_name: prof?.display_name ?? 'メンバー',
+          author_avatar_url: prof?.avatar_url ?? null,
+          author_cosmetics: prof?.equipped_cosmetics ?? {},
+          post_type: p.post_type,
+          body_text: p.body_text ?? '',
+          image_path: null,
+          signed_image_url: null,
+          size_tier: p.size_tier,
+          pos_x: Number(p.pos_x),
+          pos_y: Number(p.pos_y),
+          rotation: Number(p.rotation),
+          deco_id: p.deco_id,
+          z_index: Number(p.z_index),
+          meta: (p.meta ?? {}) as Record<string, unknown>,
+          created_at: p.created_at,
+        };
+      });
+
       const interactions = ((interactionsRes.data ?? []) as Array<Record<string, unknown>>).map(
         (row) => {
           const actorProf = row.profiles as {
@@ -158,6 +194,7 @@ Deno.serve(async (req: Request) => {
           current_slot_hour: currentSlotHour,
           members: membersRes.data ?? [],
           posts,
+          replies,
           memos: memosRes.data ?? [],
           interactions,
         },

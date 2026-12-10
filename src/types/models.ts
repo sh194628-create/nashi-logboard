@@ -204,6 +204,8 @@ export interface ArcadeSubmitResult {
 
 export type LogboardViewMode = 'normal' | 'setlog' | 'twitter';
 
+export type PostBoardMode = LogboardViewMode | 'setlog_reply';
+
 export interface DraftPost {
   post_type: PostType;
   body_text: string;
@@ -215,11 +217,14 @@ export interface DraftPost {
   file?: File;
   previewUrl?: string;
   usedPens?: string[];
-  boardMode?: LogboardViewMode;
+  boardMode?: PostBoardMode;
   capturedAtIso?: string;
   capturedTimeLabel?: string;
   replyToPostId?: string;
   replyToAuthor?: string;
+  setlogTargetUserId?: string;
+  setlogDayJst?: string;
+  setlogSlotHour?: number;
   returnToMode?: LogboardViewMode;
 }
 
@@ -262,6 +267,7 @@ export interface SetlogTimetablePayload {
   current_slot_hour: number;
   members: SetlogMemberSummary[];
   posts: BoardPost[];
+  replies?: BoardPost[];
   memos: SetlogSlotMemo[];
   interactions: SetlogInteractionItem[];
 }

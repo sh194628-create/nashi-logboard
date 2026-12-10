@@ -157,9 +157,13 @@ export function renderModeSwitcherBar(params: {
     const modeLabel =
       params.draft.boardMode === 'setlog'
         ? `📷 セットログ（${params.draft.capturedTimeLabel ?? '撮影時刻確定済み'}）`
-        : params.draft.replyToAuthor
-          ? `💬 Twitterモード返信（↩ ${params.draft.replyToAuthor}さんへ — オレンジ点滅枠が返信元です）`
-          : '💬 Twitterモード投稿';
+        : params.draft.boardMode === 'setlog_reply'
+          ? params.draft.replyToPostId
+            ? `💬 セットログ返信（↩ ${params.draft.replyToAuthor ?? 'メンバー'}さんへ — オレンジ点滅枠が返信元の写真です）`
+            : `💬 セットログ返信（↩ ${params.draft.replyToAuthor ?? 'メンバー'}さんの枠へ）`
+          : params.draft.replyToAuthor
+            ? `💬 Twitterモード返信（↩ ${params.draft.replyToAuthor}さんへ — オレンジ点滅枠が返信元です）`
+            : '💬 Twitterモード投稿';
 
     placementBanner = el('div', {
       className:

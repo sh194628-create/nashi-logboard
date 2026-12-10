@@ -7,10 +7,10 @@ import {
   fetchSetlogTimetable,
   formatSetlogSlotLabel,
   saveSetlogMemo,
-  sendSetlogComment,
   sendSetlogStamp,
   shiftDateJst,
 } from '../../api/setlogApi';
+import { GAME_CONFIG, type SizeTier } from '../../config/gameConfig';
 import type {
   BoardPost,
   DraftPost,
@@ -65,6 +65,7 @@ export function createSetlogModeView(callbacks: {
   let loading = false;
   let remoteMembers: SetlogMemberSummary[] = [];
   let remotePosts: BoardPost[] = [];
+  let remoteReplies: BoardPost[] = [];
   let memos: SetlogSlotMemo[] = [];
   let interactions: SetlogInteractionItem[] = [];
   let didAutoScrollToday = false;
@@ -96,6 +97,23 @@ export function createSetlogModeView(callbacks: {
       }
     }
     return Array.from(byId.values());
+  };
+
+  const getMergedSetlogRepliesForDay = (): BoardPost[] => {
+    const byId = new Map<string, BoardPost>();
+    for (const p of remoteReplies) {
+      if (p.meta?.board_mode === 'setlog_reply' && p.meta?.setlog_day_jst === selectedDayJst) {
+        byId.set(p.id, p);
+      }
+    }
+    for (const p of localBoardPosts) {
+      if (p.meta?.board_mode === 'setlog_reply' && p.meta?.setlog_day_jst === selectedDayJst) {
+        byId.set(p.id, p);
+      }
+    }
+    return Array.from(byId.values()).sort(
+      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+    );
   };
 
   const getOrderedMembers = (dayPosts: BoardPost[]): SetlogMemberSummary[] => {
@@ -152,6 +170,7 @@ export function createSetlogModeView(callbacks: {
       currentSlotHour = res.current_slot_hour;
       remoteMembers = res.members;
       remotePosts = res.posts;
+      remoteReplies = res.replies ?? [];
       memos = res.memos;
       interactions = res.interactions;
     } catch (err) {
@@ -165,6 +184,7 @@ export function createSetlogModeView(callbacks: {
       todayDayJst = fallbackCtx.dayJst;
       currentSlotHour = fallbackCtx.slotHour;
       remotePosts = [];
+      remoteReplies = [];
       memos = [];
       interactions = [];
     } finally {
@@ -428,21 +448,65 @@ export function createSetlogModeView(callbacks: {
           }),
         );
 
-        // 一言コメント一覧＆送信
-        const commentItems = slotInteractions.filter((it) => it.kind === 'comment');
+        // リプライ一覧（ボード貼り付けリプライ ＋ 過去の一言コメントを時系列統合表示）
+        const legacyComments = slotInteractions
+          .filter((it) => it.kind === 'comment')
+          .map((c) => ({
+            id: c.id,
+            authorName: c.actor_name,
+            authorAvatarUrl: c.actor_avatar_url,
+            text: c.comment_text,
+            createdAt: c.created_at,
+            boardPostId: null as string | null,
+          }));
+        const boardReplyItems = getMergedSetlogRepliesForDay()
+          .filter(
+            (rp) =>
+              String(rp.meta?.setlog_target_user_id ?? '') === params.member.user_id &&
+              Number(rp.meta?.setlog_slot_hour ?? -1) === params.slotHour,
+          )
+          .map((rp) => ({
+            id: rp.id,
+            authorName: rp.author_name,
+            authorAvatarUrl: rp.author_avatar_url ?? null,
+            text: rp.body_text,
+            createdAt: rp.created_at,
+            boardPostId: rp.id as string | null,
+          }));
+
+        const mergedReplies = [...legacyComments, ...boardReplyItems].sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        );
+
         const commentsList = el('div', {
           className:
             'max-h-36 overflow-y-auto rounded-xl bg-beige-100 border border-beige-300 p-2 flex flex-col gap-1.5',
         });
-        if (commentItems.length === 0) {
+        if (mergedReplies.length === 0) {
           commentsList.appendChild(
             el('p', {
               className: 'text-[11px] text-beige-700 text-center py-2',
-              text: 'まだ一言コメントはありません。',
+              text: 'まだリプライはありません（送信すると通常ボードへ手動配置して貼れます）。',
             }),
           );
         } else {
-          for (const c of commentItems) {
+          for (const c of mergedReplies) {
+            const locateReplyBtn = c.boardPostId
+              ? el('button', {
+                  className:
+                    'shrink-0 whitespace-nowrap rounded-lg bg-nashi-50 hover:bg-nashi-100 border border-nashi-300 px-1.5 py-0.5 text-[10px] font-black text-nashi-800 transition',
+                  text: '📌 位置',
+                  attrs: { type: 'button', title: '通常ボード上の貼り付け位置を見る' },
+                })
+              : null;
+            if (locateReplyBtn && c.boardPostId) {
+              const targetBoardId = c.boardPostId;
+              locateReplyBtn.addEventListener('click', () => {
+                close();
+                callbacks.onLocateOnBoard(targetBoardId);
+              });
+            }
+
             commentsList.appendChild(
               el('div', {
                 className:
@@ -451,20 +515,26 @@ export function createSetlogModeView(callbacks: {
                   el('div', {
                     className: 'flex items-center gap-1.5 min-w-0',
                     children: [
-                      renderUserAvatar(c.actor_name, c.actor_avatar_url, 'w-5 h-5 text-[10px]'),
+                      renderUserAvatar(c.authorName, c.authorAvatarUrl, 'w-5 h-5 text-[10px]'),
                       el('span', {
                         className: 'text-xs font-black text-beige-900 shrink-0',
-                        text: c.actor_name,
+                        text: c.authorName,
                       }),
                       el('span', {
                         className: 'text-xs text-beige-800 break-words min-w-0',
-                        text: c.comment_text,
+                        text: c.text,
                       }),
                     ],
                   }),
-                  el('span', {
-                    className: 'text-[10px] font-bold text-beige-700 shrink-0',
-                    text: formatRelativeTime(c.created_at),
+                  el('div', {
+                    className: 'flex items-center gap-1.5 shrink-0',
+                    children: [
+                      locateReplyBtn,
+                      el('span', {
+                        className: 'text-[10px] font-bold text-beige-700 shrink-0',
+                        text: formatRelativeTime(c.createdAt),
+                      }),
+                    ],
                   }),
                 ],
               }),
@@ -474,55 +544,106 @@ export function createSetlogModeView(callbacks: {
 
         const cInput = el('input', {
           className:
-            'flex-1 rounded-xl border-2 border-beige-300 bg-white px-3 py-1.5 text-xs font-bold text-beige-900',
+            'w-full min-w-0 rounded-xl border-2 border-beige-300 bg-white px-3 py-1.5 text-xs font-bold text-beige-900',
           attrs: {
             type: 'text',
-            maxlength: '180',
-            placeholder: 'この枠へ一言コメントを送る（最大60文字）',
+            maxlength: String(GAME_CONFIG.limits.textMaxChars * 4),
+            placeholder: `リプライを書く（最大${GAME_CONFIG.limits.textMaxChars}文字・通常ボードへ貼ります）`,
           },
         });
-        const cSendBtn = el('button', {
+
+        let selectedReplySize: SizeTier = 'sm';
+        let selectedStickyId = GAME_CONFIG.decorations.sticky[0].id;
+
+        const sizeSel = el('select', {
           className:
-            'rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-3.5 py-1.5 text-xs font-black shrink-0',
-          text: '送信',
-          attrs: { type: 'button' },
+            'rounded-xl border border-beige-300 bg-white px-2 py-1 text-[11px] font-bold text-beige-900',
+          children: [
+            el('option', { text: 'サイズ: 小', attrs: { value: 'sm' } }),
+            el('option', { text: 'サイズ: 中', attrs: { value: 'md' } }),
+            el('option', { text: 'サイズ: 大', attrs: { value: 'lg' } }),
+          ],
         });
-        cSendBtn.addEventListener('click', async () => {
-          const text = cInput.value.trim();
-          if (!text || countChars(text) > 60) {
-            showToast('一言コメントは1〜60文字で入力してください。', 'error');
-            return;
-          }
-          cSendBtn.disabled = true;
-          try {
-            const res = await sendSetlogComment({
-              targetUserId: params.member.user_id,
-              setlogDayJst: selectedDayJst,
-              slotHour: params.slotHour,
-              commentText: text,
-            });
-            interactions = [...interactions, res.item];
-            cInput.value = '';
-            renderDetailContent();
-            render();
-          } catch (err) {
-            if (err instanceof ApiError && err.code === 'RATE_LIMITED') {
-              showToast('連投制限中です。数秒待ってから送信してください。', 'error');
-            } else if (err instanceof ApiError && err.code === 'SLOT_COMMENT_LIMIT_REACHED') {
-              showToast('1つの枠へのコメントは5件までです。', 'info');
-            } else {
-              showToast('コメント送信に失敗しました。', 'error');
-            }
-          } finally {
-            cSendBtn.disabled = false;
-          }
+        sizeSel.value = selectedReplySize;
+        sizeSel.addEventListener('change', () => {
+          selectedReplySize = sizeSel.value as SizeTier;
         });
 
-        bodyHost.appendChild(commentsList);
+        const stickySel = el('select', {
+          className:
+            'min-w-0 flex-1 rounded-xl border border-beige-300 bg-white px-2 py-1 text-[11px] font-bold text-beige-900',
+        });
+        for (const s of GAME_CONFIG.decorations.sticky) {
+          if (currentMe.level < s.requiredLevel) continue;
+          stickySel.appendChild(el('option', { text: `付箋: ${s.label}`, attrs: { value: s.id } }));
+        }
+        stickySel.addEventListener('change', () => {
+          selectedStickyId = stickySel.value;
+        });
+
+        const cSendBtn = el('button', {
+          className:
+            'shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 hover:brightness-105 text-white px-3.5 py-1.5 text-xs font-black disabled:opacity-45 transition',
+          text: cooldownSec > 0 ? `待機 ${cooldownSec}秒` : 'ボードへ配置して返信 →',
+          attrs: { type: 'button' },
+        });
+        cSendBtn.disabled = cooldownSec > 0;
+        cSendBtn.addEventListener('click', () => {
+          if (cooldownSec > 0) {
+            showToast(`クールタイム中です。あと ${cooldownSec} 秒お待ちください。`, 'error');
+            return;
+          }
+          const text = cInput.value.trim();
+          const len = countChars(text);
+          if (len === 0 || len > GAME_CONFIG.limits.textMaxChars) {
+            showToast(`リプライは1〜${GAME_CONFIG.limits.textMaxChars}文字で入力してください。`, 'error');
+            return;
+          }
+
+          // 写真投稿済み枠なら返信元写真カードのすぐ近くを初期座標にセット（配置画面でオレンジハイライト表示）
+          const margin = 56;
+          const maxC = GAME_CONFIG.limits.canvasSize - margin;
+          const initX = params.post
+            ? Math.min(maxC, Math.max(margin, Math.round(params.post.pos_x + (params.post.pos_x > 960 ? -74 : 74))))
+            : 600;
+          const initY = params.post
+            ? Math.min(maxC, Math.max(margin, Math.round(params.post.pos_y + (params.post.pos_y > 960 ? -68 : 68))))
+            : 600;
+
+          close();
+          callbacks.onStartBoardPlacement({
+            post_type: 'text',
+            body_text: text,
+            size_tier: selectedReplySize,
+            pos_x: initX,
+            pos_y: initY,
+            rotation: 0,
+            deco_id: selectedStickyId,
+            boardMode: 'setlog_reply',
+            replyToPostId: params.post?.id,
+            replyToAuthor: params.member.display_name,
+            setlogTargetUserId: params.member.user_id,
+            setlogDayJst: selectedDayJst,
+            setlogSlotHour: params.slotHour,
+            returnToMode: 'setlog',
+          });
+        });
+
         bodyHost.appendChild(
           el('div', {
-            className: 'flex items-center gap-2',
-            children: [cInput, cSendBtn],
+            className: 'flex flex-col gap-1.5',
+            children: [
+              el('span', {
+                className: 'text-[11px] font-black text-beige-700',
+                text: 'リプライ（通常ボードへ手動配置して貼ります）',
+              }),
+              commentsList,
+              cInput,
+              el('div', {
+                className: 'flex items-center gap-1.5 flex-wrap',
+                children: [sizeSel, stickySel, cSendBtn],
+              }),
+            ],
           }),
         );
       }
@@ -590,6 +711,7 @@ export function createSetlogModeView(callbacks: {
 
     const isToday = selectedDayJst === todayDayJst;
     const dayPosts = getMergedSetlogPostsForDay();
+    const dayReplies = getMergedSetlogRepliesForDay();
     const members = getOrderedMembers(dayPosts);
 
     const myCurrentSlotPosted =
@@ -823,7 +945,13 @@ export function createSetlogModeView(callbacks: {
           (it) => it.target_user_id === member.user_id && Number(it.slot_hour) === slotHour,
         );
         const stampCount = cellInteractions.filter((it) => it.kind === 'stamp').length;
-        const commentCount = cellInteractions.filter((it) => it.kind === 'comment').length;
+        const boardReplyCount = dayReplies.filter(
+          (rp) =>
+            String(rp.meta?.setlog_target_user_id ?? '') === member.user_id &&
+            Number(rp.meta?.setlog_slot_hour ?? -1) === slotHour,
+        ).length;
+        const commentCount =
+          cellInteractions.filter((it) => it.kind === 'comment').length + boardReplyCount;
 
         const td = el('td', {
           className: 'border-b border-r border-beige-200 p-1.5 align-top min-w-[152px]',

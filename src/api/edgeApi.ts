@@ -94,6 +94,15 @@ export async function createPost(
   if (draft.replyToPostId) {
     metaPayload.reply_to_post_id = draft.replyToPostId;
   }
+  if (draft.setlogTargetUserId) {
+    metaPayload.setlog_target_user_id = draft.setlogTargetUserId;
+  }
+  if (draft.setlogDayJst) {
+    metaPayload.setlog_day_jst = draft.setlogDayJst;
+  }
+  if (typeof draft.setlogSlotHour === 'number') {
+    metaPayload.setlog_slot_hour = draft.setlogSlotHour;
+  }
   if (draft.usedPens) {
     metaPayload.usedPens = draft.usedPens;
   }
