@@ -20,7 +20,10 @@ import { openLevelUpRewardsModal } from '../../../rewards/RewardsModal';
 import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { NashipakuAudio } from './NashipakuAudio';
 import { createPlayerWatchBroadcaster } from '../../../../api/arcadeSpectateApi';
-import { notifyUnlockedAchievements } from '../../ArcadeAchievementsModal';
+import {
+  notifyUnlockedAchievements,
+  renderInlineUnlockedAchievements,
+} from '../../ArcadeAchievementsModal';
 import { createPlayerReactionBar } from '../../spectate/PlayerReactionBar';
 
 type GameMode = 'score' | 'time';
@@ -1518,7 +1521,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         });
       }
 
-      notifyUnlockedAchievements(response.newly_unlocked_achievements);
+      notifyUnlockedAchievements(response.newly_unlocked_achievements, {
+        variant: 'celebration',
+      });
 
       if (res.leveled_up) {
         audio.playLevelUp();
@@ -1553,6 +1558,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           text: `獲得 Arcade XP: +${res.gained_xp}pt（現在 Lv.${res.new_level} ｜ 本日 ${res.daily_xp_earned}/${res.daily_xp_limit}pt）`,
         }),
       );
+      const unlockedBadges = renderInlineUnlockedAchievements(response.newly_unlocked_achievements);
+      if (unlockedBadges) {
+        statusBox.appendChild(unlockedBadges);
+      }
     } catch (err) {
       if (destroyed) return;
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {

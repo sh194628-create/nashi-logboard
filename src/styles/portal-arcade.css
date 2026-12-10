@@ -801,3 +801,160 @@ html.dark .portal-root.portal-theme-arena {
     display: none;
   }
 }
+
+/* =========================================================
+ * 3. 梨Arcade 実績解除演出（ゲーム終了お祝いモーダル＆スライドイントロフィー通知）
+ * ========================================================= */
+@keyframes arcadeAchBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes arcadeAchPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(18px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.03) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes arcadeAchCardRise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes arcadeAchSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+@keyframes arcadeAchPulseRing {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.36);
+    opacity: 0;
+  }
+}
+
+@keyframes arcadeAchBannerIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -26px) scale(0.94);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, 3px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes arcadeAchBannerOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(0.95);
+  }
+}
+
+.arcade-ach-backdrop {
+  animation: arcadeAchBackdropIn 200ms ease-out forwards;
+}
+
+.arcade-ach-dialog {
+  position: relative;
+  overflow: hidden;
+  animation: arcadeAchPopIn 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.arcade-ach-dialog::after,
+.arcade-ach-banner::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 100%
+  );
+  animation: arcadeAchSheen 1350ms ease-in-out 180ms 1 forwards;
+}
+
+.arcade-ach-card-enter {
+  opacity: 0;
+  animation: arcadeAchCardRise 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.arcade-ach-ring {
+  pointer-events: none;
+  position: absolute;
+  inset: -4px;
+  border-radius: 1.15rem;
+  border: 2px solid currentColor;
+  animation: arcadeAchPulseRing 1500ms ease-out infinite;
+}
+
+.arcade-ach-banner {
+  position: fixed;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 80;
+  width: min(calc(100vw - 1.5rem), 430px);
+  overflow: hidden;
+  animation: arcadeAchBannerIn 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.arcade-ach-banner.is-leaving {
+  animation: arcadeAchBannerOut 240ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arcade-ach-backdrop,
+  .arcade-ach-dialog,
+  .arcade-ach-card-enter,
+  .arcade-ach-banner,
+  .arcade-ach-ring,
+  .arcade-ach-dialog::after,
+  .arcade-ach-banner::after {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+}

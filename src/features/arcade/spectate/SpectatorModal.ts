@@ -707,7 +707,7 @@ export function openArcadeSpectatorModal(params: {
         if (appendReactionUnique(res.reaction)) {
           renderReactions();
         }
-        notifyUnlockedAchievements(res.newly_unlocked_achievements);
+        notifyUnlockedAchievements(res.newly_unlocked_achievements, { variant: 'banner' });
       } catch (err) {
         if (err instanceof ApiError && err.code === 'REACTION_RATE_LIMITED') {
           showToast('スタンプ連打制限中です。少し待ってからお試しください。', 'info');
@@ -761,6 +761,7 @@ export function openArcadeSpectatorModal(params: {
         recentReactions.push(res.reaction);
         renderReactions();
       }
+      notifyUnlockedAchievements(res.newly_unlocked_achievements, { variant: 'banner' });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'REACTION_RATE_LIMITED') {
         showToast('コメント送信間隔を少し空けてください。', 'info');

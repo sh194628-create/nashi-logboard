@@ -1,5 +1,5 @@
 // src/features/arcade/ArcadeAchievementsModal.ts
-// 梨Arcade 実績（アチーブメント）一覧モーダル ＆ 解除お祝い通知ヘルパー
+// 梨Arcade 実績（アチーブメント）一覧モーダル ＆ 解除演出（お祝いモーダル・スライドイントロフィー通知・ファンファーレ）
 
 import {
   ACHIEVEMENT_CATEGORY_LABELS,
@@ -7,56 +7,408 @@ import {
   getArcadeAchievementById,
   type AchievementCategory,
   type AchievementRarity,
+  type ArcadeAchievementDef,
 } from '../../config/arcadeAchievements';
 import type { ArcadeAchievementUnlock } from '../../types/models';
 import { clearChildren, el } from '../../utils/dom';
 import { formatJstDateTime } from '../../utils/time';
-import { launchConfetti, showToast } from '../layout/ToastAndConfetti';
+import { launchConfetti } from '../layout/ToastAndConfetti';
 
-function rarityBadgeMeta(rarity: AchievementRarity): { label: string; cls: string } {
+const RARITY_WEIGHT: Record<AchievementRarity, number> = {
+  common: 1,
+  rare: 2,
+  epic: 3,
+  legendary: 4,
+};
+
+function rarityBadgeMeta(rarity: AchievementRarity): {
+  label: string;
+  cls: string;
+  dialogBorder: string;
+  dialogGlow: string;
+  iconBoxCls: string;
+  ringColor: string;
+  titleColor: string;
+} {
   switch (rarity) {
     case 'legendary':
       return {
         label: 'LEGENDARY',
         cls: 'bg-[#422006] border-[#FACC15] text-[#FEF08A]',
+        dialogBorder: 'border-[#FACC15]',
+        dialogGlow:
+          '0 24px 60px rgba(0,0,0,0.88), 0 0 42px rgba(250, 204, 21, 0.42), inset 0 0 28px rgba(250, 204, 21, 0.12)',
+        iconBoxCls: 'bg-gradient-to-br from-[#713F12] to-[#422006] border-[#FACC15]',
+        ringColor: '#FACC15',
+        titleColor: 'text-[#FEF08A]',
       };
     case 'epic':
       return {
         label: 'EPIC',
         cls: 'bg-[#2E1065] border-[#C084FC] text-[#F3E8FF]',
+        dialogBorder: 'border-[#C084FC]',
+        dialogGlow:
+          '0 24px 60px rgba(0,0,0,0.88), 0 0 38px rgba(192, 132, 252, 0.38), inset 0 0 24px rgba(192, 132, 252, 0.12)',
+        iconBoxCls: 'bg-gradient-to-br from-[#4C1D95] to-[#2E1065] border-[#C084FC]',
+        ringColor: '#C084FC',
+        titleColor: 'text-[#F3E8FF]',
       };
     case 'rare':
       return {
         label: 'RARE',
         cls: 'bg-[#0C4A6E] border-[#38BDF8] text-[#E0F2FE]',
+        dialogBorder: 'border-[#38BDF8]',
+        dialogGlow:
+          '0 24px 56px rgba(0,0,0,0.86), 0 0 34px rgba(56, 189, 248, 0.34), inset 0 0 20px rgba(56, 189, 248, 0.10)',
+        iconBoxCls: 'bg-gradient-to-br from-[#075985] to-[#0C4A6E] border-[#38BDF8]',
+        ringColor: '#38BDF8',
+        titleColor: 'text-[#E0F2FE]',
       };
     default:
       return {
         label: 'NORMAL',
         cls: 'bg-[#13291C] border-[#4B8A5C] text-[#C7F99B]',
+        dialogBorder: 'border-[#85C850]',
+        dialogGlow:
+          '0 24px 52px rgba(0,0,0,0.85), 0 0 30px rgba(133, 200, 80, 0.32), inset 0 0 18px rgba(133, 200, 80, 0.10)',
+        iconBoxCls: 'bg-gradient-to-br from-[#1F5632] to-[#13291C] border-[#85C850]',
+        ringColor: '#85C850',
+        titleColor: 'text-[#E8FFAE]',
       };
   }
 }
 
 /**
- * 新しく解除された実績ID配列を受け取り、お祝いトースト＆紙吹雪を表示する
+ * Web Audio でレア度に応じた実績解除ファンファーレを再生する（外部音声アセット不要・自動解放）
  */
-export function notifyUnlockedAchievements(ids: readonly string[] | undefined): void {
+function playAchievementFanfare(rarity: AchievementRarity): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
+
+    const now = ctx.currentTime + 0.02;
+    const notes: Array<{ freq: number; at: number; dur: number; type: OscillatorType; gain: number }> =
+      rarity === 'legendary'
+        ? [
+            { freq: 523.25, at: 0.0, dur: 0.16, type: 'triangle', gain: 0.14 }, // C5
+            { freq: 659.25, at: 0.09, dur: 0.16, type: 'triangle', gain: 0.14 }, // E5
+            { freq: 783.99, at: 0.18, dur: 0.18, type: 'triangle', gain: 0.15 }, // G5
+            { freq: 1046.5, at: 0.28, dur: 0.45, type: 'triangle', gain: 0.18 }, // C6
+            { freq: 1318.5, at: 0.36, dur: 0.52, type: 'sine', gain: 0.13 }, // E6
+            { freq: 1567.98, at: 0.44, dur: 0.62, type: 'sine', gain: 0.14 }, // G6
+          ]
+        : rarity === 'epic'
+          ? [
+              { freq: 587.33, at: 0.0, dur: 0.15, type: 'triangle', gain: 0.13 }, // D5
+              { freq: 739.99, at: 0.09, dur: 0.15, type: 'triangle', gain: 0.13 }, // F#5
+              { freq: 880.0, at: 0.18, dur: 0.18, type: 'triangle', gain: 0.14 }, // A5
+              { freq: 1174.66, at: 0.28, dur: 0.5, type: 'sine', gain: 0.16 }, // D6
+            ]
+          : [
+              { freq: 523.25, at: 0.0, dur: 0.13, type: 'triangle', gain: 0.12 }, // C5
+              { freq: 659.25, at: 0.09, dur: 0.14, type: 'triangle', gain: 0.12 }, // E5
+              { freq: 783.99, at: 0.18, dur: 0.16, type: 'triangle', gain: 0.13 }, // G5
+              { freq: 1046.5, at: 0.27, dur: 0.38, type: 'sine', gain: 0.14 }, // C6
+            ];
+
+    for (const n of notes) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = n.type;
+      osc.frequency.setValueAtTime(n.freq, now + n.at);
+      g.gain.setValueAtTime(0.0001, now + n.at);
+      g.gain.linearRampToValueAtTime(n.gain, now + n.at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + n.at + n.dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + n.at);
+      osc.stop(now + n.at + n.dur + 0.04);
+    }
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 1500);
+  } catch {
+    // Audio再生不可環境では無音のまま演出のみ表示
+  }
+}
+
+function resolveHighestRarity(defs: readonly ArcadeAchievementDef[]): AchievementRarity {
+  let top: AchievementRarity = 'common';
+  for (const d of defs) {
+    if (RARITY_WEIGHT[d.rarity] > RARITY_WEIGHT[top]) {
+      top = d.rarity;
+    }
+  }
+  return top;
+}
+
+/**
+ * 観戦時などプレイを遮りたくない場面向け：画面上部からスライドインするトロフィー解除バナー
+ */
+function showAchievementSlideBanner(defs: readonly ArcadeAchievementDef[]): void {
+  const topRarity = resolveHighestRarity(defs);
+  const style = rarityBadgeMeta(topRarity);
+  const first = defs[0]!;
+
+  const banner = el('div', {
+    className: `arcade-ach-banner dark-surface-ctx rounded-2xl bg-[#08130D]/95 border-2 ${style.dialogBorder} px-3.5 py-3 flex items-center gap-3 cursor-pointer text-[#EAF7EC]`,
+    attrs: { role: 'status', 'aria-live': 'polite', title: 'タップして閉じる' },
+  });
+  banner.style.boxShadow = style.dialogGlow;
+
+  const ring = el('span', { className: 'arcade-ach-ring' });
+  ring.style.color = style.ringColor;
+
+  const iconBox = el('div', {
+    className: `relative w-11 h-11 shrink-0 rounded-xl border-2 ${style.iconBoxCls} flex items-center justify-center text-xl`,
+    children: [el('span', { text: first.icon }), ring],
+  });
+
+  const subText =
+    defs.length === 1
+      ? first.description
+      : `${first.title} ほか計 ${defs.length}件 の実績を解除しました！`;
+
+  banner.appendChild(iconBox);
+  banner.appendChild(
+    el('div', {
+      className: 'min-w-0 flex-1 flex flex-col gap-0.5',
+      children: [
+        el('div', {
+          className: 'flex items-center gap-1.5 flex-wrap',
+          children: [
+            el('span', {
+              className: 'text-[10px] font-black tracking-widest text-[#F4C95D]',
+              text: '🏆 ACHIEVEMENT UNLOCKED!',
+            }),
+            el('span', {
+              className: `rounded-full border px-1.5 py-0.2 text-[9px] font-black ${style.cls}`,
+              text: style.label,
+            }),
+          ],
+        }),
+        el('p', {
+          className: `text-sm font-black leading-snug truncate ${style.titleColor}`,
+          text: defs.length === 1 ? first.title : `実績 ${defs.length}件 同時解除！`,
+        }),
+        el('p', {
+          className: 'text-[11px] font-bold text-[#B9DEC2] leading-snug line-clamp-2',
+          text: subText,
+        }),
+      ],
+    }),
+  );
+
+  let dismissed = false;
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    banner.classList.add('is-leaving');
+    window.setTimeout(() => banner.remove(), 250);
+  };
+
+  banner.addEventListener('click', dismiss);
+  document.body.appendChild(banner);
+  window.setTimeout(dismiss, 5500);
+}
+
+/**
+ * ゲーム終了時向け：華やかなトロフィー解除お祝いモーダル（複数同時解除もカード一覧で演出）
+ */
+function showAchievementCelebrationModal(defs: readonly ArcadeAchievementDef[]): void {
+  const topRarity = resolveHighestRarity(defs);
+  const topStyle = rarityBadgeMeta(topRarity);
+  const first = defs[0]!;
+
+  const overlay = el('div', {
+    className:
+      'arcade-ach-backdrop fixed inset-0 z-[70] bg-black/78 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto',
+    attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': '実績解除のお祝い' },
+  });
+
+  const close = () => {
+    window.removeEventListener('keydown', onKey);
+    overlay.remove();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+
+  const ring = el('span', { className: 'arcade-ach-ring' });
+  ring.style.color = topStyle.ringColor;
+
+  const emblem = el('div', {
+    className: `relative self-center w-16 h-16 rounded-2xl border-2 ${topStyle.iconBoxCls} flex items-center justify-center text-3xl shadow-xl`,
+    children: [el('span', { text: defs.length === 1 ? first.icon : '🏆' }), ring],
+  });
+
+  const cardsWrap = el('div', {
+    className: 'flex flex-col gap-2 max-h-[42dvh] overflow-y-auto pr-0.5 text-left',
+  });
+
+  defs.forEach((ach, idx) => {
+    const r = rarityBadgeMeta(ach.rarity);
+    const card = el('div', {
+      className: `arcade-ach-card-enter rounded-2xl bg-[#0D1E15]/95 border-2 ${r.dialogBorder} p-3 flex items-center gap-3`,
+      children: [
+        el('div', {
+          className: `w-11 h-11 shrink-0 rounded-xl border ${r.iconBoxCls} flex items-center justify-center text-xl`,
+          text: ach.icon,
+        }),
+        el('div', {
+          className: 'min-w-0 flex-1 flex flex-col gap-0.5',
+          children: [
+            el('div', {
+              className: 'flex items-center gap-1.5 flex-wrap',
+              children: [
+                el('span', {
+                  className: `rounded-full border px-1.5 py-0.2 text-[9px] font-black ${r.cls}`,
+                  text: r.label,
+                }),
+                el('span', {
+                  className:
+                    'rounded-full bg-[#85C850] text-[#07150C] px-1.5 py-0.2 text-[9px] font-black',
+                  text: 'NEW UNLOCK',
+                }),
+              ],
+            }),
+            el('p', {
+              className: `text-sm font-black leading-snug ${r.titleColor}`,
+              text: ach.title,
+            }),
+            el('p', {
+              className: 'text-[11px] font-bold text-[#B9DEC2] leading-snug',
+              text: ach.description,
+            }),
+          ],
+        }),
+      ],
+    });
+    card.style.animationDelay = `${110 + idx * 110}ms`;
+    cardsWrap.appendChild(card);
+  });
+
+  const okBtn = el('button', {
+    className: 'arcade-play-btn text-sm py-2.5',
+    text: '🎉 受け取る（閉じる）',
+    attrs: { type: 'button' },
+  });
+  okBtn.addEventListener('click', close);
+
+  const dialog = el('div', {
+    className: `arcade-ach-dialog dark-surface-ctx w-full max-w-md rounded-3xl bg-gradient-to-b from-[#102218] to-[#07110C] border-2 ${topStyle.dialogBorder} p-5 flex flex-col gap-3.5 text-center my-auto text-[#EAF7EC]`,
+    children: [
+      el('div', {
+        className: 'flex flex-col items-center gap-1.5',
+        children: [
+          el('span', {
+            className: 'text-[11px] font-black tracking-[0.18em] text-[#F4C95D]',
+            text: '🏆 ACHIEVEMENT UNLOCKED!',
+          }),
+          emblem,
+          el('h2', {
+            className: `text-xl font-black mt-1 ${topStyle.titleColor}`,
+            text:
+              defs.length === 1
+                ? '実績を解除しました！'
+                : `実績 ${defs.length}件 を同時解除！`,
+          }),
+          el('p', {
+            className: 'text-[11px] font-bold text-[#9CC5A6]',
+            text: '梨Arcade 実績コレクションに刻まれました',
+          }),
+        ],
+      }),
+      cardsWrap,
+      okBtn,
+    ],
+  });
+  dialog.style.boxShadow = topStyle.dialogGlow;
+
+  overlay.addEventListener('click', (e) => {
+    if (e.target === overlay) close();
+  });
+  overlay.appendChild(dialog);
+  document.body.appendChild(overlay);
+}
+
+/**
+ * 新しく解除された実績ID配列を受け取り、解除演出（モーダルorスライドインバナー）＋ファンファーレ＋紙吹雪を発動する
+ */
+export function notifyUnlockedAchievements(
+  ids: readonly string[] | undefined,
+  options?: { variant?: 'celebration' | 'banner' },
+): void {
   if (!ids || ids.length === 0) return;
   const defs = ids
     .map((id) => getArcadeAchievementById(id))
     .filter((d): d is NonNullable<typeof d> => Boolean(d));
   if (defs.length === 0) return;
 
+  // レア度が高い順に並べて主役実績を先頭にする
+  const sorted = [...defs].sort((a, b) => RARITY_WEIGHT[b.rarity] - RARITY_WEIGHT[a.rarity]);
+  const topRarity = sorted[0]!.rarity;
+
+  playAchievementFanfare(topRarity);
   launchConfetti();
-  if (defs.length === 1) {
-    const a = defs[0]!;
-    showToast(`🏅 実績解除！ ${a.icon}「${a.title}」`, 'success', 4500);
-  } else {
-    const names = defs.slice(0, 2).map((a) => `「${a.title}」`).join('・');
-    const extra = defs.length > 2 ? ` ほか${defs.length - 2}件` : '';
-    showToast(`🏅 実績 ${defs.length}件 解除！ ${names}${extra}`, 'success', 5000);
+  if (topRarity === 'legendary' || topRarity === 'epic') {
+    window.setTimeout(() => launchConfetti(), 360);
   }
+
+  if (options?.variant === 'banner') {
+    showAchievementSlideBanner(sorted);
+  } else {
+    showAchievementCelebrationModal(sorted);
+  }
+}
+
+/**
+ * ゲーム終了リザルト欄へ埋め込む「今回解除した実績」インラインバッジ群を生成する
+ */
+export function renderInlineUnlockedAchievements(
+  ids: readonly string[] | undefined,
+): HTMLElement | null {
+  if (!ids || ids.length === 0) return null;
+  const defs = ids
+    .map((id) => getArcadeAchievementById(id))
+    .filter((d): d is NonNullable<typeof d> => Boolean(d));
+  if (defs.length === 0) return null;
+
+  const sorted = [...defs].sort((a, b) => RARITY_WEIGHT[b.rarity] - RARITY_WEIGHT[a.rarity]);
+
+  return el('div', {
+    className:
+      'mt-1.5 pt-1.5 border-t border-[#2E5D3F] flex flex-col gap-1 text-left',
+    children: [
+      el('p', {
+        className: 'text-[10px] font-black tracking-wider text-[#F4C95D]',
+        text: `🏅 今回解除した実績（${sorted.length}件）`,
+      }),
+      el('div', {
+        className: 'flex items-center gap-1.5 flex-wrap',
+        children: sorted.map((ach) => {
+          const r = rarityBadgeMeta(ach.rarity);
+          return el('span', {
+            className: `inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black ${r.cls}`,
+            text: `${ach.icon} ${ach.title}`,
+          });
+        }),
+      }),
+    ],
+  });
 }
 
 export function openArcadeAchievementsModal(params: {

@@ -18,7 +18,10 @@ import type { ArcadeGameInstance, ArcadeGameMountContext } from '../../games';
 import { SlopeAudio } from './SlopeAudio';
 import { SlopeCourseGenerator, type CourseSegment } from './SlopeCourseGenerator';
 import { createPlayerWatchBroadcaster } from '../../../../api/arcadeSpectateApi';
-import { notifyUnlockedAchievements } from '../../ArcadeAchievementsModal';
+import {
+  notifyUnlockedAchievements,
+  renderInlineUnlockedAchievements,
+} from '../../ArcadeAchievementsModal';
 import { createPlayerReactionBar } from '../../spectate/PlayerReactionBar';
 
 type SlopeMode = 'normal' | 'assist';
@@ -1475,7 +1478,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       syncModeHud();
       onRecordsUiRefresh();
 
-      notifyUnlockedAchievements(response.newly_unlocked_achievements);
+      notifyUnlockedAchievements(response.newly_unlocked_achievements, {
+        variant: 'celebration',
+      });
 
       if (res.leveled_up) {
         audio.playLevelUp();
@@ -1538,6 +1543,10 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           text: `現在 Arcade Lv.${res.new_level}（累計 ${res.arcade_xp}pt ｜ 本日 ${res.daily_xp_earned}/${res.daily_xp_limit}pt）`,
         }),
       );
+      const unlockedBadges = renderInlineUnlockedAchievements(response.newly_unlocked_achievements);
+      if (unlockedBadges) {
+        statusBox.appendChild(unlockedBadges);
+      }
     } catch (err) {
       if (destroyed) return;
       clearChildren(statusBox);
