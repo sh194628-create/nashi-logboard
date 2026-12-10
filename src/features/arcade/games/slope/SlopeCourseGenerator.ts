@@ -32,7 +32,8 @@ export interface ActivePad {
   width: number;
   depth: number;
   triggered: boolean;
-  mesh: THREE.Mesh;
+  mesh: THREE.Group;
+  planeMesh: THREE.Mesh;
 }
 
 export interface ActiveShieldOrb {
@@ -41,9 +42,15 @@ export interface ActiveShieldOrb {
   segmentId: number;
   zCenter: number;
   localX: number;
+  baseWorldX: number;
   baseSurfaceY: number;
+  baseWorldZ: number;
+  normalX: number;
+  normalY: number;
+  normalZ: number;
   worldX: number;
   worldY: number;
+  worldZ: number;
   phase: number;
   mesh: THREE.Group;
 }
@@ -59,7 +66,12 @@ export interface CourseSegment {
   centerX: number;
   width: number;
   thickness: number;
+  slopePitch: number; // 下り坂ピッチ角 (rad, 負値)
   rollAngle: number; // 左右バンク角 (rad)
+  quat: THREE.Quaternion; // 床・パッド・障害物で完全共有する厳密回転
+  normalX: number;
+  normalY: number;
+  normalZ: number;
   safeLane: -1 | 0 | 1;
   mesh: THREE.Group;
 }
@@ -228,16 +240,25 @@ export class SlopeCourseGenerator {
     color: this.jumpPadTex ? 0xffffff : 0xf4c95d,
     map: this.jumpPadTex,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   private readonly boostPadMat = new THREE.MeshBasicMaterial({
     color: this.boostPadTex ? 0xffffff : 0x52f2b8,
     map: this.boostPadTex,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   private readonly icePadMat = new THREE.MeshBasicMaterial({
     color: this.icePadTex ? 0xffffff : 0x38bdf8,
     map: this.icePadTex,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
   private readonly orbCoreMat = new THREE.MeshLambertMaterial({
     color: 0x34d399,
@@ -311,7 +332,12 @@ export class SlopeCourseGenerator {
         centerX: 0,
         width: 8,
         thickness: PLATFORM_THICKNESS,
+        slopePitch: -Math.atan(SLOPE_DROP_RATIO),
         rollAngle: 0,
+        quat: new THREE.Quaternion(),
+        normalX: 0,
+        normalY: 1,
+        normalZ: 0,
         safeLane: 0,
         mesh: group,
       });
@@ -342,11 +368,15 @@ export class SlopeCourseGenerator {
       });
     }
 
-    // 3. パッドプール（ジャンプ台・加速パッド・アイスブレーキマット）
+    // 3. パッドプール（親Groupに床と完全同一の回転を掛け、内部Planeを水平配置することでズレ・ねじれを0mm化）
     for (let i = 0; i < PAD_POOL_SIZE; i++) {
-      const mesh = new THREE.Mesh(this.padPlaneGeo, this.jumpPadMat);
-      mesh.visible = false;
-      this.rootGroup.add(mesh);
+      const group = new THREE.Group();
+      const planeMesh = new THREE.Mesh(this.padPlaneGeo, this.jumpPadMat);
+      planeMesh.rotation.x = -Math.PI / 2;
+      planeMesh.renderOrder = 2;
+      group.add(planeMesh);
+      group.visible = false;
+      this.rootGroup.add(group);
 
       this.pads.push({
         active: false,
@@ -357,7 +387,8 @@ export class SlopeCourseGenerator {
         width: 2,
         depth: 3,
         triggered: false,
-        mesh,
+        mesh: group,
+        planeMesh,
       });
     }
 
@@ -379,9 +410,15 @@ export class SlopeCourseGenerator {
         segmentId: 0,
         zCenter: 0,
         localX: 0,
+        baseWorldX: 0,
         baseSurfaceY: 0,
+        baseWorldZ: 0,
+        normalX: 0,
+        normalY: 1,
+        normalZ: 0,
         worldX: 0,
         worldY: 0,
+        worldZ: 0,
         phase: i * 1.1,
         mesh: group,
       });
@@ -465,21 +502,72 @@ export class SlopeCourseGenerator {
   }
 
   /**
-   * 指定したZ位置でのセグメント上面Y座標と傾きを返す
+   * 指定したZ・ワールドX位置でのセグメント上面Y座標を、3Dメッシュの上面平面方程式と数学的に100%完全一致で返す
    */
   getSegmentSurfaceAtZ(
     seg: CourseSegment,
     z: number,
     worldX: number,
   ): { surfaceY: number; localX: number } {
-    const t = Math.min(1, Math.max(0, (seg.zStart - z) / seg.length));
-    const centerSurfaceY = seg.yStart + (seg.yEnd - seg.yStart) * t;
+    const midZ = (seg.zStart + seg.zEnd) * 0.5;
+    const midSurfaceY = (seg.yStart + seg.yEnd) * 0.5;
     const localX = worldX - seg.centerX;
-    const bankOffset = Math.sin(seg.rollAngle) * localX;
+    // 上面平面の方程式: n·(p - p_mid) = 0 より厳密解を導出
+    const ny = Math.abs(seg.normalY) > 1e-4 ? seg.normalY : 1;
+    const surfaceY =
+      midSurfaceY - (localX * seg.normalX + (z - midZ) * seg.normalZ) / ny;
     return {
-      surfaceY: centerSurfaceY + bankOffset,
+      surfaceY,
       localX,
     };
+  }
+
+  /**
+   * カメラ基準用の「指定Zにおけるコース中心X・路面基準Y」を返す（ギャップ上空でも前後セグメントから滑らかに補間）
+   */
+  getTrackAnchorAtZ(z: number): { centerX: number; surfaceY: number } | null {
+    let bestAhead: CourseSegment | null = null;
+    let bestBehind: CourseSegment | null = null;
+
+    for (const seg of this.segments) {
+      if (!seg.active) continue;
+      if (z <= seg.zStart && z >= seg.zEnd) {
+        const { surfaceY } = this.getSegmentSurfaceAtZ(seg, z, seg.centerX);
+        return { centerX: seg.centerX, surfaceY };
+      }
+      if (seg.zEnd > z) {
+        // segは手前側（zより後ろ）
+        if (!bestBehind || seg.zEnd < bestBehind.zEnd) bestBehind = seg;
+      } else if (seg.zStart < z) {
+        // segは奥側（zより前方）
+        if (!bestAhead || seg.zStart > bestAhead.zStart) bestAhead = seg;
+      }
+    }
+
+    if (bestBehind && bestAhead) {
+      const span = Math.max(0.01, bestBehind.zEnd - bestAhead.zStart);
+      const t = Math.min(1, Math.max(0, (bestBehind.zEnd - z) / span));
+      return {
+        centerX: bestBehind.centerX + (bestAhead.centerX - bestBehind.centerX) * t,
+        surfaceY: bestBehind.yEnd + (bestAhead.yStart - bestBehind.yEnd) * t,
+      };
+    }
+    const fallback = bestAhead ?? bestBehind;
+    if (!fallback) return null;
+    const { surfaceY } = this.getSegmentSurfaceAtZ(fallback, z, fallback.centerX);
+    return { centerX: fallback.centerX, surfaceY };
+  }
+
+  private syncObstacleTransform(obs: ActiveObstacle, parentSeg: CourseSegment): void {
+    const surfaceWorldX = parentSeg.centerX + obs.currentLocalX;
+    const { surfaceY } = this.getSegmentSurfaceAtZ(parentSeg, obs.zCenter, surfaceWorldX);
+    const halfH = obs.height * 0.5;
+    obs.mesh.position.set(
+      surfaceWorldX + parentSeg.normalX * halfH,
+      surfaceY + parentSeg.normalY * halfH,
+      obs.zCenter + parentSeg.normalZ * halfH,
+    );
+    obs.mesh.quaternion.copy(parentSeg.quat);
   }
 
   /**
@@ -498,7 +586,7 @@ export class SlopeCourseGenerator {
 
     this.ensureAhead(ballZ, currentSpeed);
 
-    // 動く障害物の横スライド更新＆ワールド座標同期
+    // 動く障害物の横スライド更新＆ワールド座標同期（床と同一クォータニオン＆法線オフセットでズレ0mm）
     for (const obs of this.obstacles) {
       if (!obs.active) continue;
       const parentSeg = this.segments.find((s) => s.active && s.id === obs.segmentId);
@@ -511,28 +599,17 @@ export class SlopeCourseGenerator {
         obs.currentLocalX = obs.baseLocalX;
       }
 
-      const { surfaceY } = this.getSegmentSurfaceAtZ(
-        parentSeg,
-        obs.zCenter,
-        parentSeg.centerX + obs.currentLocalX,
-      );
-      const normalOffsetY = Math.cos(parentSeg.rollAngle) * (obs.height * 0.5);
-      const normalOffsetX = -Math.sin(parentSeg.rollAngle) * (obs.height * 0.5);
-
-      obs.mesh.position.set(
-        parentSeg.centerX + obs.currentLocalX + normalOffsetX,
-        surfaceY + normalOffsetY,
-        obs.zCenter,
-      );
-      obs.mesh.rotation.set(-Math.atan(SLOPE_DROP_RATIO), 0, parentSeg.rollAngle);
+      this.syncObstacleTransform(obs, parentSeg);
     }
 
-    // 🛡️ 梨シールドオーブの浮遊＆回転アニメーション
+    // 🛡️ 梨シールドオーブの浮遊＆回転アニメーション（路面法線方向へ浮遊）
     for (const orb of this.shieldOrbs) {
       if (!orb.active || orb.collected) continue;
-      const bob = Math.sin(simTimeSec * 3.8 + orb.phase) * 0.22;
-      orb.worldY = orb.baseSurfaceY + 1.05 + bob;
-      orb.mesh.position.set(orb.worldX, orb.worldY, orb.zCenter);
+      const lift = 1.05 + Math.sin(simTimeSec * 3.8 + orb.phase) * 0.2;
+      orb.worldX = orb.baseWorldX + orb.normalX * lift;
+      orb.worldY = orb.baseSurfaceY + orb.normalY * lift;
+      orb.worldZ = orb.baseWorldZ + orb.normalZ * lift;
+      orb.mesh.position.set(orb.worldX, orb.worldY, orb.worldZ);
       orb.mesh.rotation.y = simTimeSec * 2.2 + orb.phase;
       orb.mesh.rotation.z = Math.sin(simTimeSec * 1.7 + orb.phase) * 0.28;
     }
@@ -681,6 +758,17 @@ export class SlopeCourseGenerator {
       rollAngle = sign * (0.055 + diff * 0.06);
     }
 
+    // 3Dメッシュ配置（厳密クォータニオン＆法線オフセットにより上面中心を誤差0mmで一致）
+    const slopePitch = Math.atan2(yEnd - yStart, length);
+    const hypoLength = Math.hypot(length, yEnd - yStart);
+    const midZ = (zStart + zEnd) * 0.5;
+    const midSurfaceY = (yStart + yEnd) * 0.5;
+
+    const segQuat = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(slopePitch, 0, rollAngle, 'XYZ'),
+    );
+    const upNormal = new THREE.Vector3(0, 1, 0).applyQuaternion(segQuat);
+
     slot.active = true;
     slot.id = id;
     slot.zStart = zStart;
@@ -691,22 +779,22 @@ export class SlopeCourseGenerator {
     slot.centerX = centerX;
     slot.width = width;
     slot.thickness = PLATFORM_THICKNESS;
+    slot.slopePitch = slopePitch;
     slot.rollAngle = rollAngle;
+    slot.quat.copy(segQuat);
+    slot.normalX = upNormal.x;
+    slot.normalY = upNormal.y;
+    slot.normalZ = upNormal.z;
     slot.safeLane = safeLane;
 
-    // 3Dメッシュ配置（斜面角度に合わせてピッチ＆ロール回転）
-    const slopePitch = Math.atan2(yEnd - yStart, length);
-    const hypoLength = Math.hypot(length, yEnd - yStart);
-    const midZ = (zStart + zEnd) * 0.5;
-    const midSurfaceY = (yStart + yEnd) * 0.5;
-
+    const halfThick = PLATFORM_THICKNESS * 0.5;
     slot.mesh.visible = true;
     slot.mesh.position.set(
-      centerX + Math.sin(rollAngle) * (PLATFORM_THICKNESS * 0.5),
-      midSurfaceY - Math.cos(rollAngle) * (PLATFORM_THICKNESS * 0.5),
-      midZ,
+      centerX - upNormal.x * halfThick,
+      midSurfaceY - upNormal.y * halfThick,
+      midZ - upNormal.z * halfThick,
     );
-    slot.mesh.rotation.set(slopePitch, 0, rollAngle);
+    slot.mesh.quaternion.copy(segQuat);
     slot.mesh.scale.set(width, PLATFORM_THICKNESS, hypoLength);
 
     // 5. パッド配置（ジャンプ台 / 加速パッド / ❄️新ギミック：アイスブレーキマット）
@@ -897,6 +985,7 @@ export class SlopeCourseGenerator {
 
     slot.mesh.visible = true;
     slot.mesh.scale.set(params.width, params.height, params.depth);
+    this.syncObstacleTransform(slot, params.segment);
   }
 
   private spawnPad(params: {
@@ -919,30 +1008,28 @@ export class SlopeCourseGenerator {
     slot.depth = params.depth;
     slot.triggered = false;
 
-    const { surfaceY } = this.getSegmentSurfaceAtZ(
-      params.segment,
-      params.zCenter,
-      params.segment.centerX + params.localX,
-    );
+    const worldX = params.segment.centerX + params.localX;
+    const { surfaceY } = this.getSegmentSurfaceAtZ(params.segment, params.zCenter, worldX);
 
-    slot.mesh.material =
+    slot.planeMesh.material =
       params.kind === 'jump'
         ? this.jumpPadMat
         : params.kind === 'ice_slow'
           ? this.icePadMat
           : this.boostPadMat;
+
+    // 斜面長に合わせて奥行きを補正し、親Groupへ床と完全同一のクォータニオンを適用（浮き・ねじれ・めり込みゼロ）
+    const slopeDepth = params.depth / Math.max(0.5, Math.cos(params.segment.slopePitch));
+    slot.planeMesh.scale.set(params.width, slopeDepth, 1);
+
+    const padLift = 0.04;
     slot.mesh.visible = true;
-    slot.mesh.scale.set(params.width, params.depth, 1);
     slot.mesh.position.set(
-      params.segment.centerX + params.localX,
-      surfaceY + 0.06,
-      params.zCenter,
+      worldX + params.segment.normalX * padLift,
+      surfaceY + params.segment.normalY * padLift,
+      params.zCenter + params.segment.normalZ * padLift,
     );
-    slot.mesh.rotation.set(
-      -Math.PI / 2 + Math.atan2(params.segment.yEnd - params.segment.yStart, params.segment.length),
-      0,
-      params.segment.rollAngle,
-    );
+    slot.mesh.quaternion.copy(params.segment.quat);
   }
 
   private spawnShieldOrb(params: {
@@ -955,18 +1042,25 @@ export class SlopeCourseGenerator {
 
     const worldX = params.segment.centerX + params.localX;
     const { surfaceY } = this.getSegmentSurfaceAtZ(params.segment, params.zCenter, worldX);
+    const lift = 1.05;
 
     slot.active = true;
     slot.collected = false;
     slot.segmentId = params.segment.id;
     slot.zCenter = params.zCenter;
     slot.localX = params.localX;
+    slot.baseWorldX = worldX;
     slot.baseSurfaceY = surfaceY;
-    slot.worldX = worldX;
-    slot.worldY = surfaceY + 1.05;
+    slot.baseWorldZ = params.zCenter;
+    slot.normalX = params.segment.normalX;
+    slot.normalY = params.segment.normalY;
+    slot.normalZ = params.segment.normalZ;
+    slot.worldX = worldX + slot.normalX * lift;
+    slot.worldY = surfaceY + slot.normalY * lift;
+    slot.worldZ = params.zCenter + slot.normalZ * lift;
 
     slot.mesh.visible = true;
-    slot.mesh.position.set(worldX, slot.worldY, params.zCenter);
+    slot.mesh.position.set(slot.worldX, slot.worldY, slot.worldZ);
   }
 
   getSpectatorSnapshot(ballZ: number): {

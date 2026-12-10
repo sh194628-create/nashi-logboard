@@ -201,14 +201,14 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     ],
   });
 
-  // スマホ向け左右タッチガイド（押下・スライド方向に応じてリアルタイム点灯）
+  // スマホ向け左右タッチガイド（押下方向に応じてリアルタイム点灯）
   const leftTouchGuideEl = el('div', {
     className: 'slope-pill text-xs font-black text-[#C7F99B] transition-all',
-    text: '◀ 左長押し / 左スライド',
+    text: '◀ 左半分タッチで左へ',
   });
   const rightTouchGuideEl = el('div', {
     className: 'slope-pill text-xs font-black text-[#C7F99B] transition-all',
-    text: '右長押し / 右スライド ▶',
+    text: '右半分タッチで右へ ▶',
   });
   const touchHintEl = el('div', {
     className: 'slope-touch-hint',
@@ -358,6 +358,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let lastGroundedSurfaceY = 0;
   let lastGroundedZ = 0;
   let currentAirY = 0;
+  // カメラの滑らか追従状態（路面基準オフセットで下り坂追従遅れを0にする）
+  let camSmoothX = 0;
+  let camSmoothRelY = BALL_RADIUS + 3.6;
+  let camLookSmoothX = 0;
+  let camLookSmoothRelY = 0.5;
 
   const showGimmickBanner = (
     text: string,
@@ -388,48 +393,42 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let lastRafMs = 0;
   let rafId: number | null = null;
 
-  // 入力状態（後押し優先キーボード ＆ 左右長押し＋指スライド両対応タッチ）
-  interface ActiveTouchState {
-    startX: number;
-    currentX: number;
-    mode: 'side' | 'drag';
+  // 入力状態（後押し優先キーボード ＆ 誤爆ゼロ・後押し優先マウス＆マルチタッチ）
+  interface ActivePointerState {
+    pointerType: string;
     side: 'left' | 'right';
-    dragAxis: number;
+    seq: number;
   }
   const keysHeld = new Set<string>();
   let lastKeySteerDir: -1 | 1 | 0 = 0;
-  const activeTouches = new Map<number, ActiveTouchState>();
+  const activePointers = new Map<number, ActivePointerState>();
+  let pointerSeqCounter = 0;
 
   function getSteerAxis(): number {
     const leftKey = keysHeld.has('ArrowLeft') || keysHeld.has('KeyA');
     const rightKey = keysHeld.has('ArrowRight') || keysHeld.has('KeyD');
 
-    let keyAxis = 0;
     if (leftKey && rightKey) {
-      keyAxis = lastKeySteerDir;
-    } else if (leftKey) {
-      keyAxis = -1;
-    } else if (rightKey) {
-      keyAxis = 1;
+      return lastKeySteerDir;
     }
-    if (keyAxis !== 0) return keyAxis;
+    if (leftKey) return -1;
+    if (rightKey) return 1;
 
-    // タッチ入力：指スライド中は滑らかアナログ操舵、タップ長押しは左右即応
-    let latestTouch: ActiveTouchState | null = null;
-    for (const st of activeTouches.values()) {
-      latestTouch = st;
+    // マウス・タッチ入力：複数指タップ時は後から押した側を優先（切り返し即応＆誤爆ゼロ）
+    let latest: ActivePointerState | null = null;
+    for (const st of activePointers.values()) {
+      if (!latest || st.seq > latest.seq) {
+        latest = st;
+      }
     }
-    if (!latestTouch) return 0;
-    if (latestTouch.mode === 'drag') {
-      return latestTouch.dragAxis;
-    }
-    return latestTouch.side === 'left' ? -1 : 1;
+    if (!latest) return 0;
+    return latest.side === 'left' ? -1 : 1;
   }
 
   function clearInputs(): void {
     keysHeld.clear();
     lastKeySteerDir = 0;
-    activeTouches.clear();
+    activePointers.clear();
   }
 
   function syncViewportSize(): void {
@@ -514,8 +513,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
     camera.fov = 64;
     camera.updateProjectionMatrix();
-    camera.position.set(0, ballY + 3.7, ballZ + 6.8);
-    camera.lookAt(0, ballY - 1.4, ballZ - 12);
+    camSmoothX = 0;
+    camSmoothRelY = BALL_RADIUS + 3.6;
+    camLookSmoothX = 0;
+    camLookSmoothRelY = 0.5;
+    camera.position.set(0, camSmoothRelY, ballZ + 6.8);
+    camera.lookAt(0, -14 * 0.21 + 0.5, ballZ - 14);
 
     scoreValueEl.textContent = '0m';
     speedValueEl.textContent = `SPD ${Math.round(vz)}`;
@@ -728,7 +731,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       if (!orb.active || orb.collected) continue;
       const dx = ballX - orb.worldX;
       const dy = ballY - orb.worldY;
-      const dz = ballZ - orb.zCenter;
+      const dz = ballZ - orb.worldZ;
       const pickupR = BALL_RADIUS + 0.98;
       if (dx * dx + dy * dy + dz * dz <= pickupR * pickupR) {
         orb.collected = true;
@@ -881,23 +884,48 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }
     }
 
-    // スピードに連動した自然なFOV拡大と滑らかな追従カメラ
+    // スピードに連動した自然なFOV拡大とコース中心基準の安定追従カメラ
     const speedRatio = Math.min(1, (vz - BASE_START_SPEED) / (HARD_MAX_SPEED - BASE_START_SPEED));
-    const targetFov = 63 + speedRatio * 11;
+    const targetFov = 63 + speedRatio * 10;
     if (Math.abs(camera.fov - targetFov) > 0.05) {
-      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-6 * dt));
       camera.updateProjectionMatrix();
     }
 
-    const desiredCamX = ballX * 0.72;
-    const desiredCamY = ballY + 3.45;
-    const desiredCamZ = ballZ + 6.6;
+    const anchorHere = course.getTrackAnchorAtZ(ballZ);
+    const anchorAhead = course.getTrackAnchorAtZ(ballZ - 14);
+    const roadCenterHere = anchorHere?.centerX ?? ballX;
+    const roadCenterAhead = anchorAhead?.centerX ?? roadCenterHere;
+    const baseSurfaceY =
+      anchorHere?.surfaceY ??
+      (lastGroundedSurfaceY - Math.max(0, lastGroundedZ - ballZ) * 0.21);
+    const aheadSurfaceY = anchorAhead?.surfaceY ?? (baseSurfaceY - 14 * 0.21);
 
-    const smooth = Math.min(1, dt * 14);
-    camera.position.x += (desiredCamX - camera.position.x) * smooth;
-    camera.position.y += (desiredCamY - camera.position.y) * smooth;
-    camera.position.z = desiredCamZ;
-    camera.lookAt(ballX * 0.55, ballY - 1.5, ballZ - 12.5);
+    // コース中心を基準にしたX追従（コースが左右に曲がっても斜めに見切れない）
+    const targetCamX = ballX * 0.86 + roadCenterHere * 0.14;
+    const targetLookX = ballX * 0.56 + roadCenterAhead * 0.44;
+
+    // 路面基準の相対高さ追従（高速下降でも置いてけぼりにならず、ジャンプ中も着地点が常に見える）
+    const relBallFootY = ballY - BALL_RADIUS - baseSurfaceY;
+    const isFallingOff = relBallFootY < -1.2;
+    const targetRelCamY = isFallingOff
+      ? BALL_RADIUS + 3.1
+      : BALL_RADIUS + 3.6 + Math.max(0, relBallFootY) * 0.46;
+    const targetLookRelY = isFallingOff
+      ? Math.max(-6.5, relBallFootY * 0.75)
+      : 0.55 + Math.max(0, relBallFootY) * 0.14;
+
+    const smoothX = 1 - Math.exp(-12 * dt);
+    const smoothY = 1 - Math.exp(-10 * dt);
+    const smoothLook = 1 - Math.exp(-11 * dt);
+
+    camSmoothX += (targetCamX - camSmoothX) * smoothX;
+    camSmoothRelY += (targetRelCamY - camSmoothRelY) * smoothY;
+    camLookSmoothX += (targetLookX - camLookSmoothX) * smoothLook;
+    camLookSmoothRelY += (targetLookRelY - camLookSmoothRelY) * smoothLook;
+
+    camera.position.set(camSmoothX, baseSurfaceY + camSmoothRelY, ballZ + 6.8);
+    camera.lookAt(camLookSmoothX, aheadSurfaceY + camLookSmoothRelY, ballZ - 14);
 
     const shownScore = Math.floor(maxDistanceMeters);
     scoreValueEl.textContent = `${shownScore}m`;
@@ -970,9 +998,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 className:
                   'rounded-xl bg-[#07120C] border border-[#244931] p-3 text-left text-xs font-bold text-[#AEE0BB] flex flex-col gap-1',
                 children: [
-                  el('p', { text: '💻 PC操作: ← → キー または A / D キー（切り返し即応・Pで一時停止）' }),
                   el('p', {
-                    text: '📱 スマホ操作: 左右タップ長押し または 画面を左右スライドで微調整OK（右上で感度変更可）',
+                    text: '💻 PC操作: ← → / A・D キー または 画面左半分・右半分クリック押し続け（Pで一時停止）',
+                  }),
+                  el('p', {
+                    text: '📱 スマホ操作: 画面の左半分 / 右半分をタッチ押し続け（右上で操作感度を変更可）',
                   }),
                   el('p', {
                     className: 'text-[#F4C95D] mt-0.5',
@@ -1367,48 +1397,44 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     }
   };
 
+  const resolvePointerSide = (clientX: number): 'left' | 'right' => {
+    const rect = canvasWrap.getBoundingClientRect();
+    return clientX < rect.left + rect.width * 0.5 ? 'left' : 'right';
+  };
+
   const onPointerDown = (e: PointerEvent) => {
     if (playState !== 'playing') return;
+    // マウスは左クリックのみ受け付け（右クリックや中クリックの誤爆を防止）
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     audio.unlock();
-    const rect = canvasWrap.getBoundingClientRect();
-    const midX = rect.left + rect.width * 0.5;
-    activeTouches.set(e.pointerId, {
-      startX: e.clientX,
-      currentX: e.clientX,
-      mode: 'side',
-      side: e.clientX < midX ? 'left' : 'right',
-      dragAxis: 0,
+    activePointers.set(e.pointerId, {
+      pointerType: e.pointerType,
+      side: resolvePointerSide(e.clientX),
+      seq: ++pointerSeqCounter,
     });
   };
 
   const onPointerMove = (e: PointerEvent) => {
     if (playState !== 'playing') return;
-    const st = activeTouches.get(e.pointerId);
+    const st = activePointers.get(e.pointerId);
     if (!st) return;
 
-    const rect = canvasWrap.getBoundingClientRect();
-    const dx = e.clientX - st.startX;
-    st.currentX = e.clientX;
-    st.side = e.clientX < rect.left + rect.width * 0.5 ? 'left' : 'right';
-
-    // 18px以上横スライドしたら滑らかなアナログ操舵モードへ自動移行
-    if (st.mode === 'side' && Math.abs(dx) >= 18) {
-      st.mode = 'drag';
+    // マウスボタンが画面外で離されていた場合は即座に解除（押しっぱなしスタック完全防止）
+    if (st.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      activePointers.delete(e.pointerId);
+      return;
     }
-    if (st.mode === 'drag') {
-      const fullRangePx = Math.max(58, Math.min(110, rect.width * 0.22));
-      const raw = dx / fullRangePx;
-      st.dragAxis = Math.max(-1, Math.min(1, raw));
-      // 画面端まで大きく振り切ったときは基準点を少し追従させて即座に逆方向へ戻しやすくする
-      if (Math.abs(dx) > fullRangePx * 1.15) {
-        st.startX = e.clientX - Math.sign(dx) * fullRangePx * 1.05;
-      }
+
+    const nextSide = resolvePointerSide(e.clientX);
+    if (nextSide !== st.side) {
+      st.side = nextSide;
+      st.seq = ++pointerSeqCounter;
     }
   };
 
   const onPointerEnd = (e: PointerEvent) => {
-    activeTouches.delete(e.pointerId);
+    activePointers.delete(e.pointerId);
   };
 
   const onContextMenu = (e: Event) => {
@@ -1441,12 +1467,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('resize', syncViewportSize);
   window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerup', onPointerEnd);
+  window.addEventListener('pointercancel', onPointerEnd);
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   canvasWrap.addEventListener('pointerdown', onPointerDown, { passive: false });
-  canvasWrap.addEventListener('pointermove', onPointerMove, { passive: true });
-  canvasWrap.addEventListener('pointerup', onPointerEnd);
-  canvasWrap.addEventListener('pointercancel', onPointerEnd);
   stageEl.addEventListener('contextmenu', onContextMenu);
   renderer.domElement.addEventListener('webglcontextlost', onWebglContextLost);
 
@@ -1549,12 +1575,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('resize', syncViewportSize);
       window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
       document.removeEventListener('visibilitychange', onVisibilityChange);
 
       canvasWrap.removeEventListener('pointerdown', onPointerDown);
-      canvasWrap.removeEventListener('pointermove', onPointerMove);
-      canvasWrap.removeEventListener('pointerup', onPointerEnd);
-      canvasWrap.removeEventListener('pointercancel', onPointerEnd);
       stageEl.removeEventListener('contextmenu', onContextMenu);
       renderer.domElement.removeEventListener('webglcontextlost', onWebglContextLost);
 
