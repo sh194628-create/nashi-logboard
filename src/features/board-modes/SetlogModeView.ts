@@ -1041,7 +1041,7 @@ export function createSetlogModeView(callbacks: {
           td.appendChild(
             el('div', {
               className:
-                'w-full h-14 rounded-xl bg-beige-100/60 border border-dashed border-beige-300 flex items-center justify-center text-[11px] font-bold text-beige-400',
+                'w-full h-14 rounded-xl bg-beige-100/70 border border-dashed border-beige-300 flex items-center justify-center text-[11px] font-bold text-beige-700',
               text: '—',
             }),
           );

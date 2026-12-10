@@ -16,6 +16,7 @@
   --c-nashi-50: 242 250 238;   /* #F2FAEE */
   --c-nashi-100: 226 243 218;  /* #E2F3DA */
   --c-nashi-200: 196 230 180;  /* #C4E6B4 */
+  --c-nashi-300: 158 212 132;  /* #9ED484 */
   --c-nashi-800: 18 56 32;     /* #123820 */
 }
 
@@ -26,15 +27,16 @@ html.dark {
   --c-beige-150: 30 27 23;     /* #1E1B17 サイドバー・サブ面 */
   --c-beige-200: 49 44 37;     /* #312C25 ボタン・ピル */
   --c-beige-300: 72 64 54;     /* #484036 境界線 */
-  --c-beige-400: 104 93 78;    /* #685D4E */
-  --c-beige-700: 186 175 158;  /* #BAAF9E 補助テキスト */
-  --c-beige-800: 222 213 198;  /* #DED5C6 サブテキスト */
-  --c-beige-900: 245 239 228;  /* #F5EFE4 メインテキスト */
+  --c-beige-400: 120 108 92;   /* #786C5C */
+  --c-beige-700: 196 186 170;  /* #C4BAAA 補助テキスト */
+  --c-beige-800: 226 218 204;  /* #E2DACC サブテキスト */
+  --c-beige-900: 247 242 232;  /* #F7F2E8 メインテキスト */
 
   --c-nashi-50: 26 46 31;      /* 選択状態背景 */
   --c-nashi-100: 33 62 40;     /* バッジ背景 */
   --c-nashi-200: 54 98 63;
-  --c-nashi-800: 196 236 176;  /* ダーク時バッジ文字 */
+  --c-nashi-300: 78 138 86;
+  --c-nashi-800: 204 242 184;  /* ダーク時バッジ文字 */
 }
 
 @layer base {
@@ -59,6 +61,63 @@ html.dark select {
 
 html.dark .bg-white:not(canvas) {
   background-color: #2C2721 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #A39684;
+  opacity: 1;
+}
+
+/* ダークモード時のアクセント文字・警告文字が暗い背景に沈まないよう高コントラストへ自動補正 */
+html.dark .text-nashi-700 {
+  color: #9CE66E;
+}
+html.dark .text-nashi-600 {
+  color: #85D858;
+}
+html.dark .text-amber-700 {
+  color: #FCD34D;
+}
+html.dark .text-red-600,
+html.dark .text-red-700 {
+  color: #FCA5A5;
+}
+html.dark .bg-red-100 {
+  background-color: #45141A;
+}
+html.dark .bg-amber-100 {
+  background-color: #3D2B0D;
+}
+html.dark .bg-sky-100 {
+  background-color: #102B3F;
+}
+html.dark .text-sky-800 {
+  color: #7DD3FC;
+}
+
+/* ネーム装飾：ライト背景・ダーク背景・梨Arcade暗背景のすべてで高コントラスト発色を自動切替 */
+.styled-user-name--solid {
+  color: var(--ns-color-light) !important;
+}
+html.dark .styled-user-name--solid,
+.arcade-root .styled-user-name--solid,
+.slope-stage .styled-user-name--solid,
+.dark-surface-ctx .styled-user-name--solid {
+  color: var(--ns-color-dark) !important;
+}
+
+.styled-user-name--grad {
+  background-image: var(--ns-grad-light);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+}
+html.dark .styled-user-name--grad,
+.arcade-root .styled-user-name--grad,
+.slope-stage .styled-user-name--grad,
+.dark-surface-ctx .styled-user-name--grad {
+  background-image: var(--ns-grad-dark);
 }
 
 /* 無加工ロゴの 1:1 object-fit: contain 厳守 */
@@ -275,16 +334,16 @@ html.dark .board-canvas {
   overflow-wrap: anywhere;
 }
 
-.sticky-cream { background: #FFFDF5; border-color: #E5D8BF; color: #2D2820; }
-.sticky-beige { background: #F4EAD8; border-color: #DCCAB0; color: #2D2820; }
-.sticky-mint { background: #EDF7EA; border-color: #C4E6B4; color: #1B4D2E; }
-.sticky-peach { background: #FCEAE4; border-color: #EFC6B9; color: #49312A; }
-.sticky-lavender { background: #EFEAF9; border-color: #D2C5EC; color: #352C49; }
+.sticky-cream { background: #FFFDF5; border-color: #D8C7A8; color: #2D2820; }
+.sticky-beige { background: #EFE0C4; border-color: #BFA377; color: #2D2418; }
+.sticky-mint { background: #D2F5D8; border-color: #5FB870; color: #113A1F; }
+.sticky-peach { background: #FFD8CC; border-color: #E88B72; color: #4F1E12; }
+.sticky-lavender { background: #E3D4FF; border-color: #9E7AE0; color: #2E1A59; }
 .sticky-nashi-gold {
-  background: linear-gradient(145deg, #FFFDF0 0%, #FDF2C9 100%);
-  border-color: #C8A24A;
-  color: #423310;
-  box-shadow: 0 10px 24px rgba(200, 162, 74, 0.32);
+  background: linear-gradient(145deg, #FFF5C2 0%, #FFE680 100%);
+  border-color: #C9931B;
+  color: #3F2B00;
+  box-shadow: 0 10px 24px rgba(201, 147, 27, 0.34);
 }
 
 /* 画像枠スタイル */

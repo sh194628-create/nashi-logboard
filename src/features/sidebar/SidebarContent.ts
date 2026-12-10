@@ -297,7 +297,7 @@ export function renderSidebarContent(params: {
                       }),
                       updatedStr
                         ? el('p', {
-                            className: 'text-[9px] font-bold text-beige-600 tabular-nums',
+                            className: 'text-[9px] font-bold text-beige-700 tabular-nums',
                             text: `更新 ${updatedStr}`,
                           })
                         : null,

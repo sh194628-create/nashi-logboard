@@ -54,7 +54,7 @@ export function createFooterBar(callbacks: {
         attrs: { type: 'button' },
         children: [
           el('span', { text: label }),
-          el('span', { className: 'text-[10px] font-bold text-nashi-100 mt-0.5', text: xp }),
+          el('span', { className: 'text-[10px] font-bold text-[#E8F8DC] mt-0.5', text: xp }),
         ],
       });
       btn.addEventListener('click', onClick);

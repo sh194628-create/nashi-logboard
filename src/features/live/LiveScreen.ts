@@ -548,7 +548,7 @@ export function mountLiveScreen(
                   }),
                   el('p', {
                     className: isLive
-                      ? 'text-[11px] sm:text-xs font-bold text-nashi-100 leading-relaxed break-words'
+                      ? 'text-[11px] sm:text-xs font-bold text-[#E8F8DC] leading-relaxed break-words'
                       : 'text-[11px] sm:text-xs font-bold text-beige-700 leading-relaxed break-words',
                     text: isLive
                       ? `${channelTypeBadge}${st?.active_channel_name ? ` ｜ チャンネル: ${st.active_channel_name}` : ''} ｜ コメント送信で梨Live経験値を獲得できます！`

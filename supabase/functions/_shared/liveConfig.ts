@@ -124,63 +124,63 @@ export const LIVE_CONFIG = {
       "id": "nashi_green",
       "label": "フレッシュ梨グリーン",
       "requiredLevel": 2,
-      "color": "#1B4D2E",
-      "overlayColor": "#A7F3D0"
+      "color": "#15733A",
+      "overlayColor": "#4ADE80"
     },
     {
       "id": "wakaba",
       "label": "若葉ライム",
       "requiredLevel": 4,
-      "color": "#3F7D20",
+      "color": "#4D7C0F",
       "overlayColor": "#BEF264"
     },
     {
       "id": "amber_honey",
-      "label": "琥珀ハニー",
+      "label": "琥珀オレンジ",
       "requiredLevel": 7,
-      "color": "#92400E",
-      "overlayColor": "#FDE68A"
+      "color": "#C2410C",
+      "overlayColor": "#FB923C"
     },
     {
       "id": "berry_rose",
-      "label": "木苺ローズ",
+      "label": "木苺ピンクローズ",
       "requiredLevel": 10,
-      "color": "#9D174D",
-      "overlayColor": "#FBCFE8"
+      "color": "#BE185D",
+      "overlayColor": "#F472B6"
     },
     {
       "id": "sky_breeze",
-      "label": "晴天スカイ",
+      "label": "晴天コバルトブルー",
       "requiredLevel": 15,
-      "color": "#075985",
-      "overlayColor": "#BAE6FD"
+      "color": "#0369A1",
+      "overlayColor": "#38BDF8"
     },
     {
       "id": "violet_dusk",
-      "label": "宵闇すみれ",
+      "label": "宵闇ビビッド紫",
       "requiredLevel": 20,
-      "color": "#5B21B6",
-      "overlayColor": "#DDD6FE"
+      "color": "#6D28D9",
+      "overlayColor": "#C084FC"
     },
     {
       "id": "emerald_glow",
-      "label": "深翠エメラルド",
+      "label": "深翠ターコイズ",
       "requiredLevel": 30,
-      "color": "#065F46",
-      "overlayColor": "#6EE7B7"
+      "color": "#0F766E",
+      "overlayColor": "#2DD4BF"
     },
     {
       "id": "crimson_flare",
-      "label": "茜フレア",
+      "label": "情熱クリムゾン赤",
       "requiredLevel": 45,
-      "color": "#991B1B",
-      "overlayColor": "#FCA5A5"
+      "color": "#B91C1C",
+      "overlayColor": "#F87171"
     },
     {
       "id": "royal_gold",
-      "label": "黄金の梨王",
+      "label": "黄金の梨王ゴールド",
       "requiredLevel": 60,
-      "color": "#854D0E",
+      "color": "#92400E",
       "overlayColor": "#FACC15"
     }
   ],
@@ -190,80 +190,80 @@ export const LIVE_CONFIG = {
       "label": "シンプルベージュ枠",
       "requiredLevel": 1,
       "bg": "#FFFFFF",
-      "border": "#DCCAB0",
+      "border": "#C7B18E",
       "accent": "#5DA63E",
       "darkBg": "#26221D",
-      "darkBorder": "#685D4E"
+      "darkBorder": "#857764"
     },
     {
       "id": "mint_card",
       "label": "梨ミントカード",
       "requiredLevel": 3,
-      "bg": "#F2FAEE",
-      "border": "#85C850",
-      "accent": "#2E723C",
-      "darkBg": "#1A2B1F",
-      "darkBorder": "#65B741"
-    },
-    {
-      "id": "wood_ribbon",
-      "label": "木目リボン枠",
-      "requiredLevel": 6,
-      "bg": "#FBF5E8",
-      "border": "#B89768",
-      "accent": "#7C5832",
-      "darkBg": "#2D251B",
-      "darkBorder": "#C59F6B"
-    },
-    {
-      "id": "forest_stage",
-      "label": "深緑ステージ枠",
-      "requiredLevel": 12,
-      "bg": "#ECF7EE",
-      "border": "#1B4D2E",
-      "accent": "#1B4D2E",
-      "darkBg": "#152B1E",
+      "bg": "#DCF7E1",
+      "border": "#22C55E",
+      "accent": "#15803D",
+      "darkBg": "#123020",
       "darkBorder": "#4ADE80"
     },
     {
+      "id": "wood_ribbon",
+      "label": "木目キャラメル枠",
+      "requiredLevel": 6,
+      "bg": "#F4DFC2",
+      "border": "#B4763C",
+      "accent": "#7C4A1D",
+      "darkBg": "#362616",
+      "darkBorder": "#E2A668"
+    },
+    {
+      "id": "forest_stage",
+      "label": "深緑フォレスト枠",
+      "requiredLevel": 12,
+      "bg": "#C6EBCE",
+      "border": "#1B4D2E",
+      "accent": "#14532D",
+      "darkBg": "#0E2E1D",
+      "darkBorder": "#34D399"
+    },
+    {
       "id": "honey_ticket",
-      "label": "芳醇ハニーチケット",
+      "label": "芳醇ハニーオレンジ枠",
       "requiredLevel": 18,
-      "bg": "#FFFBEB",
-      "border": "#D97706",
-      "accent": "#B45309",
-      "darkBg": "#2E2514",
-      "darkBorder": "#F59E0B"
+      "bg": "#FFE7B8",
+      "border": "#EA580C",
+      "accent": "#C2410C",
+      "darkBg": "#3A230D",
+      "darkBorder": "#FB923C"
     },
     {
       "id": "sakura_letter",
-      "label": "春風レター枠",
+      "label": "春風さくらピンク枠",
       "requiredLevel": 25,
-      "bg": "#FFF5F7",
-      "border": "#F472B6",
-      "accent": "#DB2777",
-      "darkBg": "#311E27",
+      "bg": "#FFD9E8",
+      "border": "#EC4899",
+      "accent": "#BE185D",
+      "darkBg": "#3A1728",
       "darkBorder": "#F472B6"
     },
     {
       "id": "starlight_box",
-      "label": "星影シアター枠",
+      "label": "星影パープルシアター枠",
       "requiredLevel": 35,
-      "bg": "#F5F3FF",
-      "border": "#8B5CF6",
-      "accent": "#6D28D9",
-      "darkBg": "#231D36",
+      "bg": "#E3D9FF",
+      "border": "#7C3AED",
+      "accent": "#5B21B6",
+      "darkBg": "#261A45",
       "darkBorder": "#A78BFA"
     },
     {
       "id": "grand_gold",
       "label": "特等席ゴールド枠",
       "requiredLevel": 50,
-      "bg": "#FEFCE8",
+      "bg": "#FFF0A6",
       "border": "#CA8A04",
-      "accent": "#A16207",
-      "darkBg": "#2F2812",
-      "darkBorder": "#EAB308"
+      "accent": "#854D0E",
+      "darkBg": "#382C0B",
+      "darkBorder": "#FACC15"
     }
   ],
   "badges": [

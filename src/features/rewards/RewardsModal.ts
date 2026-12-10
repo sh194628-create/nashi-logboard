@@ -64,19 +64,20 @@ function renderRewardPreviewSwatch(item: RewardItem, locked: boolean): HTMLEleme
       box.classList.add('bg-beige-100');
       const sample = el('span', { className: 'text-sm font-black', text: '梨名' });
       if (item.isGradient && item.gradientCss) {
-        sample.style.backgroundImage = item.gradientCss;
-        sample.style.backgroundClip = 'text';
-        sample.style.setProperty('-webkit-background-clip', 'text');
-        sample.style.color = 'transparent';
+        sample.classList.add('styled-user-name--grad');
+        sample.style.setProperty('--ns-grad-light', item.gradientCss);
+        sample.style.setProperty('--ns-grad-dark', item.darkGradientCss || item.gradientCss);
       } else if (item.colorCss) {
-        sample.style.color = item.colorCss;
+        sample.classList.add('styled-user-name--solid');
+        sample.style.setProperty('--ns-color-light', item.colorCss);
+        sample.style.setProperty('--ns-color-dark', item.darkColorCss || item.colorCss);
       }
       box.appendChild(sample);
       break;
     }
     case 'sticky': {
       box.style.backgroundColor = item.bg || '#FFFDF5';
-      box.style.borderColor = item.border || '#E5D8BF';
+      box.style.border = `2.5px solid ${item.border || '#D8C7A8'}`;
       box.style.color = item.text || '#2D2820';
       box.textContent = 'メモ';
       break;
@@ -141,8 +142,16 @@ function renderRewardPreviewSwatch(item: RewardItem, locked: boolean): HTMLEleme
     }
     case 'portal_theme':
     default: {
-      box.classList.add('bg-nashi-100', 'text-nashi-800');
-      box.textContent = '🎨';
+      if (item.previewBg) {
+        box.style.background = item.previewBg;
+        box.style.color = item.previewAccent || '#FFFFFF';
+        box.style.borderColor = 'rgba(255,255,255,0.45)';
+        box.classList.add('text-lg', 'shadow-inner');
+        box.textContent = item.previewIcon || '🎨';
+      } else {
+        box.classList.add('bg-nashi-100', 'text-nashi-800');
+        box.textContent = '🎨';
+      }
       break;
     }
   }

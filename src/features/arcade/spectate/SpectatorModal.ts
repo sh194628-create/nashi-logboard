@@ -786,7 +786,7 @@ export function openArcadeSpectatorModal(params: {
 
   const dialog = el('div', {
     className:
-      'w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-4 sm:p-5 flex flex-col gap-3 my-auto text-[#EAF7EC]',
+      'dark-surface-ctx w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-4 sm:p-5 flex flex-col gap-3 my-auto text-[#EAF7EC]',
     children: [
       el('div', {
         className: 'flex items-center justify-between gap-2 flex-wrap',

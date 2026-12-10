@@ -131,7 +131,7 @@ export function renderModeSwitcherBar(params: {
             el('span', { className: 'hidden sm:inline truncate', text: m.label }),
             el('span', {
               className: active
-                ? 'hidden sm:inline text-[10px] font-bold text-nashi-100 truncate'
+                ? 'hidden sm:inline text-[10px] font-bold text-[#E8F8DC] truncate'
                 : 'hidden sm:inline text-[10px] font-bold text-beige-700 truncate',
               text: m.sub,
             }),

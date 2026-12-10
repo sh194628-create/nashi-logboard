@@ -82,12 +82,19 @@ export function renderStyledDisplayName(
   const styleItem = getRewardById(cosmetics?.nameStyleId);
   if (styleItem && styleItem.category === 'name_style') {
     if (styleItem.isGradient && styleItem.gradientCss) {
-      span.style.backgroundImage = styleItem.gradientCss;
-      span.style.backgroundClip = 'text';
-      span.style.setProperty('-webkit-background-clip', 'text');
-      span.style.color = 'transparent';
+      span.classList.add('styled-user-name--grad');
+      span.style.setProperty('--ns-grad-light', styleItem.gradientCss);
+      span.style.setProperty(
+        '--ns-grad-dark',
+        styleItem.darkGradientCss || styleItem.gradientCss,
+      );
     } else if (styleItem.colorCss) {
-      span.style.color = styleItem.colorCss;
+      span.classList.add('styled-user-name--solid');
+      span.style.setProperty('--ns-color-light', styleItem.colorCss);
+      span.style.setProperty(
+        '--ns-color-dark',
+        styleItem.darkColorCss || styleItem.colorCss,
+      );
     }
   }
 

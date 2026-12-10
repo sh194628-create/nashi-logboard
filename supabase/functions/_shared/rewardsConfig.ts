@@ -231,7 +231,7 @@ export const REWARDS_CONFIG: {
       "id": "cream",
       "label": "付箋：クリーム（初期）",
       "bg": "#FFFDF5",
-      "border": "#E5D8BF",
+      "border": "#D8C7A8",
       "text": "#2D2820",
       "styleClass": "sticky-cream",
       "pattern": "none"
@@ -255,9 +255,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "peach",
       "label": "付箋：ピーチ＆ラベンダー",
-      "bg": "#FCEAE4",
-      "border": "#EFC6B9",
-      "text": "#49312A",
+      "bg": "#FFD8CC",
+      "border": "#E88B72",
+      "text": "#4F1E12",
       "styleClass": "sticky-peach",
       "pattern": "none"
     },
@@ -278,9 +278,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "nashi_gold",
       "label": "付箋：梨ゴールド＆金枠セット",
-      "bg": "#FFF9E4",
-      "border": "#C8A24A",
-      "text": "#423310",
+      "bg": "#FFEFA8",
+      "border": "#C9931B",
+      "text": "#3F2B00",
       "styleClass": "sticky-nashi-gold",
       "pattern": "none"
     },
@@ -303,9 +303,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "matcha_milk",
       "label": "付箋：抹茶ミルク",
-      "bg": "#E6F2DF",
-      "border": "#9BC489",
-      "text": "#1A4328",
+      "bg": "#C6E3B5",
+      "border": "#608F49",
+      "text": "#153816",
       "styleClass": "sticky-custom",
       "pattern": "none"
     },
@@ -351,9 +351,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "grid_note",
       "label": "特殊付箋：方眼ノート紙",
-      "bg": "#FAFCFF",
-      "border": "#B6CCE4",
-      "text": "#22364A",
+      "bg": "#F5FAFF",
+      "border": "#6FA3D6",
+      "text": "#16324F",
       "styleClass": "sticky-grid-note",
       "pattern": "grid"
     },
@@ -364,8 +364,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_wood",
       "label": "アイコン枠：ナチュラル木枠",
-      "ringCss": "3px solid #A47551",
-      "shadowCss": "0 0 0 1px #5C3D24"
+      "ringCss": "3.5px solid #9A5B2C",
+      "shadowCss": "0 0 0 2px #4A2810"
     },
     {
       "track": "logboard",
@@ -387,9 +387,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "sky_sorbet",
       "label": "付箋：ソーダシャーベット",
-      "bg": "#E6F6FA",
-      "border": "#9ED4E3",
-      "text": "#1B424E",
+      "bg": "#C2EEFF",
+      "border": "#3AA6D4",
+      "text": "#0B354A",
       "styleClass": "sticky-custom",
       "pattern": "none"
     },
@@ -423,9 +423,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "kraft_paper",
       "label": "特殊付箋：ナチュラルクラフト紙",
-      "bg": "#E5CFAF",
-      "border": "#B8956A",
-      "text": "#382613",
+      "bg": "#DFBE92",
+      "border": "#9C7343",
+      "text": "#36210C",
       "styleClass": "sticky-kraft",
       "pattern": "kraft"
     },
@@ -461,8 +461,9 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_forest",
       "label": "ネーム装飾：深緑リーフ文字",
-      "colorCss": "#15803D",
-      "isGradient": false
+      "colorCss": "#146C34",
+      "isGradient": false,
+      "darkColorCss": "#4ADE80"
     },
     {
       "track": "logboard",
@@ -471,9 +472,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "sakura_mist",
       "label": "付箋：さくら霞",
-      "bg": "#FDF0F4",
-      "border": "#EAB8C7",
-      "text": "#4D2230",
+      "bg": "#FFD4E5",
+      "border": "#E0709B",
+      "text": "#52142D",
       "styleClass": "sticky-custom",
       "pattern": "dots"
     },
@@ -494,8 +495,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_leaf",
       "label": "アイコン枠：若葉グリーンの輪",
-      "ringCss": "3px solid #4ADE80",
-      "shadowCss": "0 0 8px rgba(74,222,128,0.45)"
+      "ringCss": "3.5px solid #22C55E",
+      "shadowCss": "0 0 10px rgba(34,197,94,0.6)"
     },
     {
       "track": "logboard",
@@ -517,9 +518,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "chalk_board",
       "label": "目玉付箋：黒板チョーク風",
-      "bg": "#1F3A2D",
-      "border": "#9C7A4C",
-      "text": "#F4F8F2",
+      "bg": "#183628",
+      "border": "#B8894F",
+      "text": "#F4FBF5",
       "styleClass": "sticky-chalk",
       "pattern": "chalk"
     },
@@ -570,9 +571,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "lined_memo",
       "label": "特殊付箋：大学ノート罫線",
-      "bg": "#FFFDF8",
-      "border": "#C4B89E",
-      "text": "#2B261E",
+      "bg": "#FFF9EC",
+      "border": "#B2A184",
+      "text": "#292218",
       "styleClass": "sticky-lined",
       "pattern": "lined"
     },
@@ -596,8 +597,9 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_berry",
       "label": "ネーム装飾：フランボワーズ文字",
-      "colorCss": "#BE185D",
-      "isGradient": false
+      "colorCss": "#B5175B",
+      "isGradient": false,
+      "darkColorCss": "#FB7185"
     },
     {
       "track": "logboard",
@@ -616,9 +618,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "lemon_tart",
       "label": "付箋：瀬戸内レモンタルト",
-      "bg": "#FFFBE0",
-      "border": "#E2CF6B",
-      "text": "#473D10",
+      "bg": "#FFF28A",
+      "border": "#D4B21E",
+      "text": "#3D3100",
       "styleClass": "sticky-custom",
       "pattern": "none"
     },
@@ -642,8 +644,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_bronze",
       "label": "アイコン枠：アンティークブロンズ",
-      "ringCss": "3px solid #CD7F32",
-      "shadowCss": "0 0 8px rgba(205,127,50,0.4)"
+      "ringCss": "3.5px solid #D97706",
+      "shadowCss": "0 0 10px rgba(217,119,6,0.55)"
     },
     {
       "track": "logboard",
@@ -664,9 +666,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "washi_indigo",
       "label": "特殊付箋：藍染め和紙",
-      "bg": "#EBF0F7",
-      "border": "#8CA3C4",
-      "text": "#1D2E47",
+      "bg": "#CCDDF5",
+      "border": "#4F74B3",
+      "text": "#13264A",
       "styleClass": "sticky-washi",
       "pattern": "kraft"
     },
@@ -705,7 +707,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_sunset_orchard",
       "label": "目玉Portalテーマ：梨農園サンセット",
-      "themeClass": "portal-theme-sunset"
+      "themeClass": "portal-theme-sunset",
+      "previewBg": "linear-gradient(135deg,#FFB88C,#DE6262)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🌇"
     },
     {
       "track": "logboard",
@@ -714,9 +719,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "washi_kinpaku",
       "label": "特殊付箋：金砂子和紙",
-      "bg": "#FAF2DF",
-      "border": "#CFA855",
-      "text": "#3F3011",
+      "bg": "#F7DF9C",
+      "border": "#C28E27",
+      "text": "#3D2905",
       "styleClass": "sticky-goldleaf",
       "pattern": "goldleaf"
     },
@@ -727,8 +732,9 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_amber",
       "label": "ネーム装飾：琥珀ゴールド文字",
-      "colorCss": "#B45309",
-      "isGradient": false
+      "colorCss": "#A14607",
+      "isGradient": false,
+      "darkColorCss": "#FBBF24"
     },
     {
       "track": "logboard",
@@ -773,9 +779,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "berry_macaron",
       "label": "付箋：ベリーマカロン",
-      "bg": "#F9E6F0",
-      "border": "#DA9EC0",
-      "text": "#4A1E37",
+      "bg": "#F8C4E0",
+      "border": "#C95495",
+      "text": "#4E1133",
       "styleClass": "sticky-custom",
       "pattern": "dots"
     },
@@ -786,8 +792,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_sakura",
       "label": "アイコン枠：桜ブロッサムリング",
-      "ringCss": "3px solid #F472B6",
-      "shadowCss": "0 0 10px rgba(244,114,182,0.5)"
+      "ringCss": "3.5px solid #F43F5E",
+      "shadowCss": "0 0 12px rgba(244,63,94,0.55)"
     },
     {
       "track": "logboard",
@@ -796,7 +802,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_matcha_modern",
       "label": "Portalテーマ：和モダン抹茶茶屋",
-      "themeClass": "portal-theme-matcha"
+      "themeClass": "portal-theme-matcha",
+      "previewBg": "linear-gradient(135deg,#88B04B,#2E6F40)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🍵"
     },
     {
       "track": "logboard",
@@ -833,9 +842,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_pear_grad",
       "label": "ネーム装飾：梨ライムグラデ",
-      "colorCss": "#2E723C",
+      "colorCss": "#166534",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#166534,#65A30D,#0D9488)"
+      "gradientCss": "linear-gradient(90deg,#15803D,#4D7C0F,#0F766E)",
+      "darkColorCss": "#86EFAC",
+      "darkGradientCss": "linear-gradient(90deg,#4ADE80,#BEF264,#2DD4BF)"
     },
     {
       "track": "logboard",
@@ -844,9 +855,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "cafe_mocha",
       "label": "付箋：カフェモカメモ",
-      "bg": "#EFE4D8",
-      "border": "#B6987D",
-      "text": "#362619",
+      "bg": "#DFC7B2",
+      "border": "#8F6A4E",
+      "text": "#331E10",
       "styleClass": "sticky-custom",
       "pattern": "lined"
     },
@@ -857,7 +868,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_sakura_terrace",
       "label": "Portalテーマ：春風さくらテラス",
-      "themeClass": "portal-theme-sakura"
+      "themeClass": "portal-theme-sakura",
+      "previewBg": "linear-gradient(135deg,#FFB7D5,#F472B6)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🌸"
     },
     {
       "track": "logboard",
@@ -891,8 +905,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_gold_pear",
       "label": "アイコン枠：幸水ゴールドリング",
-      "ringCss": "3px solid #EAB308",
-      "shadowCss": "0 0 12px rgba(234,179,8,0.55)"
+      "ringCss": "3.5px solid #EAB308",
+      "shadowCss": "0 0 12px rgba(234,179,8,0.65)"
     },
     {
       "track": "logboard",
@@ -901,9 +915,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "mint_choco",
       "label": "特殊付箋：チョコミントドット",
-      "bg": "#DFF7F0",
-      "border": "#6A4E3B",
-      "text": "#2E2018",
+      "bg": "#AEF2DE",
+      "border": "#5C3D2E",
+      "text": "#1A2E25",
       "styleClass": "sticky-custom",
       "pattern": "dots"
     },
@@ -929,7 +943,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_cafe_latte",
       "label": "Portalテーマ：木漏れ日カフェラテ",
-      "themeClass": "portal-theme-latte"
+      "themeClass": "portal-theme-latte",
+      "previewBg": "linear-gradient(135deg,#D6B08A,#8C5A32)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "☕"
     },
     {
       "track": "logboard",
@@ -938,9 +955,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "night_constellation",
       "label": "目玉付箋：夜空の星図",
-      "bg": "#131B36",
-      "border": "#6F86CC",
-      "text": "#EEF3FF",
+      "bg": "#131C42",
+      "border": "#7593EB",
+      "text": "#F0F4FF",
       "styleClass": "sticky-stars",
       "pattern": "stars"
     },
@@ -953,7 +970,9 @@ export const REWARDS_CONFIG: {
       "label": "ネーム装飾：黄昏グラデーション",
       "colorCss": "#9333EA",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#EA580C,#DB2777,#7C3AED)"
+      "gradientCss": "linear-gradient(90deg,#C2410C,#BE185D,#6D28D9)",
+      "darkColorCss": "#F472B6",
+      "darkGradientCss": "linear-gradient(90deg,#FB923C,#F472B6,#C084FC)"
     },
     {
       "track": "logboard",
@@ -988,7 +1007,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_ocean_breeze",
       "label": "Portalテーマ：潮風シーサイド",
-      "themeClass": "portal-theme-ocean"
+      "themeClass": "portal-theme-ocean",
+      "previewBg": "linear-gradient(135deg,#56CCF2,#2F80ED)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🌊"
     },
     {
       "track": "logboard",
@@ -1007,9 +1029,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "autumn_maple",
       "label": "付箋：秋色メープル",
-      "bg": "#FBE9DC",
-      "border": "#D9946C",
-      "text": "#4A2612",
+      "bg": "#FFD2B0",
+      "border": "#D96B2B",
+      "text": "#4D1F08",
       "styleClass": "sticky-custom",
       "pattern": "none"
     },
@@ -1020,8 +1042,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_starlight",
       "label": "アイコン枠：スターライトリング",
-      "ringCss": "3px solid #818CF8",
-      "shadowCss": "0 0 12px rgba(129,140,248,0.6)"
+      "ringCss": "3.5px solid #6366F1",
+      "shadowCss": "0 0 14px rgba(99,102,241,0.7)"
     },
     {
       "track": "logboard",
@@ -1030,7 +1052,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_autumn_harvest",
       "label": "Portalテーマ：実りの秋穫祭",
-      "themeClass": "portal-theme-autumn"
+      "themeClass": "portal-theme-autumn",
+      "previewBg": "linear-gradient(135deg,#F2994A,#C0392B)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🍁"
     },
     {
       "track": "logboard",
@@ -1052,9 +1077,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_aurora_grad",
       "label": "目玉ネーム装飾：極光オーロラ文字",
-      "colorCss": "#0284C7",
+      "colorCss": "#0369A1",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#10B981,#0EA5E9,#8B5CF6)"
+      "gradientCss": "linear-gradient(90deg,#047857,#0369A1,#6D28D9)",
+      "darkColorCss": "#38BDF8",
+      "darkGradientCss": "linear-gradient(90deg,#34D399,#38BDF8,#A78BFA)"
     },
     {
       "track": "logboard",
@@ -1076,9 +1103,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "emerald_glass",
       "label": "特殊付箋：翠玉ガラス紙",
-      "bg": "#E1F7EE",
-      "border": "#5AC49A",
-      "text": "#10402E",
+      "bg": "#B4F0D7",
+      "border": "#22A876",
+      "text": "#093B29",
       "styleClass": "sticky-custom",
       "pattern": "grid"
     },
@@ -1104,7 +1131,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_starry_planetarium",
       "label": "Portalテーマ：星空プラネタリウム",
-      "themeClass": "portal-theme-starry"
+      "themeClass": "portal-theme-starry",
+      "previewBg": "linear-gradient(135deg,#1E1B4B,#4338CA)",
+      "previewAccent": "#FEF08A",
+      "previewIcon": "🌌"
     },
     {
       "track": "logboard",
@@ -1113,9 +1143,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "pastel_holo",
       "label": "目玉付箋：プリズムホログラム",
-      "bg": "#F4EEFF",
-      "border": "#A78BFA",
-      "text": "#2D1B54",
+      "bg": "#E6D6FF",
+      "border": "#8B5CF6",
+      "text": "#2A1459",
       "styleClass": "sticky-holo",
       "pattern": "holo"
     },
@@ -1126,7 +1156,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_botanical_garden",
       "label": "Portalテーマ：秘密の温室庭園",
-      "themeClass": "portal-theme-botanical"
+      "themeClass": "portal-theme-botanical",
+      "previewBg": "linear-gradient(135deg,#34D399,#047857)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🌿"
     },
     {
       "track": "logboard",
@@ -1135,8 +1168,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_aurora",
       "label": "アイコン枠：オーロラヴェール枠",
-      "ringCss": "3px solid #2DD4BF",
-      "shadowCss": "0 0 14px rgba(45,212,191,0.65)",
+      "ringCss": "3.5px solid #14B8A6",
+      "shadowCss": "0 0 15px rgba(20,184,166,0.75)",
       "animated": true
     },
     {
@@ -1159,9 +1192,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_velvet_gold",
       "label": "ネーム装飾：ロイヤル金彩グラデ",
-      "colorCss": "#CA8A04",
+      "colorCss": "#854D0E",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#B45309,#EAB308,#D97706)"
+      "gradientCss": "linear-gradient(90deg,#92400E,#A16207,#B45309)",
+      "darkColorCss": "#FDE047",
+      "darkGradientCss": "linear-gradient(90deg,#FBBF24,#FEF08A,#F59E0B)"
     },
     {
       "track": "logboard",
@@ -1183,7 +1218,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_snow_crystal",
       "label": "Portalテーマ：白銀スノークリスタル",
-      "themeClass": "portal-theme-snow"
+      "themeClass": "portal-theme-snow",
+      "previewBg": "linear-gradient(135deg,#BAE6FD,#64748B)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "❄️"
     },
     {
       "track": "logboard",
@@ -1207,9 +1245,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "velvet_wine",
       "label": "特殊付箋：ベルベットワイン",
-      "bg": "#3B1624",
-      "border": "#D48A9E",
-      "text": "#FCEEF2",
+      "bg": "#451225",
+      "border": "#E57A9B",
+      "text": "#FFF0F5",
       "styleClass": "sticky-custom",
       "pattern": "stars"
     },
@@ -1220,7 +1258,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_lavender_night",
       "label": "Portalテーマ：ラベンダーナイト",
-      "themeClass": "portal-theme-lavender"
+      "themeClass": "portal-theme-lavender",
+      "previewBg": "linear-gradient(135deg,#A78BFA,#5B21B6)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🪻"
     },
     {
       "track": "logboard",
@@ -1229,7 +1270,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_antique_library",
       "label": "Portalテーマ：古典図書館",
-      "themeClass": "portal-theme-library"
+      "themeClass": "portal-theme-library",
+      "previewBg": "linear-gradient(135deg,#7C2D12,#B45309)",
+      "previewAccent": "#FEF3C7",
+      "previewIcon": "📚"
     },
     {
       "track": "logboard",
@@ -1251,8 +1295,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_royal_emerald",
       "label": "アイコン枠：ロイヤルエメラルド冠枠",
-      "ringCss": "3px solid #10B981",
-      "shadowCss": "0 0 16px rgba(16,185,129,0.75)",
+      "ringCss": "3.5px solid #059669",
+      "shadowCss": "0 0 16px rgba(5,150,105,0.8)",
       "crown": true
     },
     {
@@ -1262,9 +1306,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "cyber_terminal",
       "label": "特殊付箋：電脳ターミナル",
-      "bg": "#0C1A12",
-      "border": "#6EE787",
-      "text": "#C7F9CC",
+      "bg": "#091A11",
+      "border": "#4ADE80",
+      "text": "#C7FFD4",
       "styleClass": "sticky-custom",
       "pattern": "grid"
     },
@@ -1288,9 +1332,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_prism_mythic",
       "label": "目玉ネーム装飾：神話プリズム文字",
-      "colorCss": "#7C3AED",
+      "colorCss": "#6D28D9",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#EC4899,#F59E0B,#10B981,#3B82F6)"
+      "gradientCss": "linear-gradient(90deg,#BE185D,#B45309,#047857,#1D4ED8)",
+      "darkColorCss": "#E879F9",
+      "darkGradientCss": "linear-gradient(90deg,#F472B6,#FACC15,#34D399,#60A5FA)"
     },
     {
       "track": "logboard",
@@ -1314,7 +1360,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_aurora_sanctuary",
       "label": "Portalテーマ：極光サンクチュアリ",
-      "themeClass": "portal-theme-aurora"
+      "themeClass": "portal-theme-aurora",
+      "previewBg": "linear-gradient(135deg,#2DD4BF,#8B5CF6)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "✨"
     },
     {
       "track": "logboard",
@@ -1323,7 +1372,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_golden_harvest",
       "label": "Portalテーマ：黄金の豊穣梨園",
-      "themeClass": "portal-theme-goldharvest"
+      "themeClass": "portal-theme-goldharvest",
+      "previewBg": "linear-gradient(135deg,#FDE047,#D97706)",
+      "previewAccent": "#3B2500",
+      "previewIcon": "🍐"
     },
     {
       "track": "logboard",
@@ -1332,9 +1384,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "celestial_dawn",
       "label": "特殊付箋：暁のオーロラ紙",
-      "bg": "#FFF0F5",
+      "bg": "#FFDCEB",
       "border": "#F59E0B",
-      "text": "#3B1D36",
+      "text": "#471535",
       "styleClass": "sticky-holo",
       "pattern": "holo"
     },
@@ -1371,7 +1423,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_royal_palace",
       "label": "最高峰Portalテーマ：ロイヤル梨パレス",
-      "themeClass": "portal-theme-royal"
+      "themeClass": "portal-theme-royal",
+      "previewBg": "linear-gradient(135deg,#FACC15,#7E22CE)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "👑"
     },
     {
       "track": "logboard",
@@ -1380,9 +1435,9 @@ export const REWARDS_CONFIG: {
       "category": "sticky",
       "id": "imperial_nashi",
       "label": "最高峰付箋：黄金梨箔メモ",
-      "bg": "#FFF7D6",
-      "border": "#EAB308",
-      "text": "#3B2806",
+      "bg": "#FFE985",
+      "border": "#D99B00",
+      "text": "#382400",
       "styleClass": "sticky-goldleaf",
       "pattern": "goldleaf"
     },
@@ -1393,8 +1448,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_divine_crown",
       "label": "最高峰枠：梨神の王冠ゴールド枠",
-      "ringCss": "3px solid #FACC15",
-      "shadowCss": "0 0 18px rgba(250,204,21,0.85)",
+      "ringCss": "3.5px solid #FACC15",
+      "shadowCss": "0 0 18px rgba(250,204,21,0.9)",
       "crown": true,
       "animated": true
     },
@@ -1464,9 +1519,9 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_aonashi",
       "label": "目玉タマコロ：二十世紀・青梨ボール",
-      "coreColor": "#4ADE80",
-      "emissiveColor": "#065F46",
-      "wireColor": "#BBF7D0"
+      "coreColor": "#2DD4BF",
+      "emissiveColor": "#0F766E",
+      "wireColor": "#CCFBF1"
     },
     {
       "track": "arcade",
@@ -1524,7 +1579,7 @@ export const REWARDS_CONFIG: {
       "category": "nashipaku_skin",
       "id": "np_skin_sunglasses",
       "label": "目玉ナシパク：サングラス梨",
-      "bodyColor": "#84CC16",
+      "bodyColor": "#2DD4BF",
       "cheekColor": "#F97316",
       "accessory": "sunglasses"
     },
@@ -1547,7 +1602,7 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_berry",
       "label": "タマコロ：ネオンチェリー球",
-      "coreColor": "#FB7185",
+      "coreColor": "#F43F5E",
       "emissiveColor": "#881337",
       "wireColor": "#FFE4E6"
     },
@@ -1619,8 +1674,8 @@ export const REWARDS_CONFIG: {
       "category": "nashipaku_skin",
       "id": "np_skin_ribbon",
       "label": "ナシパク：いちごリボン梨",
-      "bodyColor": "#FDE047",
-      "cheekColor": "#F43F5E",
+      "bodyColor": "#FB7185",
+      "cheekColor": "#FFE4E6",
       "accessory": "ribbon"
     },
     {
@@ -1644,7 +1699,7 @@ export const REWARDS_CONFIG: {
       "id": "tk_skin_gold",
       "label": "目玉タマコロ：幸水ゴールドボール",
       "coreColor": "#FACC15",
-      "emissiveColor": "#713F12",
+      "emissiveColor": "#854D0E",
       "wireColor": "#FEF9C3"
     },
     {
@@ -1715,8 +1770,8 @@ export const REWARDS_CONFIG: {
       "category": "nashipaku_skin",
       "id": "np_skin_headband",
       "label": "ナシパク：熱血ハチマキ梨",
-      "bodyColor": "#BEF264",
-      "cheekColor": "#EF4444",
+      "bodyColor": "#FB923C",
+      "cheekColor": "#DC2626",
       "accessory": "headband"
     },
     {
@@ -1726,8 +1781,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_arc_neon_lime",
       "label": "アイコン枠：ゲーセンネオンライム",
-      "ringCss": "3px solid #84CC16",
-      "shadowCss": "0 0 10px rgba(132,204,22,0.65)"
+      "ringCss": "3.5px solid #84CC16",
+      "shadowCss": "0 0 12px rgba(132,204,22,0.75)"
     },
     {
       "track": "arcade",
@@ -1736,8 +1791,8 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_cyber_cyan",
       "label": "タマコロ：電脳サイバーシアン",
-      "coreColor": "#22D3EE",
-      "emissiveColor": "#164E63",
+      "coreColor": "#06B6D4",
+      "emissiveColor": "#155E75",
       "wireColor": "#CFFAFE"
     },
     {
@@ -1782,8 +1837,9 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_arc_cyber_lime",
       "label": "ネーム装飾：ネオンライム発光文字",
-      "colorCss": "#65A30D",
-      "isGradient": false
+      "colorCss": "#3F6212",
+      "isGradient": false,
+      "darkColorCss": "#A3E635"
     },
     {
       "track": "arcade",
@@ -1806,8 +1862,8 @@ export const REWARDS_CONFIG: {
       "category": "nashipaku_skin",
       "id": "np_skin_aonashi",
       "label": "ナシパク：クール青梨バイザー",
-      "bodyColor": "#34D399",
-      "cheekColor": "#38BDF8",
+      "bodyColor": "#38BDF8",
+      "cheekColor": "#0284C7",
       "accessory": "visor"
     },
     {
@@ -1830,7 +1886,7 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_amethyst",
       "label": "タマコロ：紫電アメジスト",
-      "coreColor": "#A855F7",
+      "coreColor": "#9333EA",
       "emissiveColor": "#4C1D95",
       "wireColor": "#F3E8FF"
     },
@@ -1854,8 +1910,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_arc_silver",
       "label": "アイコン枠：メタリックシルバー枠",
-      "ringCss": "3px solid #E2E8F0",
-      "shadowCss": "0 0 10px rgba(226,232,240,0.55)"
+      "ringCss": "3.5px solid #94A3B8",
+      "shadowCss": "0 0 0 2px #F8FAFC, 0 0 10px rgba(148,163,184,0.7)"
     },
     {
       "track": "arcade",
@@ -1876,7 +1932,7 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_crystal",
       "label": "目玉タマコロ：氷晶クリスタル球",
-      "coreColor": "#93C5FD",
+      "coreColor": "#60A5FA",
       "emissiveColor": "#1E3A8A",
       "wireColor": "#EFF6FF"
     },
@@ -1899,8 +1955,8 @@ export const REWARDS_CONFIG: {
       "category": "nashipaku_skin",
       "id": "np_skin_berry",
       "label": "ナシパク：ピーチネオン梨",
-      "bodyColor": "#F9A8D4",
-      "cheekColor": "#EC4899",
+      "bodyColor": "#F472B6",
+      "cheekColor": "#BE185D",
       "accessory": "ribbon"
     },
     {
@@ -1910,8 +1966,9 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_arc_laser_blue",
       "label": "ネーム装飾：レーザーブルー文字",
-      "colorCss": "#0284C7",
-      "isGradient": false
+      "colorCss": "#0369A1",
+      "isGradient": false,
+      "darkColorCss": "#38BDF8"
     },
     {
       "track": "arcade",
@@ -1970,8 +2027,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_arc_cyber_cyan",
       "label": "アイコン枠：サイバーレーザー枠",
-      "ringCss": "3px solid #06B6D4",
-      "shadowCss": "0 0 12px rgba(6,182,212,0.65)"
+      "ringCss": "3.5px solid #06B6D4",
+      "shadowCss": "0 0 14px rgba(6,182,212,0.75)"
     },
     {
       "track": "arcade",
@@ -1980,7 +2037,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_midnight_arcade",
       "label": "Portalテーマ：深夜のネオンゲーセン",
-      "themeClass": "portal-theme-arcade"
+      "themeClass": "portal-theme-arcade",
+      "previewBg": "linear-gradient(135deg,#052E16,#22C55E)",
+      "previewAccent": "#ECFCCB",
+      "previewIcon": "🕹️"
     },
     {
       "track": "arcade",
@@ -1990,7 +2050,7 @@ export const REWARDS_CONFIG: {
       "id": "np_skin_crown",
       "label": "目玉ナシパク：キング王冠梨",
       "bodyColor": "#FACC15",
-      "cheekColor": "#F59E0B",
+      "cheekColor": "#EA580C",
       "accessory": "crown"
     },
     {
@@ -2037,9 +2097,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_arc_arcade_grad",
       "label": "ネーム装飾：サイバーアーケードグラデ",
-      "colorCss": "#0EA5E9",
+      "colorCss": "#0F766E",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#22C55E,#06B6D4,#6366F1)"
+      "gradientCss": "linear-gradient(90deg,#15803D,#0E7490,#4338CA)",
+      "darkColorCss": "#22D3EE",
+      "darkGradientCss": "linear-gradient(90deg,#4ADE80,#22D3EE,#818CF8)"
     },
     {
       "track": "arcade",
@@ -2085,8 +2147,8 @@ export const REWARDS_CONFIG: {
       "category": "nashipaku_skin",
       "id": "np_skin_cyber",
       "label": "ナシパク：電脳メカ梨",
-      "bodyColor": "#38BDF8",
-      "cheekColor": "#A855F7",
+      "bodyColor": "#60A5FA",
+      "cheekColor": "#C084FC",
       "accessory": "visor"
     },
     {
@@ -2096,7 +2158,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_cyber_grid",
       "label": "Portalテーマ：電脳マトリックス空間",
-      "themeClass": "portal-theme-cyber"
+      "themeClass": "portal-theme-cyber",
+      "previewBg": "linear-gradient(135deg,#083344,#06B6D4)",
+      "previewAccent": "#CFFAFE",
+      "previewIcon": "💠"
     },
     {
       "track": "arcade",
@@ -2105,7 +2170,7 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_magma",
       "label": "目玉タマコロ：溶岩マグマフレア",
-      "coreColor": "#F97316",
+      "coreColor": "#FF5A1F",
       "emissiveColor": "#7C2D12",
       "wireColor": "#FEF08A"
     },
@@ -2142,8 +2207,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_arc_magenta",
       "label": "アイコン枠：ネオンマゼンタ枠",
-      "ringCss": "3px solid #EC4899",
-      "shadowCss": "0 0 14px rgba(236,72,153,0.7)",
+      "ringCss": "3.5px solid #D946EF",
+      "shadowCss": "0 0 15px rgba(217,70,239,0.75)",
       "animated": true
     },
     {
@@ -2163,9 +2228,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_arc_flame_grad",
       "label": "ネーム装飾：バーニングフレア文字",
-      "colorCss": "#EA580C",
+      "colorCss": "#B91C1C",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#EF4444,#F97316,#EAB308)"
+      "gradientCss": "linear-gradient(90deg,#B91C1C,#C2410C,#A16207)",
+      "darkColorCss": "#FB923C",
+      "darkGradientCss": "linear-gradient(90deg,#F87171,#FB923C,#FDE047)"
     },
     {
       "track": "arcade",
@@ -2174,7 +2241,7 @@ export const REWARDS_CONFIG: {
       "category": "nashipaku_skin",
       "id": "np_skin_angel",
       "label": "ナシパク：エンジェルリング梨",
-      "bodyColor": "#FEF9C3",
+      "bodyColor": "#FFFBEB",
       "cheekColor": "#FDA4AF",
       "accessory": "halo"
     },
@@ -2198,9 +2265,9 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_stealth",
       "label": "タマコロ：黒曜ステルスライム",
-      "coreColor": "#1F2937",
+      "coreColor": "#111827",
       "emissiveColor": "#052E16",
-      "wireColor": "#84CC16"
+      "wireColor": "#A3E635"
     },
     {
       "track": "arcade",
@@ -2249,7 +2316,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_retro_synth",
       "label": "Portalテーマ：レトロシンセウェーブ",
-      "themeClass": "portal-theme-synth"
+      "themeClass": "portal-theme-synth",
+      "previewBg": "linear-gradient(135deg,#831843,#F97316)",
+      "previewAccent": "#FEF08A",
+      "previewIcon": "🌆"
     },
     {
       "track": "arcade",
@@ -2258,8 +2328,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_arc_plasma",
       "label": "アイコン枠：プラズマサンダー枠",
-      "ringCss": "3px solid #A855F7",
-      "shadowCss": "0 0 16px rgba(168,85,247,0.75)",
+      "ringCss": "3.5px solid #8B5CF6",
+      "shadowCss": "0 0 16px rgba(139,92,246,0.8)",
       "animated": true
     },
     {
@@ -2282,8 +2352,8 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_galaxy",
       "label": "目玉タマコロ：ギャラクシー星雲球",
-      "coreColor": "#6366F1",
-      "emissiveColor": "#312E81",
+      "coreColor": "#4F46E5",
+      "emissiveColor": "#1E1B4B",
       "wireColor": "#F5D0FE"
     },
     {
@@ -2303,9 +2373,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_arc_galaxy_grad",
       "label": "ネーム装飾：ギャラクシーネオン文字",
-      "colorCss": "#8B5CF6",
+      "colorCss": "#5B21B6",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#38BDF8,#818CF8,#E879F9)"
+      "gradientCss": "linear-gradient(90deg,#0369A1,#4F46E5,#A21CAF)",
+      "darkColorCss": "#C084FC",
+      "darkGradientCss": "linear-gradient(90deg,#38BDF8,#818CF8,#F0ABFC)"
     },
     {
       "track": "arcade",
@@ -2352,7 +2424,10 @@ export const REWARDS_CONFIG: {
       "category": "portal_theme",
       "id": "pt_champion_arena",
       "label": "Portalテーマ：チャンピオンズアリーナ",
-      "themeClass": "portal-theme-arena"
+      "themeClass": "portal-theme-arena",
+      "previewBg": "linear-gradient(135deg,#7F1D1D,#FACC15)",
+      "previewAccent": "#FFFFFF",
+      "previewIcon": "🏆"
     },
     {
       "track": "arcade",
@@ -2398,8 +2473,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_arc_platinum",
       "label": "アイコン枠：プラチナチャンピオン枠",
-      "ringCss": "3px solid #38BDF8",
-      "shadowCss": "0 0 18px rgba(56,189,248,0.8)",
+      "ringCss": "3.5px solid #0EA5E9",
+      "shadowCss": "0 0 18px rgba(14,165,233,0.85)",
       "crown": true
     },
     {
@@ -2419,9 +2494,11 @@ export const REWARDS_CONFIG: {
       "category": "name_style",
       "id": "ns_arc_champion_gold",
       "label": "ネーム装飾：王者シャイニングゴールド",
-      "colorCss": "#CA8A04",
+      "colorCss": "#92400E",
       "isGradient": true,
-      "gradientCss": "linear-gradient(90deg,#F59E0B,#FACC15,#EA580C)"
+      "gradientCss": "linear-gradient(90deg,#B45309,#A16207,#C2410C)",
+      "darkColorCss": "#FACC15",
+      "darkGradientCss": "linear-gradient(90deg,#FDE047,#FACC15,#FB923C)"
     },
     {
       "track": "arcade",
@@ -2481,8 +2558,8 @@ export const REWARDS_CONFIG: {
       "category": "tamakoro_skin",
       "id": "tk_skin_solar",
       "label": "タマコロ：サンバースト太陽球",
-      "coreColor": "#FDE047",
-      "emissiveColor": "#B45309",
+      "coreColor": "#FEF08A",
+      "emissiveColor": "#D97706",
       "wireColor": "#FFFFFF"
     },
     {
@@ -2505,8 +2582,8 @@ export const REWARDS_CONFIG: {
       "category": "avatar_frame",
       "id": "af_arc_grand_neon",
       "label": "最高峰枠：グランドネオン王冠枠",
-      "ringCss": "3px solid #A3E635",
-      "shadowCss": "0 0 20px rgba(163,230,53,0.9)",
+      "ringCss": "3.5px solid #A3E635",
+      "shadowCss": "0 0 20px rgba(163,230,53,0.95)",
       "crown": true,
       "animated": true
     },

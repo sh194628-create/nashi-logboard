@@ -40,10 +40,15 @@ export interface RewardItem {
   crown?: boolean;
   // ネーム装飾
   colorCss?: string;
+  darkColorCss?: string;
   isGradient?: boolean;
   gradientCss?: string;
+  darkGradientCss?: string;
   // ポータルテーマ
   themeClass?: string;
+  previewBg?: string;
+  previewAccent?: string;
+  previewIcon?: string;
   // 付箋・写真枠・ペン
   styleClass?: string;
   pattern?: string;
