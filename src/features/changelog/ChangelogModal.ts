@@ -23,6 +23,25 @@ function getBadgeStyle(category: string): string {
   }
 }
 
+const SYSTEM_TAB_ORDER = ['梨Portal', '梨LogBoard', '梨Arcade', '梨Live', '共通'] as const;
+
+function getSystemTabIcon(systemName: string): string {
+  switch (systemName) {
+    case '梨Portal':
+      return '🍐';
+    case '梨LogBoard':
+      return '📌';
+    case '梨Arcade':
+      return '🕹️';
+    case '梨Live':
+      return '📺';
+    case '共通':
+      return '🌐';
+    default:
+      return '🏷️';
+  }
+}
+
 function getSystemBadgeStyle(systemName: string): string {
   switch (systemName) {
     case '梨Portal':
@@ -128,39 +147,115 @@ export async function openChangelogModal(
     }
 
     const renderEntryCard = (entry: (typeof res.changelogs)[number]): HTMLElement => {
-      const ul = el('ul', { className: 'mt-2.5 flex flex-col gap-2' });
       const items = Array.isArray(entry.items) ? entry.items : [];
-      for (const item of items) {
-        const category = String(item?.category ?? '更新');
-        const systemLabel =
-          typeof item?.system === 'string' ? item.system.trim() : '';
-        const text = String(item?.text ?? '');
 
-        ul.appendChild(
-          el('li', {
-            className:
-              'flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-2 text-xs sm:text-sm text-beige-900 leading-relaxed',
-            children: [
-              el('span', {
-                className: 'shrink-0 sm:mt-0.5 inline-flex items-center gap-1 flex-wrap',
-                children: [
-                  systemLabel
-                    ? el('span', {
-                        className: `rounded-md border px-1.5 py-0.5 text-[10px] font-black whitespace-nowrap ${getSystemBadgeStyle(systemLabel)}`,
-                        text: systemLabel,
-                      })
-                    : null,
-                  el('span', {
-                    className: `rounded-full border px-2 py-0.5 text-[10px] font-black whitespace-nowrap ${getBadgeStyle(category)}`,
-                    text: category,
-                  }),
-                ],
-              }),
-              el('span', { className: 'break-words min-w-0', text }),
-            ],
-          }),
-        );
+      // バージョン内に存在するシステム種別を集計（梨Portal / 梨LogBoard / 梨Arcade / 梨Live / 共通 の順に整列）
+      const systemCounts = new Map<string, number>();
+      let hasAnySystemTag = false;
+      for (const item of items) {
+        const rawSys = typeof item?.system === 'string' ? item.system.trim() : '';
+        if (rawSys) hasAnySystemTag = true;
+        const key = rawSys || '共通';
+        systemCounts.set(key, (systemCounts.get(key) ?? 0) + 1);
       }
+
+      const orderedSystems: string[] = [];
+      for (const known of SYSTEM_TAB_ORDER) {
+        if (systemCounts.has(known)) orderedSystems.push(known);
+      }
+      for (const k of systemCounts.keys()) {
+        if (!orderedSystems.includes(k)) orderedSystems.push(k);
+      }
+
+      const showTabs = hasAnySystemTag && orderedSystems.length >= 2;
+      let activeSystem: string = 'all';
+
+      const tabsWrap = el('div', {
+        className: 'mt-2.5 flex items-center gap-1.5 flex-wrap',
+      });
+      const ul = el('ul', { className: 'mt-2.5 flex flex-col gap-2' });
+
+      const renderCardContent = () => {
+        if (showTabs) {
+          clearChildren(tabsWrap);
+          const tabDefs: Array<{ id: string; label: string; count: number }> = [
+            { id: 'all', label: 'すべて', count: items.length },
+            ...orderedSystems.map((sys) => ({
+              id: sys,
+              label: `${getSystemTabIcon(sys)} ${sys}`,
+              count: systemCounts.get(sys) ?? 0,
+            })),
+          ];
+
+          for (const td of tabDefs) {
+            const isActive = activeSystem === td.id;
+            const tabBtn = el('button', {
+              className: isActive
+                ? 'inline-flex items-center gap-1 rounded-xl bg-nashi-700 text-white border border-nashi-700 px-2.5 py-1 text-[11px] font-black shadow-xs transition'
+                : 'inline-flex items-center gap-1 rounded-xl bg-beige-150 hover:bg-beige-200 text-beige-800 border border-beige-300 px-2.5 py-1 text-[11px] font-bold transition',
+              attrs: { type: 'button', 'aria-pressed': isActive ? 'true' : 'false' },
+              children: [
+                el('span', { text: td.label }),
+                el('span', {
+                  className: isActive
+                    ? 'rounded-full bg-white/25 px-1.5 py-0.2 text-[10px] font-black tabular-nums'
+                    : 'rounded-full bg-beige-200 text-beige-700 px-1.5 py-0.2 text-[10px] font-bold tabular-nums',
+                  text: String(td.count),
+                }),
+              ],
+            });
+            tabBtn.addEventListener('click', () => {
+              if (activeSystem === td.id) return;
+              activeSystem = td.id;
+              renderCardContent();
+            });
+            tabsWrap.appendChild(tabBtn);
+          }
+        }
+
+        clearChildren(ul);
+        const visibleItems =
+          activeSystem === 'all'
+            ? items
+            : items.filter((item) => {
+                const rawSys = typeof item?.system === 'string' ? item.system.trim() : '';
+                return (rawSys || '共通') === activeSystem;
+              });
+
+        for (const item of visibleItems) {
+          const category = String(item?.category ?? '更新');
+          const systemLabel =
+            typeof item?.system === 'string' ? item.system.trim() : '';
+          const text = String(item?.text ?? '');
+
+          ul.appendChild(
+            el('li', {
+              className:
+                'flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-2 text-xs sm:text-sm text-beige-900 leading-relaxed',
+              children: [
+                el('span', {
+                  className: 'shrink-0 sm:mt-0.5 inline-flex items-center gap-1 flex-wrap',
+                  children: [
+                    activeSystem === 'all' && systemLabel
+                      ? el('span', {
+                          className: `rounded-md border px-1.5 py-0.5 text-[10px] font-black whitespace-nowrap ${getSystemBadgeStyle(systemLabel)}`,
+                          text: systemLabel,
+                        })
+                      : null,
+                    el('span', {
+                      className: `rounded-full border px-2 py-0.5 text-[10px] font-black whitespace-nowrap ${getBadgeStyle(category)}`,
+                      text: category,
+                    }),
+                  ],
+                }),
+                el('span', { className: 'break-words min-w-0', text }),
+              ],
+            }),
+          );
+        }
+      };
+
+      renderCardContent();
 
       return el('article', {
         className: 'rounded-2xl bg-white border border-beige-300 p-3.5 sm:p-4 shadow-sm',
@@ -188,6 +283,7 @@ export async function openChangelogModal(
               }),
             ],
           }),
+          showTabs ? tabsWrap : null,
           ul,
         ],
       });
