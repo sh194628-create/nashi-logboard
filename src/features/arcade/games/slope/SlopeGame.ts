@@ -1348,15 +1348,23 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       return;
     }
 
-    // 節約ルール2: 自己ベスト未更新（同距離の最速タイム更新もなし）かつ 本日のArcade XP上限に到達済み かつ ギミック実績条件も未該当時のみスキップ
+    // 節約ルール2: 自己ベスト未更新（同距離の最速タイム更新もなし）かつ 本日のArcade XP上限に到達済み かつ 特殊実績条件も未該当時のみスキップ
     const prevBestDuration = bestDurations[submittedMode];
     const isFasterTie =
       finalScore === modeBest &&
       modeBest > 0 &&
       (prevBestDuration <= 0 || finalDurationMs < prevBestDuration);
     const mayUnlockGimmick =
-      submittedMode === 'assist' && runShieldsBlocked >= 1 && runIceUsed >= 1;
-    if (finalScore <= modeBest && !isFasterTie && dailyXpEarned >= dailyXpLimit && !mayUnlockGimmick) {
+      submittedMode === 'assist' && runShieldsBlocked >= 10 && runIceUsed >= 10;
+    const mayUnlockSpeedrun =
+      submittedMode === 'normal' && finalScore >= 2000 && finalDurationMs <= 57000;
+    if (
+      finalScore <= modeBest &&
+      !isFasterTie &&
+      dailyXpEarned >= dailyXpLimit &&
+      !mayUnlockGimmick &&
+      !mayUnlockSpeedrun
+    ) {
       clearChildren(statusBox);
       statusBox.appendChild(
         el('p', {

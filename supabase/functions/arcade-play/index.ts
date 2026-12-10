@@ -176,10 +176,10 @@ Deno.serve(async (req: Request) => {
       const extraAchievementIds: string[] = [];
       if (
         effectiveGameId === 'slope_nashi_assist' &&
-        (checked.safeMeta.shieldsBlocked ?? 0) >= 1 &&
-        (checked.safeMeta.iceUsed ?? 0) >= 1
+        (checked.safeMeta.shieldsBlocked ?? 0) >= 10 &&
+        (checked.safeMeta.iceUsed ?? 0) >= 10
       ) {
-        extraAchievementIds.push('slope_ast_gimmick');
+        extraAchievementIds.push('slope_ast_gimmick_10');
       }
 
       const { data: achRes } = await admin.rpc('sync_user_arcade_achievements', {
