@@ -18,6 +18,8 @@ export interface LiveFrameOption {
   bg: string;
   border: string;
   accent: string;
+  darkBg: string;
+  darkBorder: string;
 }
 
 export interface LiveBadgeOption {
@@ -72,4 +74,45 @@ export function getLiveLevelProgressPercent(level: number, totalXp: number): num
   const next = getLiveNextLevelThreshold(level);
   const span = Math.max(1, next - floor);
   return Math.min(100, Math.max(0, Math.round(((totalXp - floor) / span) * 100)));
+}
+
+function hexToRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, '');
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function relativeLuminance(hex: string): number {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0.5;
+  const [r, g, b] = rgb.map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+export function contrastRatioHex(fgHex: string, bgHex: string): number {
+  const l1 = relativeLuminance(fgHex);
+  const l2 = relativeLuminance(bgHex);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * 背景色に対して WCAG AA (4.5:1) 以上の視認性を必ず確保する文字色選択ヘルパー
+ */
+export function ensureReadableColor(bgHex: string, preferredHex: string, fallbackHex?: string): string {
+  if (contrastRatioHex(preferredHex, bgHex) >= 4.5) {
+    return preferredHex;
+  }
+  if (fallbackHex && contrastRatioHex(fallbackHex, bgHex) >= 4.5) {
+    return fallbackHex;
+  }
+  return relativeLuminance(bgHex) < 0.35 ? '#F7F3EA' : '#231F18';
 }

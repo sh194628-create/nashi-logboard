@@ -11,7 +11,7 @@ import {
   type LiveCommentItem,
   type LiveStatusInfo,
 } from '../../../api/liveApi';
-import { LIVE_CONFIG } from '../../../config/liveConfig';
+import { ensureReadableColor, LIVE_CONFIG } from '../../../config/liveConfig';
 import { clearChildren, el } from '../../../utils/dom';
 import {
   DEFAULT_LIVE_OVERLAY_LAYOUT,
@@ -162,7 +162,7 @@ export function mountLiveOverlayScreen(
       const nameEl = el('span', {
         text: c.author_name,
       });
-      nameEl.style.color = colorOpt?.overlayColor ?? '#FBF7EE';
+      nameEl.style.color = ensureReadableColor('#14120F', colorOpt?.overlayColor ?? '#FBF7EE');
 
       const card = el('div', {
         className: 'obs-live-card',

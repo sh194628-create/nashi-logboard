@@ -14,6 +14,7 @@ import {
 } from '../../api/liveApi';
 import { ENV } from '../../config/env';
 import {
+  ensureReadableColor,
   getLiveLevelProgressPercent,
   getLiveNextLevelThreshold,
   LIVE_CONFIG,
@@ -152,38 +153,52 @@ export function mountLiveScreen(
   };
 
   const renderSingleCommentCard = (c: LiveCommentItem): HTMLElement => {
+    const isDark = getTheme() === 'dark';
+
     if (c.comment_type === 'celebration') {
-      return el('div', {
-        className:
-          'rounded-2xl border-2 border-amber-400 bg-gradient-to-r from-amber-100/90 via-beige-50 to-nashi-100/90 px-4 py-3 shadow-sm flex items-center justify-between gap-2',
+      const box = el('div', {
+        className: 'rounded-2xl border-2 px-4 py-3 shadow-sm flex items-center justify-between gap-2',
         children: [
           el('p', {
-            className: 'text-xs sm:text-sm font-black text-beige-900 leading-relaxed',
+            className: 'text-xs sm:text-sm font-black leading-relaxed',
             text: c.body_text,
           }),
           el('span', {
-            className: 'text-[10px] font-bold text-beige-700 shrink-0',
+            className: 'text-[10px] font-bold shrink-0',
             text: formatRelativeTime(c.created_at),
           }),
         ],
       });
+      box.style.background = isDark
+        ? 'linear-gradient(90deg, #3D2E12 0%, #24201B 50%, #193120 100%)'
+        : 'linear-gradient(90deg, #FEF3C7 0%, #FBF7EE 50%, #E2F3DA 100%)';
+      box.style.borderColor = isDark ? '#F59E0B' : '#FBBF24';
+      box.style.color = isDark ? '#FEF3C7' : '#2D2820';
+      const tsEl = box.lastElementChild as HTMLElement | null;
+      if (tsEl) tsEl.style.color = isDark ? '#D6CBB8' : '#655A49';
+      return box;
     }
 
     if (c.comment_type === 'logboard_action') {
-      return el('div', {
-        className:
-          'rounded-2xl border border-nashi-400 bg-nashi-50 px-3.5 py-2.5 flex items-center justify-between gap-2',
+      const box = el('div', {
+        className: 'rounded-2xl border px-3.5 py-2.5 flex items-center justify-between gap-2',
         children: [
           el('p', {
-            className: 'text-xs font-black text-nashi-800 leading-relaxed',
+            className: 'text-xs font-black leading-relaxed',
             text: c.body_text,
           }),
           el('span', {
-            className: 'text-[10px] font-bold text-beige-700 shrink-0',
+            className: 'text-[10px] font-bold shrink-0',
             text: formatRelativeTime(c.created_at),
           }),
         ],
       });
+      box.style.backgroundColor = isDark ? '#1A2F20' : '#F2FAEE';
+      box.style.borderColor = isDark ? '#4B9A4A' : '#85C850';
+      box.style.color = isDark ? '#D9F99D' : '#123820';
+      const tsEl = box.lastElementChild as HTMLElement | null;
+      if (tsEl) tsEl.style.color = isDark ? '#B7D4B2' : '#4E654D';
+      return box;
     }
 
     const style = c.style_snapshot ?? {};
@@ -194,11 +209,22 @@ export function mountLiveScreen(
     const badgeOpt =
       LIVE_CONFIG.badges.find((bd) => bd.id === style.badgeId) ?? LIVE_CONFIG.badges[0];
 
+    const cardBg = isDark ? frameOpt.darkBg : frameOpt.bg;
+    const cardBorder = isDark ? frameOpt.darkBorder : frameOpt.border;
+    const bodyTextColor = ensureReadableColor(cardBg, isDark ? '#F7F3EA' : '#231F18');
+    const subTextColor = ensureReadableColor(cardBg, isDark ? '#C9BFA9' : '#5E5344');
+    const levelTextColor = ensureReadableColor(cardBg, isDark ? '#9CE27B' : '#1E5B32');
+    const readableNameColor = ensureReadableColor(
+      cardBg,
+      isDark ? colorOpt.overlayColor : colorOpt.color,
+      isDark ? colorOpt.color : colorOpt.overlayColor,
+    );
+
     const nameSpan = el('span', {
       className: 'text-xs sm:text-sm font-black truncate',
       text: c.author_name,
     });
-    nameSpan.style.color = colorOpt.color;
+    nameSpan.style.color = readableNameColor;
 
     const liveBadgePill =
       badgeOpt && badgeOpt.symbol
@@ -209,10 +235,40 @@ export function mountLiveScreen(
           })
         : null;
     if (liveBadgePill) {
-      liveBadgePill.style.backgroundColor = '#E2F3DA';
-      liveBadgePill.style.border = `1px solid ${frameOpt.accent}`;
-      liveBadgePill.style.color = '#123820';
+      liveBadgePill.style.backgroundColor = isDark ? '#203827' : '#E2F3DA';
+      liveBadgePill.style.border = `1px solid ${isDark ? frameOpt.darkBorder : frameOpt.accent}`;
+      liveBadgePill.style.color = isDark ? '#D6F5C9' : '#123820';
     }
+
+    const levelSpan = el('span', {
+      className: 'text-[10px] font-bold',
+      text: `Live Lv.${c.author_live_level}`,
+    });
+    levelSpan.style.color = levelTextColor;
+
+    const discordBadge =
+      c.source === 'discord'
+        ? el('span', {
+            className: 'rounded px-1.5 py-0.2 text-[9px] font-black',
+            text: 'Discord連携',
+          })
+        : null;
+    if (discordBadge) {
+      discordBadge.style.backgroundColor = isDark ? '#3A342B' : '#ECE0C8';
+      discordBadge.style.color = isDark ? '#EFE7D8' : '#494034';
+    }
+
+    const timeSpan = el('span', {
+      className: 'text-[10px] font-bold shrink-0',
+      text: formatRelativeTime(c.created_at),
+    });
+    timeSpan.style.color = subTextColor;
+
+    const bodyP = el('p', {
+      className: 'text-sm font-bold whitespace-pre-wrap break-words leading-relaxed',
+      text: c.body_text,
+    });
+    bodyP.style.color = bodyTextColor;
 
     const cosmeticsTitle = renderUserTitleBadge(c.meta?.cosmetics, true);
 
@@ -233,40 +289,19 @@ export function mountLiveScreen(
               children: [
                 el('div', {
                   className: 'flex items-center gap-1.5 min-w-0 flex-wrap',
-                  children: [
-                    liveBadgePill,
-                    nameSpan,
-                    cosmeticsTitle,
-                    el('span', {
-                      className: 'text-[10px] font-bold text-nashi-600',
-                      text: `Live Lv.${c.author_live_level}`,
-                    }),
-                    c.source === 'discord'
-                      ? el('span', {
-                          className:
-                            'rounded bg-beige-200 px-1.5 py-0.2 text-[9px] font-black text-beige-800',
-                          text: 'Discord連携',
-                        })
-                      : null,
-                  ],
+                  children: [liveBadgePill, nameSpan, cosmeticsTitle, levelSpan, discordBadge],
                 }),
-                el('span', {
-                  className: 'text-[10px] font-bold text-beige-700 shrink-0',
-                  text: formatRelativeTime(c.created_at),
-                }),
+                timeSpan,
               ],
             }),
-            el('p', {
-              className: 'text-sm font-bold text-beige-900 whitespace-pre-wrap break-words leading-relaxed',
-              text: c.body_text,
-            }),
+            bodyP,
           ],
         }),
       ],
     });
 
-    card.style.backgroundColor = frameOpt.bg;
-    card.style.border = `2px solid ${frameOpt.border}`;
+    card.style.backgroundColor = cardBg;
+    card.style.border = `2px solid ${cardBorder}`;
     return card;
   };
 

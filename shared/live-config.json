@@ -32,14 +32,14 @@
     { "id": "royal_gold", "label": "黄金の梨王", "requiredLevel": 60, "color": "#854D0E", "overlayColor": "#FACC15" }
   ],
   "frames": [
-    { "id": "standard", "label": "シンプルベージュ枠", "requiredLevel": 1, "bg": "#FFFFFF", "border": "#DCCAB0", "accent": "#5DA63E" },
-    { "id": "mint_card", "label": "梨ミントカード", "requiredLevel": 3, "bg": "#F2FAEE", "border": "#85C850", "accent": "#2E723C" },
-    { "id": "wood_ribbon", "label": "木目リボン枠", "requiredLevel": 6, "bg": "#FBF5E8", "border": "#B89768", "accent": "#7C5832" },
-    { "id": "forest_stage", "label": "深緑ステージ枠", "requiredLevel": 12, "bg": "#ECF7EE", "border": "#1B4D2E", "accent": "#1B4D2E" },
-    { "id": "honey_ticket", "label": "芳醇ハニーチケット", "requiredLevel": 18, "bg": "#FFFBEB", "border": "#D97706", "accent": "#B45309" },
-    { "id": "sakura_letter", "label": "春風レター枠", "requiredLevel": 25, "bg": "#FFF5F7", "border": "#F472B6", "accent": "#DB2777" },
-    { "id": "starlight_box", "label": "星影シアター枠", "requiredLevel": 35, "bg": "#F5F3FF", "border": "#8B5CF6", "accent": "#6D28D9" },
-    { "id": "grand_gold", "label": "特等席ゴールド枠", "requiredLevel": 50, "bg": "#FEFCE8", "border": "#CA8A04", "accent": "#A16207" }
+    { "id": "standard", "label": "シンプルベージュ枠", "requiredLevel": 1, "bg": "#FFFFFF", "border": "#DCCAB0", "accent": "#5DA63E", "darkBg": "#26221D", "darkBorder": "#685D4E" },
+    { "id": "mint_card", "label": "梨ミントカード", "requiredLevel": 3, "bg": "#F2FAEE", "border": "#85C850", "accent": "#2E723C", "darkBg": "#1A2B1F", "darkBorder": "#65B741" },
+    { "id": "wood_ribbon", "label": "木目リボン枠", "requiredLevel": 6, "bg": "#FBF5E8", "border": "#B89768", "accent": "#7C5832", "darkBg": "#2D251B", "darkBorder": "#C59F6B" },
+    { "id": "forest_stage", "label": "深緑ステージ枠", "requiredLevel": 12, "bg": "#ECF7EE", "border": "#1B4D2E", "accent": "#1B4D2E", "darkBg": "#152B1E", "darkBorder": "#4ADE80" },
+    { "id": "honey_ticket", "label": "芳醇ハニーチケット", "requiredLevel": 18, "bg": "#FFFBEB", "border": "#D97706", "accent": "#B45309", "darkBg": "#2E2514", "darkBorder": "#F59E0B" },
+    { "id": "sakura_letter", "label": "春風レター枠", "requiredLevel": 25, "bg": "#FFF5F7", "border": "#F472B6", "accent": "#DB2777", "darkBg": "#311E27", "darkBorder": "#F472B6" },
+    { "id": "starlight_box", "label": "星影シアター枠", "requiredLevel": 35, "bg": "#F5F3FF", "border": "#8B5CF6", "accent": "#6D28D9", "darkBg": "#231D36", "darkBorder": "#A78BFA" },
+    { "id": "grand_gold", "label": "特等席ゴールド枠", "requiredLevel": 50, "bg": "#FEFCE8", "border": "#CA8A04", "accent": "#A16207", "darkBg": "#2F2812", "darkBorder": "#EAB308" }
   ],
   "badges": [
     { "id": "none", "label": "バッジなし", "requiredLevel": 1, "symbol": "", "tag": "" },

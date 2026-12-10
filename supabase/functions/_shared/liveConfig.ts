@@ -191,7 +191,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 1,
       "bg": "#FFFFFF",
       "border": "#DCCAB0",
-      "accent": "#5DA63E"
+      "accent": "#5DA63E",
+      "darkBg": "#26221D",
+      "darkBorder": "#685D4E"
     },
     {
       "id": "mint_card",
@@ -199,7 +201,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 3,
       "bg": "#F2FAEE",
       "border": "#85C850",
-      "accent": "#2E723C"
+      "accent": "#2E723C",
+      "darkBg": "#1A2B1F",
+      "darkBorder": "#65B741"
     },
     {
       "id": "wood_ribbon",
@@ -207,7 +211,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 6,
       "bg": "#FBF5E8",
       "border": "#B89768",
-      "accent": "#7C5832"
+      "accent": "#7C5832",
+      "darkBg": "#2D251B",
+      "darkBorder": "#C59F6B"
     },
     {
       "id": "forest_stage",
@@ -215,7 +221,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 12,
       "bg": "#ECF7EE",
       "border": "#1B4D2E",
-      "accent": "#1B4D2E"
+      "accent": "#1B4D2E",
+      "darkBg": "#152B1E",
+      "darkBorder": "#4ADE80"
     },
     {
       "id": "honey_ticket",
@@ -223,7 +231,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 18,
       "bg": "#FFFBEB",
       "border": "#D97706",
-      "accent": "#B45309"
+      "accent": "#B45309",
+      "darkBg": "#2E2514",
+      "darkBorder": "#F59E0B"
     },
     {
       "id": "sakura_letter",
@@ -231,7 +241,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 25,
       "bg": "#FFF5F7",
       "border": "#F472B6",
-      "accent": "#DB2777"
+      "accent": "#DB2777",
+      "darkBg": "#311E27",
+      "darkBorder": "#F472B6"
     },
     {
       "id": "starlight_box",
@@ -239,7 +251,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 35,
       "bg": "#F5F3FF",
       "border": "#8B5CF6",
-      "accent": "#6D28D9"
+      "accent": "#6D28D9",
+      "darkBg": "#231D36",
+      "darkBorder": "#A78BFA"
     },
     {
       "id": "grand_gold",
@@ -247,7 +261,9 @@ export const LIVE_CONFIG = {
       "requiredLevel": 50,
       "bg": "#FEFCE8",
       "border": "#CA8A04",
-      "accent": "#A16207"
+      "accent": "#A16207",
+      "darkBg": "#2F2812",
+      "darkBorder": "#EAB308"
     }
   ],
   "badges": [
