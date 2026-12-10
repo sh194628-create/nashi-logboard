@@ -2,7 +2,7 @@
 // shared/game-config.json から自動同期（直接編集せず shared/game-config.json を編集してください）
 
 export const GAME_CONFIG = {
-  "appVersion": "3.0.0",
+  "appVersion": "3.1.0",
   "membershipTtlMinutes": 120,
   "signedUrlTtlSeconds": 600,
   "cooldownSeconds": 60,
