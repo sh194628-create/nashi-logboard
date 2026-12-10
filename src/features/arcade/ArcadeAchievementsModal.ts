@@ -448,7 +448,8 @@ export function openArcadeAchievementsModal(params: {
       'overall',
       'slope_normal',
       'slope_assist',
-      'nashipaku',
+      'nashipaku_score',
+      'nashipaku_time',
       'social',
     ];
 

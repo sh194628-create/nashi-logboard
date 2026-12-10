@@ -1,12 +1,14 @@
 // src/config/arcadeAchievements.ts
-// 梨Arcade 激ムズ実績（アチーブメント）マスターカタログ（全34種・全件物理理論上達成可能＆最高レア極難）
-// ・「速さの⚡韋駄天モード」vs「耐久の🛡️修行モード」の明確な差別化設計
+// 梨Arcade 激ムズ実績（アチーブメント）マスターカタログ（全42種・全件物理理論上達成可能＆最高レア極難）
+// ・「速さの⚡タマコロ韋駄天」vs「耐久の🛡️タマコロ修行」
+// ・「高得点＆撃破の🎯ナシパク・スコア」vs「最短＆無傷の⏱️ナシパク・タイム」
 
 export type AchievementCategory =
   | 'overall'
   | 'slope_normal'
   | 'slope_assist'
-  | 'nashipaku'
+  | 'nashipaku_score'
+  | 'nashipaku_time'
   | 'social';
 
 export type AchievementRarity = 'common' | 'rare' | 'epic' | 'legendary';
@@ -25,7 +27,8 @@ export const ACHIEVEMENT_CATEGORY_LABELS: Record<AchievementCategory | 'all', st
   overall: '🕹️ 総合',
   slope_normal: '⚡ タマコロ韋駄天',
   slope_assist: '🛡️ タマコロ修行',
-  nashipaku: '🟡 ナシパク',
+  nashipaku_score: '🎯 ナシパク・スコア',
+  nashipaku_time: '⏱️ ナシパク・タイム',
   social: '🤝 マルチ・観戦',
 };
 
@@ -228,62 +231,128 @@ export const ARCADE_ACHIEVEMENTS: readonly ArcadeAchievementDef[] = [
     description: '修行モードの1プレイ中にシールド防御30回以上 ＆ アイスブレーキ30回以上を達成する',
   },
 
-  // 🟡 ナシパク (7種)
+  // 🎯 ナシパク・スコアアタック (8種：高得点・ステージ踏破・連続撃破特化)
   {
-    id: 'np_score_20000',
-    category: 'nashipaku',
+    id: 'np_score_30000',
+    category: 'nashipaku_score',
     rarity: 'common',
     icon: '🍐',
     title: '迷宮の狩人',
-    description: 'ナシパク（スコア）で 20,000pt に到達する',
+    description: 'ナシパク（スコア）で 30,000pt に到達する',
   },
   {
-    id: 'np_score_50000',
-    category: 'nashipaku',
+    id: 'np_score_75000',
+    category: 'nashipaku_score',
     rarity: 'rare',
     icon: '👻',
-    title: 'ゴーストバスター',
-    description: 'ナシパク（スコア）で 50,000pt に到達する',
+    title: '迷宮の猛者',
+    description: 'ナシパク（スコア）で 75,000pt に到達する',
   },
   {
-    id: 'np_score_100000',
-    category: 'nashipaku',
+    id: 'np_score_150000',
+    category: 'nashipaku_score',
     rarity: 'epic',
     icon: '💀',
-    title: '迷宮の悪魔（10万pt）',
-    description: 'ナシパク（スコア）で 100,000pt に到達する',
+    title: '迷宮の悪魔（15万pt）',
+    description: 'ナシパク（スコア）で 150,000pt に到達する',
   },
   {
-    id: 'np_score_200000',
-    category: 'nashipaku',
+    id: 'np_score_300000',
+    category: 'nashipaku_score',
     rarity: 'legendary',
     icon: '👑',
-    title: '黄金のナシパク神（20万pt）',
-    description: 'ナシパク（スコア）で 200,000pt に到達する',
+    title: '黄金のナシパク神（30万pt）',
+    description: 'ナシパク（スコア）で 300,000pt に到達する',
   },
   {
-    id: 'np_time_32s',
-    category: 'nashipaku',
+    id: 'np_stage_5',
+    category: 'nashipaku_score',
     rarity: 'rare',
+    icon: '🗺️',
+    title: '5面突破の冒険者',
+    description: 'ナシパク（スコア）の1プレイで ステージ5クリア を達成する',
+  },
+  {
+    id: 'np_stage_10',
+    category: 'nashipaku_score',
+    rarity: 'epic',
+    icon: '🔥',
+    title: '10面踏破の鉄人',
+    description: 'ナシパク（スコア）の1プレイで ステージ10クリア を達成する',
+  },
+  {
+    id: 'np_ghost_30',
+    category: 'nashipaku_score',
+    rarity: 'epic',
+    icon: '⚡',
+    title: 'ゴーストハンター極',
+    description: 'ナシパク（スコア）の1プレイで敵キャラを 30体以上 撃破する',
+  },
+  {
+    id: 'np_quad_chain_3',
+    category: 'nashipaku_score',
+    rarity: 'legendary',
+    icon: '🌟',
+    title: 'パーフェクト・クアッド撃破',
+    description: '1回のパワー梨中に4体連続撃破（1,600pt）を1プレイで 3回以上 達成する',
+  },
+
+  // ⏱️ ナシパク・タイムアタック (7種：最短ルート＆完全無傷スピードラン特化)
+  {
+    id: 'np_time_33s',
+    category: 'nashipaku_time',
+    rarity: 'common',
     icon: '⏱️',
-    title: '32秒の壁突破',
-    description: 'ナシパク（タイムアタック）を 32.00秒以内でクリアする',
+    title: 'スピードラン入門（33秒切り）',
+    description: 'ナシパク（タイムアタック）を 33.00秒以内 でクリアする',
+  },
+  {
+    id: 'np_time_31_5s',
+    category: 'nashipaku_time',
+    rarity: 'rare',
+    icon: '💨',
+    title: '高速ルート開拓（31.5秒切り）',
+    description: 'ナシパク（タイムアタック）を 31.50秒以内 でクリアする',
   },
   {
     id: 'np_time_30s',
-    category: 'nashipaku',
+    category: 'nashipaku_time',
     rarity: 'epic',
     icon: '⚡',
-    title: '30秒切りの迷宮走者',
-    description: 'ナシパク（タイムアタック）を 30.00秒以内でクリアする',
+    title: '30秒の壁突破',
+    description: 'ナシパク（タイムアタック）を 30.00秒以内 でクリアする',
   },
   {
-    id: 'np_time_28_8s',
-    category: 'nashipaku',
+    id: 'np_time_29s',
+    category: 'nashipaku_time',
     rarity: 'legendary',
     icon: '🌠',
-    title: '理論値への挑戦（28.8秒切り）',
-    description: 'ナシパク（タイムアタック）を 28.80秒以内でクリアする（最短級ノンストップルート）',
+    title: '極限スピードラン（29秒切り）',
+    description: 'ナシパク（タイムアタック）を 29.00秒以内 でクリアする（無駄ゼロ高速ルート）',
+  },
+  {
+    id: 'np_time_28_2s',
+    category: 'nashipaku_time',
+    rarity: 'legendary',
+    icon: '👑',
+    title: '理論値への挑戦（28.2秒切り）',
+    description: 'ナシパク（タイムアタック）を 28.20秒以内 でクリアする（理論限界に迫る神速TA）',
+  },
+  {
+    id: 'np_time_nomiss_31s',
+    category: 'nashipaku_time',
+    rarity: 'epic',
+    icon: '🛡️',
+    title: '完全無傷の疾走（ノーミス31秒切り）',
+    description: '1度も敵に捕まらず（ノーミス）に 31.00秒以内 でタイムアタックをクリアする',
+  },
+  {
+    id: 'np_time_nomiss_29_5s',
+    category: 'nashipaku_time',
+    rarity: 'legendary',
+    icon: '💠',
+    title: '無傷の完璧ルート（ノーミス29.5秒切り）',
+    description: '1度も敵に捕まらず（ノーミス）に 29.50秒以内 でタイムアタックをクリアする',
   },
 
   // 🤝 マルチ・観戦 (3種)

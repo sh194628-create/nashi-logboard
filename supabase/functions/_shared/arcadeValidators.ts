@@ -117,6 +117,8 @@ const validateNashipakuScore: GameValidatorFn = (payload, cfg) => {
   const stagesCleared = Number(metrics.stagesCleared ?? 0);
   const dotsEaten = Number(metrics.dotsEaten ?? 0);
   const ghostsEaten = Number(metrics.ghostsEaten ?? 0);
+  const rawQuadChains = Math.floor(Number(metrics.quadChains ?? 0) || 0);
+  const quadChains = Math.max(0, Math.min(Math.floor(ghostsEaten / 4), rawQuadChains));
 
   if (
     !Number.isInteger(stagesCleared) ||
@@ -157,6 +159,7 @@ const validateNashipakuScore: GameValidatorFn = (payload, cfg) => {
       stagesCleared,
       dotsEaten,
       ghostsEaten,
+      quadChains,
       durationMs,
     },
   };
@@ -193,6 +196,11 @@ const validateNashipakuTime: GameValidatorFn = (payload, cfg) => {
   else if (score <= 38000) baseXp = 28;
   else if (score <= 55000) baseXp = 22;
 
+  const caughtCount =
+    metrics.caughtCount === undefined
+      ? -1
+      : Math.max(0, Math.min(100, Math.floor(Number(metrics.caughtCount) || 0)));
+
   return {
     ok: true,
     config: cfg,
@@ -200,6 +208,7 @@ const validateNashipakuTime: GameValidatorFn = (payload, cfg) => {
     safeMeta: {
       clearTimeMs: score,
       dotsEaten,
+      ...(caughtCount >= 0 ? { caughtCount } : {}),
     },
   };
 };

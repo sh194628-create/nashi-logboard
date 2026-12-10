@@ -193,6 +193,17 @@ Deno.serve(async (req: Request) => {
         if (s10k > 0 && s10k <= 252000) extraAchievementIds.push('slope_std_speed_10000');
         if (s20k > 0 && s20k <= 494000) extraAchievementIds.push('slope_std_speed_20000');
       }
+      if (effectiveGameId === 'nashipaku_score') {
+        if ((checked.safeMeta.stagesCleared ?? 0) >= 5) extraAchievementIds.push('np_stage_5');
+        if ((checked.safeMeta.stagesCleared ?? 0) >= 10) extraAchievementIds.push('np_stage_10');
+        if ((checked.safeMeta.ghostsEaten ?? 0) >= 30) extraAchievementIds.push('np_ghost_30');
+        if ((checked.safeMeta.quadChains ?? 0) >= 3) extraAchievementIds.push('np_quad_chain_3');
+      }
+      if (effectiveGameId === 'nashipaku_time') {
+        const caught = checked.safeMeta.caughtCount;
+        if (caught === 0 && rawScore <= 31000) extraAchievementIds.push('np_time_nomiss_31s');
+        if (caught === 0 && rawScore <= 29500) extraAchievementIds.push('np_time_nomiss_29_5s');
+      }
 
       const { data: achRes } = await admin.rpc('sync_user_arcade_achievements', {
         p_user_id: member.profile.user_id,

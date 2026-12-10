@@ -397,6 +397,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let totalDotsEatenRun = 0;
   let stagesClearedRun = 0;
   let ghostsEatenRun = 0;
+  let quadChainsRun = 0;
+  let caughtCountRun = 0;
   let ghostChain = 0;
   let activePlaySec = 0;
   let simSec = 0;
@@ -603,6 +605,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     totalDotsEatenRun = 0;
     stagesClearedRun = 0;
     ghostsEatenRun = 0;
+    quadChainsRun = 0;
+    caughtCountRun = 0;
     ghostChain = 0;
     activePlaySec = 0;
     simSec = 0;
@@ -987,6 +991,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           en.frightenedSec = 0;
           ghostsEatenRun++;
           ghostChain = Math.min(4, ghostChain + 1);
+          if (ghostChain === 4) {
+            quadChainsRun++;
+          }
           const pts = 200 * 2 ** (ghostChain - 1);
           audio.playEatEnemy();
           addScore(pts, en.x, en.y, '#67E8F9');
@@ -1025,6 +1032,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
   function handlePlayerCaught(): void {
     audio.playMiss();
+    caughtCountRun++;
     if (mode === 'time') {
       // タイムアタックはスタート地点へ戻して1.4秒スタンペナルティ（完走自体は続けられる親切設計）
       resetActorsPositions(9, 15);
@@ -1475,7 +1483,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         ? finalValue > bestScoreAttack
         : bestTimeAttack === 0 || finalValue < bestTimeAttack;
 
-    if (!isBetterThanBest && dailyXpEarned >= dailyXpLimit) {
+    const mayUnlockSpecial =
+      mode === 'score'
+        ? stagesClearedRun >= 5 || ghostsEatenRun >= 30 || quadChainsRun >= 3
+        : caughtCountRun === 0 && finalValue <= 31000;
+
+    if (!isBetterThanBest && dailyXpEarned >= dailyXpLimit && !mayUnlockSpecial) {
       clearChildren(statusBox);
       statusBox.appendChild(
         el('p', {
@@ -1522,10 +1535,12 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                 stagesCleared: stagesClearedRun,
                 dotsEaten: totalDotsEatenRun,
                 ghostsEaten: ghostsEatenRun,
+                quadChains: quadChainsRun,
               }
             : {
                 dotsEaten: totalDotsEatenRun,
                 totalDots: initialStageDots,
+                caughtCount: caughtCountRun,
               },
       });
       cachedSessions.delete(gid);
