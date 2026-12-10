@@ -174,22 +174,24 @@ Deno.serve(async (req: Request) => {
 
       // 実績の自動判定＆新規解除リスト取得
       const extraAchievementIds: string[] = [];
-      if (
-        effectiveGameId === 'slope_nashi_assist' &&
-        (checked.safeMeta.shieldsBlocked ?? 0) >= 10 &&
-        (checked.safeMeta.iceUsed ?? 0) >= 10
-      ) {
-        extraAchievementIds.push('slope_ast_gimmick_10');
+      if (effectiveGameId === 'slope_nashi_assist') {
+        const sb = checked.safeMeta.shieldsBlocked ?? 0;
+        const iu = checked.safeMeta.iceUsed ?? 0;
+        if (sb >= 15 && iu >= 15) extraAchievementIds.push('slope_ast_gimmick_15');
+        if (sb >= 30 && iu >= 30) extraAchievementIds.push('slope_ast_gimmick_30');
+        if (rawDurationMs >= 3600000) extraAchievementIds.push('slope_ast_endure_60m');
       }
       if (effectiveGameId === 'slope_nashi') {
         const s1k = checked.safeMeta.split1000Ms ?? 0;
         const s2k = checked.safeMeta.split2000Ms ?? 0;
         const s5k = checked.safeMeta.split5000Ms ?? 0;
         const s10k = checked.safeMeta.split10000Ms ?? 0;
-        if (s1k > 0 && s1k <= 34500) extraAchievementIds.push('slope_std_speed_1000');
-        if (s2k > 0 && s2k <= 58800) extraAchievementIds.push('slope_std_speed_2000');
-        if (s5k > 0 && s5k <= 131000) extraAchievementIds.push('slope_std_speed_5000');
-        if (s10k > 0 && s10k <= 251500) extraAchievementIds.push('slope_std_speed_10000');
+        const s20k = checked.safeMeta.split20000Ms ?? 0;
+        if (s1k > 0 && s1k <= 34800) extraAchievementIds.push('slope_std_speed_1000');
+        if (s2k > 0 && s2k <= 59000) extraAchievementIds.push('slope_std_speed_2000');
+        if (s5k > 0 && s5k <= 131500) extraAchievementIds.push('slope_std_speed_5000');
+        if (s10k > 0 && s10k <= 252000) extraAchievementIds.push('slope_std_speed_10000');
+        if (s20k > 0 && s20k <= 494000) extraAchievementIds.push('slope_std_speed_20000');
       }
 
       const { data: achRes } = await admin.rpc('sync_user_arcade_achievements', {

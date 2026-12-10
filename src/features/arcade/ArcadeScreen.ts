@@ -938,8 +938,8 @@ export function mountArcadeScreen(
                     'rounded-lg bg-[#0B2014] border border-[#2F6842] px-2 py-1 flex items-center justify-between gap-1',
                   children: [
                     el('span', {
-                      className: 'text-[10px] font-black text-[#AEE0BB]',
-                      text: '🟢 通常',
+                      className: 'text-[10px] font-black text-[#FDE68A]',
+                      text: '⚡ 韋駄天',
                     }),
                     el('span', {
                       className: 'text-[11px] font-black text-[#F4C95D] tabular-nums',

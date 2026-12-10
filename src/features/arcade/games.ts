@@ -105,7 +105,7 @@ export const ARCADE_GAMES: readonly ArcadeGameDefinition[] = [
     subtitle: 'ENDLESS 3D BALL RUNNER',
     genreBadge: '3D RUNNER',
     description:
-      '加速し続けるネオンスロープを転がる3Dランナー！従来ギミックのみの「通常モード」と、シールド＆減速マット付きの「修行モード」の2モード搭載！',
+      '加速し続けるネオンスロープを転がる3Dランナー！速さ勝負の「⚡ 韋駄天モード（従来ギミックのみ）」と、耐久勝負の「🛡️ 修行モード（シールド＆減速マット付き）」の2モード搭載！',
     controlsSummary: 'PC: ←→ / A・D / クリック ｜ スマホ: 画面左右タッチ押し続け',
     scoreOrder: 'desc',
     scoreUnit: 'm',
@@ -114,7 +114,7 @@ export const ARCADE_GAMES: readonly ArcadeGameDefinition[] = [
     leaderboardModes: [
       {
         gameId: 'slope_nashi',
-        label: '🟢 タマコロ（通常）',
+        label: '⚡ タマコロ（韋駄天）',
         scoreOrder: 'desc',
         formatScore: (s) => `${s}m`,
       },

@@ -140,7 +140,7 @@ export const ARCADE_CONFIG: {
   "games": {
     "slope_nashi": {
       "gameId": "slope_nashi",
-      "title": "タマコロ（通常）",
+      "title": "タマコロ（韋駄天）",
       "scoreOrder": "desc",
       "scoreUnit": "m",
       "minValidScore": 10,

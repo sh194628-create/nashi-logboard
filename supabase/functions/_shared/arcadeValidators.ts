@@ -74,6 +74,7 @@ const validateTamakoro: GameValidatorFn = (payload, cfg) => {
   const split2000Ms = sanitizeSplit(metrics.split2000Ms, 2000, 51000);
   const split5000Ms = sanitizeSplit(metrics.split5000Ms, 5000, 116000);
   const split10000Ms = sanitizeSplit(metrics.split10000Ms, 10000, 224000);
+  const split20000Ms = sanitizeSplit(metrics.split20000Ms, 20000, 440000);
 
   const safeMeta: Record<string, number> = {
     maxSpeed: Math.round(maxSpeed * 10) / 10,
@@ -90,6 +91,9 @@ const validateTamakoro: GameValidatorFn = (payload, cfg) => {
   }
   if (split10000Ms > 0 && (split5000Ms === 0 || split10000Ms > split5000Ms)) {
     safeMeta.split10000Ms = split10000Ms;
+  }
+  if (split20000Ms > 0 && (split10000Ms === 0 || split20000Ms > split10000Ms)) {
+    safeMeta.split20000Ms = split20000Ms;
   }
 
   return {

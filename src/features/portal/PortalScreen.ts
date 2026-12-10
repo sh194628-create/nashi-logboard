@@ -572,7 +572,7 @@ export function mountPortalScreen(
           (app.id === 'logboard' && st.me
             ? `${st.me.current_streak}日`
             : app.id === 'arcade'
-              ? '通常 0m / 修行 0m'
+              ? '韋駄天 0m / 修行 0m'
               : 'スタイル着せ替え対応');
 
         const prog = app.getLevelProgress

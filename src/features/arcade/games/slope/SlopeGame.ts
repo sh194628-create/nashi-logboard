@@ -101,9 +101,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   const getActiveGameId = (mode: SlopeMode = currentMode) =>
     mode === 'assist' ? GAME_ID_ASSIST : GAME_ID_NORMAL;
   const getActiveModeTitle = (mode: SlopeMode = currentMode) =>
-    mode === 'assist' ? 'タマコロ（修行）' : 'タマコロ（通常）';
+    mode === 'assist' ? 'タマコロ（修行）' : 'タマコロ（韋駄天）';
   const getShortModeLabel = (mode: SlopeMode = currentMode) =>
-    mode === 'assist' ? '修行モード' : '通常モード';
+    mode === 'assist' ? '修行モード' : '韋駄天モード';
 
   let arcadeLevel = ctx.initialArcadeLevel;
   let arcadeXp = ctx.initialArcadeXp;
@@ -125,8 +125,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   });
   const modeBadgeEl = el('span', {
     className:
-      'rounded-full bg-[#133320] border border-[#85C850]/70 px-2 py-0.2 text-[10px] font-black text-[#C7F99B]',
-    text: '🟢 通常',
+      'rounded-full bg-[#3A2809] border border-[#F4C95D]/80 px-2 py-0.2 text-[10px] font-black text-[#FEF08A]',
+    text: '⚡ 韋駄天',
   });
   const bestValueEl = el('span', {
     className: 'text-xs font-bold text-[#F4C95D] tabular-nums',
@@ -398,6 +398,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   let split2000Ms = 0;
   let split5000Ms = 0;
   let split10000Ms = 0;
+  let split20000Ms = 0;
   let gimmickBannerTimer = 0;
   let lastGroundedSurfaceY = 0;
   let lastGroundedZ = 0;
@@ -483,11 +484,11 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   }
 
   function syncModeHud(): void {
-    modeBadgeEl.textContent = currentMode === 'assist' ? '🛡️ 修行' : '🟢 通常';
+    modeBadgeEl.textContent = currentMode === 'assist' ? '🛡️ 修行' : '⚡ 韋駄天';
     modeBadgeEl.className =
       currentMode === 'assist'
         ? 'rounded-full bg-[#0A2F42] border border-[#38BDF8]/80 px-2 py-0.2 text-[10px] font-black text-[#BAE6FD]'
-        : 'rounded-full bg-[#133320] border border-[#85C850]/70 px-2 py-0.2 text-[10px] font-black text-[#C7F99B]';
+        : 'rounded-full bg-[#3A2809] border border-[#F4C95D]/80 px-2 py-0.2 text-[10px] font-black text-[#FEF08A]';
     bestValueEl.textContent = `BEST ${bestScores[currentMode]}m`;
   }
 
@@ -552,6 +553,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     split2000Ms = 0;
     split5000Ms = 0;
     split10000Ms = 0;
+    split20000Ms = 0;
     gimmickBannerTimer = 0;
     syncModeHud();
     lastGroundedSurfaceY = 0;
@@ -885,9 +887,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       if (split1000Ms === 0 && maxDistanceMeters >= 1000) {
         split1000Ms = curMs;
         if (currentMode === 'normal') {
-          const hit = curMs <= 34500;
+          const hit = curMs <= 34800;
           showGimmickBanner(
-            `⚡ 1,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・初段達成ペース！）' : ''}`,
+            `💨 1,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・初段達成ペース！）' : ''}`,
             hit ? 'break' : 'shield',
             2.4,
           );
@@ -896,9 +898,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       if (split2000Ms === 0 && maxDistanceMeters >= 2000) {
         split2000Ms = curMs;
         if (currentMode === 'normal') {
-          const hit = curMs <= 58800;
+          const hit = curMs <= 59000;
           showGimmickBanner(
-            `🌩️ 2,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・中伝達成ペース！）' : ''}`,
+            `⚡ 2,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・中伝達成ペース！）' : ''}`,
             hit ? 'break' : 'shield',
             2.4,
           );
@@ -907,7 +909,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       if (split5000Ms === 0 && maxDistanceMeters >= 5000) {
         split5000Ms = curMs;
         if (currentMode === 'normal') {
-          const hit = curMs <= 131000;
+          const hit = curMs <= 131500;
           showGimmickBanner(
             `☄️ 5,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・免許皆伝ペース！）' : ''}`,
             hit ? 'break' : 'shield',
@@ -918,11 +920,22 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       if (split10000Ms === 0 && maxDistanceMeters >= 10000) {
         split10000Ms = curMs;
         if (currentMode === 'normal') {
-          const hit = curMs <= 251500;
+          const hit = curMs <= 252000;
           showGimmickBanner(
             `🌠 10,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天・神速達成！）' : ''}`,
             hit ? 'break' : 'shield',
             2.8,
+          );
+        }
+      }
+      if (split20000Ms === 0 && maxDistanceMeters >= 20000) {
+        split20000Ms = curMs;
+        if (currentMode === 'normal') {
+          const hit = curMs <= 494000;
+          showGimmickBanner(
+            `👑 20,000m通過 ${formatPlayDurationMs(curMs)}${hit ? '（韋駄天覇王 達成！）' : ''}`,
+            hit ? 'break' : 'shield',
+            3.0,
           );
         }
       }
@@ -1073,8 +1086,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     return el('div', {
       className: 'grid grid-cols-2 gap-2',
       children: [
-        makeBtn('normal', '🟢 通常モード', '従来ギミックのみ'),
-        makeBtn('assist', '🛡️ 修行モード', 'シールド＆減速あり'),
+        makeBtn('normal', '⚡ 韋駄天モード', '従来ギミックのみ・速さ勝負'),
+        makeBtn('assist', '🛡️ 修行モード', 'シールド＆減速あり・耐久勝負'),
       ],
     });
   }
@@ -1084,7 +1097,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     clearChildren(overlayHost);
     const startBtn = el('button', {
       className: 'arcade-play-btn text-base py-3',
-      text: `▶ ${currentMode === 'assist' ? '修行モード' : '通常モード'}でスタート（Space）`,
+      text: `▶ ${currentMode === 'assist' ? '修行モード' : '韋駄天モード'}でスタート（Space）`,
       attrs: { type: 'button' },
     });
     startBtn.addEventListener('click', startRun);
@@ -1134,8 +1147,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                       el('p', { text: '🟡 JUMPパッド: 大ジャンプでギャップを飛び越える' }),
                       el('p', { text: '🟢 SPEEDパッド: 一気に加速してスピードアップ' }),
                       el('p', {
-                        className: 'text-[#AEE0BB]',
-                        text: '※通常モードは従来ギミックのみで腕を競うランキングです！',
+                        className: 'text-[#FDE68A]',
+                        text: '※韋駄天モードは従来ギミックのみで距離＆速さ（ラップタイム）を競います！',
                       }),
                     ],
               }),
@@ -1151,7 +1164,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
                   }),
                   el('p', {
                     className: 'text-[#F4C95D] mt-0.5 tabular-nums',
-                    text: `🏆 個人記録: 通常 ${bestScores.normal}m ／ 修行 ${bestScores.assist}m ｜ Arcade Lv.${arcadeLevel}`,
+                    text: `🏆 個人記録: 韋駄天 ${bestScores.normal}m ／ 修行 ${bestScores.assist}m ｜ Arcade Lv.${arcadeLevel}`,
                   }),
                 ],
               }),
@@ -1228,6 +1241,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       split2000Ms,
       split5000Ms,
       split10000Ms,
+      split20000Ms,
     };
 
     const statusBox = el('div', {
@@ -1252,8 +1266,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       clearChildren(normalRecordPill);
       normalRecordPill.appendChild(
         el('p', {
-          className: 'text-[10px] font-bold text-[#AEE0BB]',
-          text: '🟢 通常 個人記録',
+          className: 'text-[10px] font-bold text-[#FDE68A]',
+          text: '⚡ 韋駄天 個人記録',
         }),
       );
       normalRecordPill.appendChild(
@@ -1311,7 +1325,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       className: 'arcade-rank-btn',
       text:
         finishedMode === 'assist'
-          ? '🟢 通常モードへ切り替える'
+          ? '⚡ 韋駄天モードへ切り替える'
           : '🛡️ 修行モードへ切り替える',
       attrs: { type: 'button' },
     });
@@ -1340,7 +1354,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
               el('span', {
                 className:
                   'self-center rounded-full bg-[#3A1016] border border-[#FF6B7A] px-3 py-0.5 text-[11px] font-black text-[#FFB3BC]',
-                text: `GAME OVER — ${finishedMode === 'assist' ? '🛡️ 修行モード' : '🟢 通常モード'}`,
+                text: `GAME OVER — ${finishedMode === 'assist' ? '🛡️ 修行モード' : '⚡ 韋駄天モード'}`,
               }),
               el('div', {
                 className: 'flex flex-col gap-0.5',
@@ -1392,7 +1406,13 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     finalMaxSpeed: number,
     runShieldsBlocked: number,
     runIceUsed: number,
-    runSplits: { split1000Ms: number; split2000Ms: number; split5000Ms: number; split10000Ms: number },
+    runSplits: {
+      split1000Ms: number;
+      split2000Ms: number;
+      split5000Ms: number;
+      split10000Ms: number;
+      split20000Ms: number;
+    },
     statusBox: HTMLElement,
     onRecordsUiRefresh: () => void,
   ): Promise<void> {
@@ -1419,13 +1439,15 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       modeBest > 0 &&
       (prevBestDuration <= 0 || finalDurationMs < prevBestDuration);
     const mayUnlockGimmick =
-      submittedMode === 'assist' && runShieldsBlocked >= 10 && runIceUsed >= 10;
+      submittedMode === 'assist' &&
+      ((runShieldsBlocked >= 15 && runIceUsed >= 15) || finalDurationMs >= 3600000);
     const mayUnlockSpeedrun =
       submittedMode === 'normal' &&
-      ((runSplits.split1000Ms > 0 && runSplits.split1000Ms <= 34500) ||
-        (runSplits.split2000Ms > 0 && runSplits.split2000Ms <= 58800) ||
-        (runSplits.split5000Ms > 0 && runSplits.split5000Ms <= 131000) ||
-        (runSplits.split10000Ms > 0 && runSplits.split10000Ms <= 251500));
+      ((runSplits.split1000Ms > 0 && runSplits.split1000Ms <= 34800) ||
+        (runSplits.split2000Ms > 0 && runSplits.split2000Ms <= 59000) ||
+        (runSplits.split5000Ms > 0 && runSplits.split5000Ms <= 131500) ||
+        (runSplits.split10000Ms > 0 && runSplits.split10000Ms <= 252000) ||
+        (runSplits.split20000Ms > 0 && runSplits.split20000Ms <= 494000));
     if (
       finalScore <= modeBest &&
       !isFasterTie &&
@@ -1503,6 +1525,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           split2000Ms: runSplits.split2000Ms,
           split5000Ms: runSplits.split5000Ms,
           split10000Ms: runSplits.split10000Ms,
+          split20000Ms: runSplits.split20000Ms,
         },
       });
       // サーバー受理後にのみ消費済みキャッシュを破棄（通信失敗時の再送信を可能にする）
