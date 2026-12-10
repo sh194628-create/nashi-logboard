@@ -420,9 +420,22 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
   let enemies: EnemyActor[] = [];
   const floaters: FloatingScore[] = [];
+  let waitingFirstInput = false;
 
   function queueDirection(d: Dir): void {
     if (d === 'none') return;
+    if (waitingFirstInput && playState === 'playing') {
+      const v = DIR_VEC[d];
+      if (!isWalkableForPlayer(Math.round(playerX) + v.x, Math.round(playerY) + v.y)) {
+        return;
+      }
+      waitingFirstInput = false;
+      playerDir = d;
+      lastFacingDir = d;
+      lastRafMs = performance.now();
+      accumulator = 0;
+      syncHudText();
+    }
     queuedDir = d;
     // 先行入力バッファを0.65秒保持して角の手前からでもストレスなく曲がれるようにする
     queuedExpireSec = 0.65;
@@ -597,6 +610,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     floaters.length = 0;
 
     loadMazeForStage(1);
+    waitingFirstInput = mode === 'time';
     playState = 'playing';
     pauseBtn.textContent = '⏸ 一時停止';
     clearChildren(overlayHost);
@@ -633,7 +647,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       const curMs = Math.round(activePlaySec * 1000);
       primaryStatEl.textContent = formatTimeMs(curMs);
       const bestStr = bestTimeAttack > 0 ? formatTimeMs(bestTimeAttack) : '未記録';
-      subStatEl.textContent = `残りドット ${dotsRemaining}個 ｜ BEST ${bestStr}`;
+      subStatEl.textContent = waitingFirstInput
+        ? `⏳ 移動入力待ち ｜ 残りドット ${dotsRemaining}個 ｜ BEST ${bestStr}`
+        : `残りドット ${dotsRemaining}個 ｜ BEST ${bestStr}`;
     }
   }
 
@@ -690,6 +706,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   }
 
   function stepPhysics(dt: number): void {
+    if (waitingFirstInput) {
+      return;
+    }
     simSec += dt;
 
     for (let i = floaters.length - 1; i >= 0; i--) {
@@ -1214,6 +1233,19 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       c2d.font = '900 26px sans-serif';
       c2d.textAlign = 'center';
       c2d.fillText(`STAGE ${stageNum - 1} CLEAR!`, CANVAS_W / 2, CANVAS_H * 0.4 + 46);
+    } else if (playState === 'playing' && waitingFirstInput) {
+      c2d.fillStyle = 'rgba(5, 14, 9, 0.84)';
+      c2d.fillRect(18, CANVAS_H * 0.34, CANVAS_W - 36, 62);
+      c2d.strokeStyle = '#85C850';
+      c2d.lineWidth = 2;
+      c2d.strokeRect(18, CANVAS_H * 0.34, CANVAS_W - 36, 62);
+      c2d.fillStyle = '#FACC15';
+      c2d.font = '900 18px sans-serif';
+      c2d.textAlign = 'center';
+      c2d.fillText('⏱ READY!', CANVAS_W / 2, CANVAS_H * 0.34 + 25);
+      c2d.fillStyle = '#E8FFAE';
+      c2d.font = 'bold 13px sans-serif';
+      c2d.fillText('移動キー（← →）またはスワイプでタイマー開始！', CANVAS_W / 2, CANVAS_H * 0.34 + 48);
     }
   }
 
