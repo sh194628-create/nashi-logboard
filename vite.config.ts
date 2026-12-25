@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 function readDisplayVersion(): string {
@@ -55,6 +56,10 @@ export default defineConfig(({ mode }) => {
       sourcemap: false,
       target: 'es2022',
       rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          steampunk: path.resolve(__dirname, 'steampunk-pixel-automaton.html'),
+        },
         output: {
           banner(chunk) {
             if (chunk.name === 'vendor-three') {

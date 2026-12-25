@@ -7,11 +7,17 @@ import { ApiError } from '../../api/edgeApi';
 import {
   fetchLiveDashboard,
   postLiveComment,
+  startLiveStreamSession,
   subscribeLiveRealtime,
   updateLiveCommentStyle,
   type LiveCommentItem,
   type LiveDashboardPayload,
 } from '../../api/liveApi';
+import {
+  readInitialLiveViewIntent,
+  updateLiveViewInUrl,
+  type LiveViewMode,
+} from '../../config/apps';
 import { ENV } from '../../config/env';
 import {
   ensureReadableColor,
@@ -31,6 +37,7 @@ import { openChangelogModal } from '../changelog/ChangelogModal';
 import { createEmojiPicker } from '../composer/EmojiPicker';
 import { launchConfetti, showToast } from '../layout/ToastAndConfetti';
 import { openLiveSettingsModal } from './LiveSettingsModal';
+import { createLiveStudioView } from './LiveStudioView';
 
 export interface LiveScreenCallbacks {
   onBackToPortal: () => void;
@@ -52,6 +59,11 @@ export function mountLiveScreen(
   let submittingComment = false;
   let savingStyle = false;
   let activeRightTab: 'style' | 'guide' = 'style';
+  let viewMode: LiveViewMode = 'viewer';
+  let pendingInitialViewIntent: LiveViewMode = readInitialLiveViewIntent();
+  let startingStream = false;
+  let studioController: { rootEl: HTMLElement; syncDashboard: (next: LiveDashboardPayload) => void } | null =
+    null;
 
   // スタイル編集中のローカルドラフト
   let draftStyle: Required<LiveCommentStyle> = {
@@ -66,6 +78,7 @@ export function mountLiveScreen(
 
   const headerSlot = el('div', { className: 'shrink-0' });
   const statusSlot = el('div', { className: 'shrink-0' });
+  const studioSlot = el('div', { className: 'hidden shrink-0' });
   const commentsStreamEl = el('div', {
     className:
       'flex-1 min-h-[280px] max-h-[56dvh] lg:max-h-none overflow-y-auto rounded-3xl bg-beige-50 border-2 border-beige-300 p-3.5 flex flex-col gap-2.5 shadow-sm',
@@ -78,6 +91,7 @@ export function mountLiveScreen(
       'w-full max-w-6xl mx-auto flex-1 min-h-0 px-3 sm:px-6 py-4 flex flex-col gap-3',
     children: [
       statusSlot,
+      studioSlot,
       el('div', {
         className: 'flex-1 min-h-0 flex flex-col lg:flex-row gap-3.5',
         children: [
@@ -93,6 +107,238 @@ export function mountLiveScreen(
 
   root.appendChild(headerSlot);
   root.appendChild(mainLayout);
+
+  const isSelfActiveStreamer = (): boolean => {
+    if (!dashboard) return false;
+    if (dashboard.me.is_active_streamer) return true;
+    return (
+      Boolean(dashboard.status.is_live) &&
+      dashboard.status.active_streamer_user_id === dashboard.me.user_id
+    );
+  };
+
+  const isOtherStreaming = (): boolean => {
+    if (!dashboard) return false;
+    return Boolean(dashboard.status.is_live) && !isSelfActiveStreamer();
+  };
+
+  const getActiveStreamerDisplayName = (): string => {
+    const names = dashboard?.status.streamer_names ?? [];
+    if (names.length > 0 && names[0]) return names.join('・');
+    return '他のメンバー';
+  };
+
+  const switchViewMode = (nextMode: LiveViewMode, historyMode: 'push' | 'replace' = 'push') => {
+    if (nextMode === 'studio' && !isSelfActiveStreamer()) {
+      viewMode = 'viewer';
+      updateLiveViewInUrl('viewer', 'replace');
+      renderStudioSection();
+      renderHeaderAndStatus();
+      return;
+    }
+    viewMode = nextMode;
+    updateLiveViewInUrl(nextMode, historyMode);
+    renderStudioSection();
+    renderHeaderAndStatus();
+  };
+
+  const openChannelSettingsModal = () => {
+    if (!dashboard) return;
+    openLiveSettingsModal({
+      initialSettings: dashboard.settings,
+      initialStatus: dashboard.status,
+      initialTokenStatus: dashboard.overlay_token_status,
+      initialCatalog: dashboard.discord_channels,
+      onUpdated: (patch) => {
+        if (!dashboard) return;
+        if (patch.settings) dashboard.settings = patch.settings;
+        if (patch.status) dashboard.status = patch.status;
+        if (patch.tokenStatus) dashboard.overlay_token_status = patch.tokenStatus;
+        renderAll();
+      },
+    });
+  };
+
+  const renderStudioSection = () => {
+    const showStudio = viewMode === 'studio' && Boolean(dashboard) && isSelfActiveStreamer();
+    studioSlot.classList.toggle('hidden', !showStudio);
+    statusSlot.classList.toggle('hidden', showStudio);
+
+    if (!showStudio || !dashboard) {
+      studioController = null;
+      clearChildren(studioSlot);
+      return;
+    }
+
+    if (!studioController) {
+      studioController = createLiveStudioView({
+        dashboard,
+        onStatusUpdated: (nextStatus) => {
+          if (!dashboard) return;
+          dashboard.status = nextStatus;
+          renderHeaderAndStatus();
+          renderComposer();
+        },
+        onTokenStatusUpdated: (nextTokenStatus) => {
+          if (!dashboard) return;
+          dashboard.my_overlay_token_status = nextTokenStatus;
+        },
+        onConfigUpdated: (nextConfig) => {
+          if (!dashboard) return;
+          dashboard.my_streamer_config = nextConfig;
+        },
+        onSwitchToViewerKeepStream: () => {
+          switchViewMode('viewer', 'push');
+          showToast('配信を維持したまま視聴者画面へ切り替えました。', 'info', 2500);
+        },
+        onStreamEnded: (nextStatus) => {
+          if (!dashboard) return;
+          dashboard.status = nextStatus;
+          dashboard.me.is_active_streamer = false;
+          dashboard.me.is_discord_streaming_self = false;
+          dashboard.me.can_enter_studio = true;
+          switchViewMode('viewer', 'replace');
+          renderComposer();
+        },
+        onOpenChannelSettings:
+          dashboard.me.can_manage_live !== false ? openChannelSettingsModal : undefined,
+        onAuthError: callbacks.onAuthError,
+      });
+      clearChildren(studioSlot);
+      studioSlot.appendChild(studioController.rootEl);
+    } else {
+      studioController.syncDashboard(dashboard);
+    }
+  };
+
+  const claimAndEnterStudio = async (streamTitle?: string) => {
+    if (!dashboard || startingStream) return;
+    startingStream = true;
+    renderHeaderAndStatus();
+    try {
+      const res = await startLiveStreamSession(
+        streamTitle,
+        dashboard.my_streamer_config?.default_game_aspect,
+      );
+      if (unmounted || !dashboard) return;
+      dashboard.status = res.status;
+      dashboard.me.is_active_streamer = true;
+      dashboard.me.can_enter_studio = true;
+      switchViewMode('studio', 'push');
+      renderComposer();
+      showToast('配信画面（配信者コンソール）へ移動しました！', 'success', 2500);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === 'STREAM_OCCUPIED') {
+          const who = String(err.extra?.streamer_name ?? '他のメンバー');
+          showToast(`現在 ${who} さんが配信中のため配信画面へ入れません。`, 'error', 4000);
+          void loadDashboard(true);
+          return;
+        }
+        if (err.status === 401 || err.status === 403) {
+          callbacks.onAuthError(err);
+          return;
+        }
+      }
+      showToast('配信セッションの開始に失敗しました。時間をおいて再度お試しください。', 'error');
+    } finally {
+      startingStream = false;
+      renderHeaderAndStatus();
+    }
+  };
+
+  const openStartStreamConfirmModal = () => {
+    if (!dashboard) return;
+    if (isOtherStreaming()) {
+      showToast(
+        `現在 ${getActiveStreamerDisplayName()} さんが配信中のため、新しく配信を開始できません。`,
+        'error',
+        3500,
+      );
+      return;
+    }
+
+    // Discord上で自分がすでに配信中、または自分のセッション継続中なら確認なしでスムーズに移行
+    if (isSelfActiveStreamer()) {
+      if (dashboard.status.active_streamer_user_id !== dashboard.me.user_id) {
+        void claimAndEnterStudio(dashboard.status.stream_title);
+      } else {
+        switchViewMode('studio', 'push');
+      }
+      return;
+    }
+
+    const overlay = el('div', {
+      className:
+        'fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4',
+    });
+    const close = () => overlay.remove();
+
+    const titleInput = el('input', {
+      className:
+        'w-full rounded-xl border-2 border-beige-300 bg-white px-3 py-2 text-sm font-bold text-beige-900 focus:border-nashi-600 focus:outline-none',
+      attrs: {
+        type: 'text',
+        maxlength: '100',
+        placeholder: `${dashboard.me.display_name}さんの配信`,
+        value: `${dashboard.me.display_name}さんの配信`,
+      },
+    });
+
+    const cancelBtn = el('button', {
+      className:
+        'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-4 py-2 text-xs font-bold transition',
+      text: 'キャンセル',
+      attrs: { type: 'button' },
+    });
+    cancelBtn.addEventListener('click', close);
+
+    const startBtn = el('button', {
+      className:
+        'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white px-4 py-2 text-xs font-black shadow-sm hover:brightness-105 transition',
+      text: '🎬 自分の配信を開始して配信画面へ',
+      attrs: { type: 'button' },
+    });
+    startBtn.addEventListener('click', () => {
+      const title = titleInput.value.trim();
+      close();
+      void claimAndEnterStudio(title);
+    });
+
+    const dialog = el('div', {
+      className:
+        'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 flex flex-col gap-3.5',
+      children: [
+        el('div', {
+          children: [
+            el('h2', {
+              className: 'text-base font-black text-beige-900',
+              text: '🎬 自分の配信セッションを開始しますか？',
+            }),
+            el('p', {
+              className: 'text-xs font-bold text-beige-700 mt-1 leading-relaxed',
+              text: '配信準備やテスト・手動配信を開始し、あなた専用の配信画面（OBSスチームパンクオーバーレイ管理・16:10⇔16:9切替）へ移動します。配信中は他のメンバーから設定が上書きされないようロックされます。',
+            }),
+          ],
+        }),
+        el('label', {
+          className: 'flex flex-col gap-1 text-xs font-black text-beige-800',
+          children: [el('span', { text: '配信タイトル（任意・開始後も変更可能）' }), titleInput],
+        }),
+        el('div', {
+          className: 'flex items-center justify-end gap-2 pt-1',
+          children: [cancelBtn, startBtn],
+        }),
+      ],
+    });
+
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) close();
+    });
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+    titleInput.focus();
+  };
 
   const isNearBottom = (): boolean => {
     const threshold = 90;
@@ -137,6 +383,43 @@ export function mountLiveScreen(
       };
       loading = false;
       loadError = null;
+
+      // URL直打ち (?app=live&view=studio) のFail-Closed検証
+      if (pendingInitialViewIntent === 'studio') {
+        pendingInitialViewIntent = 'viewer';
+        if (isSelfActiveStreamer()) {
+          if (dashboard.status.active_streamer_user_id !== dashboard.me.user_id) {
+            void claimAndEnterStudio(dashboard.status.stream_title);
+          } else {
+            viewMode = 'studio';
+            updateLiveViewInUrl('studio', 'replace');
+          }
+        } else if (isOtherStreaming()) {
+          viewMode = 'viewer';
+          updateLiveViewInUrl('viewer', 'replace');
+          showToast(
+            `現在 ${getActiveStreamerDisplayName()} さんが配信中のため、視聴者画面を表示しています。`,
+            'info',
+            4000,
+          );
+        } else {
+          viewMode = 'viewer';
+          updateLiveViewInUrl('viewer', 'replace');
+          showToast('配信を開始するには右上の「配信する」ボタンから開始してください。', 'info', 3500);
+        }
+      } else if (viewMode === 'studio' && !isSelfActiveStreamer()) {
+        // 配信画面滞在中に配信が終了または他メンバーへ移った場合は安全に視聴者画面へ退避
+        viewMode = 'viewer';
+        updateLiveViewInUrl('viewer', 'replace');
+        if (isOtherStreaming()) {
+          showToast(
+            `現在 ${getActiveStreamerDisplayName()} さんが配信中のため視聴者画面へ戻りました。`,
+            'info',
+            3500,
+          );
+        }
+      }
+
       renderAll();
       if (!silent) scrollToBottom();
     } catch (err) {
@@ -384,32 +667,55 @@ export function mountLiveScreen(
     });
     portalBackBtn.addEventListener('click', () => callbacks.onBackToPortal());
 
-    const canManageLive = dashboard?.me.can_manage_live !== false;
-    const settingsBtn = canManageLive
-      ? el('button', {
+    // ヘッダー端の控えめな「配信する（配信画面へ）」／配信中ロック表示ボタン
+    let studioActionBtn: HTMLElement | null = null;
+    if (dashboard) {
+      if (viewMode === 'studio' && isSelfActiveStreamer()) {
+        const toViewerBtn = el('button', {
           className:
             'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black text-beige-900 transition',
-          text: '⚙️ チャンネル＆OBS設定',
+          text: '👁️ 視聴者画面へ',
           attrs: { type: 'button' },
-        })
-      : null;
-    settingsBtn?.addEventListener('click', () => {
-      if (!dashboard) return;
-      openLiveSettingsModal({
-        initialSettings: dashboard.settings,
-        initialStatus: dashboard.status,
-        initialTokenStatus: dashboard.overlay_token_status,
-        initialCatalog: dashboard.discord_channels,
-        onUpdated: (patch) => {
-          if (!dashboard) return;
-          if (patch.settings) dashboard.settings = patch.settings;
-          if (patch.status) dashboard.status = patch.status;
-          if (patch.tokenStatus) dashboard.overlay_token_status = patch.tokenStatus;
-          renderHeaderAndStatus();
-          renderComposer();
-        },
-      });
-    });
+        });
+        toViewerBtn.addEventListener('click', () => switchViewMode('viewer', 'push'));
+        studioActionBtn = toViewerBtn;
+      } else if (isSelfActiveStreamer()) {
+        const resumeStudioBtn = el('button', {
+          className:
+            'shrink-0 whitespace-nowrap rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black shadow-sm transition',
+          text: startingStream ? '準備中...' : '🎬 配信画面へ戻る',
+          attrs: { type: 'button' },
+        });
+        resumeStudioBtn.disabled = startingStream;
+        resumeStudioBtn.addEventListener('click', () => openStartStreamConfirmModal());
+        studioActionBtn = resumeStudioBtn;
+      } else if (isOtherStreaming()) {
+        const lockedBadge = el('button', {
+          className:
+            'shrink-0 whitespace-nowrap rounded-xl bg-beige-200/80 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-700 cursor-not-allowed opacity-85',
+          text: `🔒 ${getActiveStreamerDisplayName()}さんが配信中`,
+          attrs: {
+            type: 'button',
+            disabled: 'true',
+            title: `現在 ${getActiveStreamerDisplayName()} さんが配信枠を使用中のため、他メンバーは配信画面へ入れません`,
+          },
+        });
+        studioActionBtn = lockedBadge;
+      } else {
+        const startStudioBtn = el('button', {
+          className:
+            'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-nashi-100 border border-beige-300 hover:border-nashi-400 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-800 hover:text-nashi-800 transition',
+          text: startingStream ? '開始中...' : '🎬 配信する',
+          attrs: {
+            type: 'button',
+            title: '自分が配信するときに配信画面（配信者コンソール）へ移動します',
+          },
+        });
+        startStudioBtn.disabled = startingStream;
+        startStudioBtn.addEventListener('click', () => openStartStreamConfirmModal());
+        studioActionBtn = startStudioBtn;
+      }
+    }
 
     const refreshBtn = el('button', {
       className:
@@ -500,7 +806,7 @@ export function mountLiveScreen(
           }),
           el('nav', {
             className: 'flex items-center gap-1.5 flex-wrap',
-            children: [portalBackBtn, settingsBtn, refreshBtn, themeBtn, changelogBtn, logoutBtn],
+            children: [portalBackBtn, refreshBtn, themeBtn, changelogBtn, logoutBtn, studioActionBtn],
           }),
         ],
       }),
@@ -508,12 +814,14 @@ export function mountLiveScreen(
 
     const st = dashboard?.status;
     const isLive = Boolean(st?.is_live);
+    const streamerDisplay =
+      st?.streamer_names && st.streamer_names.length > 0 ? st.streamer_names.join('・') : '';
     const channelTypeBadge =
       st?.active_channel_type === 'stage'
         ? '🎙️ ステージ配信'
         : st?.active_channel_type === 'voice'
           ? '🔊 Go Live 配信'
-          : '📡 Discord連動';
+          : '🎬 梨Live 配信中';
 
     statusSlot.appendChild(
       el('section', {
@@ -543,16 +851,19 @@ export function mountLiveScreen(
                       ? 'text-sm sm:text-base font-black text-white leading-snug break-words'
                       : 'text-sm sm:text-base font-black text-beige-900 leading-snug break-words',
                     text: isLive
-                      ? st?.stream_title || `${st?.active_channel_name || 'Discord'} で配信中！`
-                      : '現在Discord配信は行われていません（直近ログ閲覧＆コメント装飾変更が可能）',
+                      ? st?.stream_title ||
+                        (streamerDisplay
+                          ? `現在 ${streamerDisplay} さんが配信中です！`
+                          : `${st?.active_channel_name || 'Discord'} で配信中！`)
+                      : '現在配信は行われていません（視聴者画面：ログ閲覧＆コメント装飾カスタム可能）',
                   }),
                   el('p', {
                     className: isLive
                       ? 'text-[11px] sm:text-xs font-bold text-[#E8F8DC] leading-relaxed break-words'
                       : 'text-[11px] sm:text-xs font-bold text-beige-700 leading-relaxed break-words',
                     text: isLive
-                      ? `${channelTypeBadge}${st?.active_channel_name ? ` ｜ チャンネル: ${st.active_channel_name}` : ''} ｜ コメント送信で梨Live経験値を獲得できます！`
-                      : '監視対象チャンネルで Go Live またはステージ配信が始まると自動で ON AIR に切り替わります',
+                      ? `${streamerDisplay ? `配信者: ${streamerDisplay}さん ｜ ` : ''}${channelTypeBadge}${st?.active_channel_name ? ` ｜ ${st.active_channel_name}` : ''} ｜ コメント送信で梨Live経験値を獲得できます！`
+                      : '監視対象チャンネルで配信が始まると自動で ON AIR になります。自分が配信するときは右上の「配信する」から配信画面へ移動できます。',
                   }),
                 ],
               }),
@@ -921,10 +1232,29 @@ export function mountLiveScreen(
   const renderAll = () => {
     if (unmounted) return;
     renderHeaderAndStatus();
+    renderStudioSection();
     renderCommentsList();
     renderComposer();
     renderSidePanel();
   };
+
+  const onPopState = () => {
+    if (unmounted || !dashboard) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('app') !== 'live') return;
+    const desired: LiveViewMode = params.get('view') === 'studio' ? 'studio' : 'viewer';
+    if (desired !== viewMode) {
+      if (desired === 'studio' && !isSelfActiveStreamer()) {
+        updateLiveViewInUrl('viewer', 'replace');
+        viewMode = 'viewer';
+      } else {
+        viewMode = desired;
+      }
+      renderHeaderAndStatus();
+      renderStudioSection();
+    }
+  };
+  window.addEventListener('popstate', onPopState);
 
   // Realtime 購読（コメント追加・配信ステータス変化）
   const liveSub = subscribeLiveRealtime({
@@ -976,6 +1306,7 @@ export function mountLiveScreen(
     unmount: () => {
       unmounted = true;
       window.removeEventListener('nashi-changelog-read', onChangelogRead);
+      window.removeEventListener('popstate', onPopState);
       liveSub.stop();
       window.clearInterval(tickTimer);
       window.clearInterval(syncTimer);

@@ -49,12 +49,34 @@ async function reloadLiveSettings() {
 
 async function broadcastObsIfActive(eventName, payload) {
   try {
+    const channelKeys = new Set();
+
     const { data: tok } = await supabase
       .from('live_overlay_tokens')
       .select('is_active, broadcast_channel_key')
       .eq('id', 1)
       .maybeSingle();
-    if (!tok?.is_active || !tok.broadcast_channel_key) return;
+    if (tok?.is_active && tok.broadcast_channel_key) {
+      channelKeys.add(tok.broadcast_channel_key);
+    }
+
+    const { data: memberToks, error: mErr } = await supabase
+      .from('live_member_overlay_tokens')
+      .select('broadcast_channel_key')
+      .eq('is_active', true);
+    if (!mErr && Array.isArray(memberToks)) {
+      for (const row of memberToks) {
+        if (row.broadcast_channel_key) channelKeys.add(row.broadcast_channel_key);
+      }
+    }
+
+    if (channelKeys.size === 0) return;
+
+    const messages = Array.from(channelKeys).map((key) => ({
+      topic: `obs-live-${key}`,
+      event: eventName,
+      payload,
+    }));
 
     await fetch(`${SUPABASE_URL}/realtime/v1/api/broadcast`, {
       method: 'POST',
@@ -63,15 +85,7 @@ async function broadcastObsIfActive(eventName, payload) {
         Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messages: [
-          {
-            topic: `obs-live-${tok.broadcast_channel_key}`,
-            event: eventName,
-            payload,
-          },
-        ],
-      }),
+      body: JSON.stringify({ messages }),
     });
   } catch {
     // ignore
@@ -84,6 +98,7 @@ async function syncComputedLiveStatus() {
   let chosenChannelType = '';
   let streamTitle = '';
   const streamerNames = [];
+  const streamerDiscordIds = [];
 
   for (const [chId, info] of activeStageInstances.entries()) {
     if (watchedStageIds.has(chId)) {
@@ -91,8 +106,13 @@ async function syncComputedLiveStatus() {
       chosenChannelType = 'stage';
       streamTitle = info.topic || 'ステージ配信中';
       for (const sp of activeStageSpeakers.values()) {
-        if (sp.channelId === chId && sp.displayName) {
-          streamerNames.push(sp.displayName);
+        if (sp.channelId === chId) {
+          if (sp.displayName && !streamerNames.includes(sp.displayName)) {
+            streamerNames.push(sp.displayName);
+          }
+          if (sp.userId && !streamerDiscordIds.includes(sp.userId)) {
+            streamerDiscordIds.push(sp.userId);
+          }
         }
       }
       break;
@@ -107,6 +127,9 @@ async function syncComputedLiveStatus() {
         chosenChannelType = 'stage';
         if (sp.displayName && !streamerNames.includes(sp.displayName)) {
           streamerNames.push(sp.displayName);
+        }
+        if (sp.userId && !streamerDiscordIds.includes(sp.userId)) {
+          streamerDiscordIds.push(sp.userId);
         }
       }
     }
@@ -123,8 +146,13 @@ async function syncComputedLiveStatus() {
           chosenChannelId = st.channelId;
           chosenChannelType = 'voice';
         }
-        if (st.channelId === chosenChannelId && st.displayName && !streamerNames.includes(st.displayName)) {
-          streamerNames.push(st.displayName);
+        if (st.channelId === chosenChannelId) {
+          if (st.displayName && !streamerNames.includes(st.displayName)) {
+            streamerNames.push(st.displayName);
+          }
+          if (st.userId && !streamerDiscordIds.includes(st.userId)) {
+            streamerDiscordIds.push(st.userId);
+          }
         }
       }
     }
@@ -140,9 +168,34 @@ async function syncComputedLiveStatus() {
 
   const { data: prev } = await supabase
     .from('live_status')
-    .select('is_live, started_at')
+    .select('is_live, started_at, active_channel_type, active_streamer_user_id')
     .eq('id', 1)
     .maybeSingle();
+
+  // 手動配信セッション中かつDiscord上で新規配信が検知されていない場合は手動セッションを上書きしない
+  if (!isLive && prev?.is_live && prev?.active_channel_type === 'manual') {
+    await supabase
+      .from('live_status')
+      .update({ last_bot_heartbeat_at: nowIso })
+      .eq('id', 1);
+    return;
+  }
+
+  // 配信者のDiscord IDから profiles.user_id を解決
+  let activeStreamerDiscordId = streamerDiscordIds[0] || '';
+  let activeStreamerUserId = null;
+  if (isLive && streamerDiscordIds.length > 0) {
+    const { data: profRows } = await supabase
+      .from('profiles')
+      .select('user_id, discord_id')
+      .in('discord_id', streamerDiscordIds);
+    if (Array.isArray(profRows) && profRows.length > 0) {
+      const firstMatch =
+        profRows.find((p) => String(p.discord_id) === activeStreamerDiscordId) || profRows[0];
+      activeStreamerUserId = firstMatch.user_id;
+      activeStreamerDiscordId = String(firstMatch.discord_id);
+    }
+  }
 
   const startedAt = isLive ? (prev?.is_live && prev.started_at ? prev.started_at : nowIso) : null;
 
@@ -155,6 +208,9 @@ async function syncComputedLiveStatus() {
       active_channel_type: chosenChannelType,
       stream_title: streamTitle,
       streamer_names: streamerNames,
+      active_streamer_user_id: isLive ? activeStreamerUserId : null,
+      active_streamer_discord_id: isLive ? activeStreamerDiscordId : '',
+      streamer_discord_ids: isLive ? streamerDiscordIds : [],
       started_at: startedAt,
       last_bot_heartbeat_at: nowIso,
       updated_at: nowIso,

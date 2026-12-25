@@ -106,6 +106,9 @@ export const APPS_REGISTRY: readonly NashiAppDefinition[] = [
 
 const DEFAULT_APP_STORAGE_KEY = 'nashi_default_app_v1';
 const PENDING_TARGET_SESSION_KEY = 'nashi_pending_target_app';
+const PENDING_LIVE_VIEW_SESSION_KEY = 'nashi_pending_live_view';
+
+export type LiveViewMode = 'viewer' | 'studio';
 
 export function isValidAppId(value: unknown): value is NashiAppId {
   if (typeof value !== 'string') return false;
@@ -142,7 +145,7 @@ export function setDefaultLandingApp(appId: NashiAppId): void {
 }
 
 /**
- * 未認証時のURLパラメータ（例: Discord定期便の ?app=logboard）をOAuthリダイレクト前に一時退避する
+ * 未認証時のURLパラメータ（例: Discord定期便の ?app=logboard や ?app=live&view=studio）をOAuthリダイレクト前に一時退避する
  */
 export function captureUrlTargetBeforeAuth(): void {
   try {
@@ -151,8 +154,54 @@ export function captureUrlTargetBeforeAuth(): void {
     if (isValidAppId(appParam)) {
       sessionStorage.setItem(PENDING_TARGET_SESSION_KEY, appParam);
     }
+    const viewParam = params.get('view');
+    if (appParam === 'live' && viewParam === 'studio') {
+      sessionStorage.setItem(PENDING_LIVE_VIEW_SESSION_KEY, 'studio');
+    }
   } catch {
     // sessionStorage 非対応環境では無視
+  }
+}
+
+export function readInitialLiveViewIntent(): LiveViewMode {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const viewParam = params.get('view');
+    if (viewParam === 'studio') {
+      sessionStorage.removeItem(PENDING_LIVE_VIEW_SESSION_KEY);
+      return 'studio';
+    }
+    const stashed = sessionStorage.getItem(PENDING_LIVE_VIEW_SESSION_KEY);
+    if (stashed === 'studio') {
+      sessionStorage.removeItem(PENDING_LIVE_VIEW_SESSION_KEY);
+      return 'studio';
+    }
+  } catch {
+    // ignore
+  }
+  return 'viewer';
+}
+
+export function updateLiveViewInUrl(view: LiveViewMode, mode: 'push' | 'replace' = 'replace'): void {
+  try {
+    const url = new URL(window.location.href);
+    url.hash = '';
+    url.searchParams.set('app', 'live');
+    if (view === 'studio') {
+      url.searchParams.set('view', 'studio');
+    } else {
+      url.searchParams.delete('view');
+    }
+    const nextUrl = `${url.pathname}${url.search}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl === currentUrl && !window.location.hash) return;
+    if (mode === 'replace') {
+      window.history.replaceState({ app: 'live', view }, '', nextUrl);
+    } else {
+      window.history.pushState({ app: 'live', view }, '', nextUrl);
+    }
+  } catch {
+    // ignore
   }
 }
 
@@ -202,9 +251,13 @@ export function readExplicitAppFromUrl(): NashiAppId | null {
 export function updateHistoryForApp(appId: NashiAppId, mode: 'push' | 'replace' = 'push'): void {
   try {
     const url = new URL(window.location.href);
+    const keepLiveView = appId === 'live' && url.searchParams.get('view') === 'studio';
     url.hash = '';
     url.search = '';
     url.searchParams.set('app', appId);
+    if (keepLiveView) {
+      url.searchParams.set('view', 'studio');
+    }
     const nextUrl = `${url.pathname}${url.search}`;
     const currentUrl = `${window.location.pathname}${window.location.search}`;
     if (nextUrl === currentUrl && !window.location.hash) return;

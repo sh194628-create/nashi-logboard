@@ -7,6 +7,7 @@ import { handlePreflight, jsonResponse, resolveCorsHeaders } from '../_shared/co
 import { createAdminClient, requireActiveMember } from '../_shared/auth.ts';
 import { LIVE_CONFIG } from '../_shared/liveConfig.ts';
 import {
+  broadcastToMemberObsOverlay,
   broadcastToObsOverlayIfActive,
   constantTimeEqualHex,
   sha256Hex,
@@ -14,6 +15,72 @@ import {
 
 const DISCORD_SNOWFLAKE_RE = /^\d{15,22}$/;
 const OVERLAY_TOKEN_RE = /^[0-9a-f]{64}$/i;
+const VALID_GAME_ASPECTS = new Set(['16:10', '16:9']);
+
+interface LiveStatusDbRow {
+  is_live?: boolean;
+  active_channel_id?: string;
+  active_channel_name?: string;
+  active_channel_type?: string;
+  stream_title?: string;
+  streamer_names?: string[];
+  active_streamer_user_id?: string | null;
+  active_streamer_discord_id?: string;
+  streamer_discord_ids?: string[];
+  game_aspect?: string;
+  started_at?: string | null;
+  last_bot_heartbeat_at?: string | null;
+  last_discord_sync_at?: string | null;
+}
+
+function isMemberActiveStreamer(
+  status: LiveStatusDbRow | null | undefined,
+  userId: string,
+  discordId: string | null | undefined,
+): boolean {
+  if (!status?.is_live) return false;
+  if (status.active_streamer_user_id && status.active_streamer_user_id === userId) return true;
+  if (discordId && status.active_streamer_discord_id && status.active_streamer_discord_id === discordId) {
+    return true;
+  }
+  if (
+    discordId &&
+    Array.isArray(status.streamer_discord_ids) &&
+    status.streamer_discord_ids.includes(discordId)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isStreamOccupiedByOther(
+  status: LiveStatusDbRow | null | undefined,
+  userId: string,
+  discordId: string | null | undefined,
+): boolean {
+  if (!status?.is_live) return false;
+  return !isMemberActiveStreamer(status, userId, discordId);
+}
+
+function normalizeStatusResponse(status: LiveStatusDbRow | null | undefined, nowMs = Date.now()) {
+  return {
+    is_live: Boolean(status?.is_live),
+    active_channel_id: status?.active_channel_id ?? '',
+    active_channel_name: status?.active_channel_name ?? '',
+    active_channel_type: status?.active_channel_type ?? '',
+    stream_title: status?.stream_title ?? '',
+    streamer_names: status?.streamer_names ?? [],
+    active_streamer_user_id: status?.active_streamer_user_id ?? null,
+    active_streamer_discord_id: status?.active_streamer_discord_id ?? '',
+    streamer_discord_ids: status?.streamer_discord_ids ?? [],
+    game_aspect: status?.game_aspect === '16:9' ? '16:9' : '16:10',
+    started_at: status?.started_at ?? null,
+    bot_online: Boolean(
+      status?.last_bot_heartbeat_at &&
+        nowMs - Date.parse(String(status.last_bot_heartbeat_at)) < 90_000,
+    ),
+  };
+}
 
 /**
  * 環境変数 LIVE_ADMIN_DISCORD_IDS（カンマ区切り）が設定されている場合はその管理者のみ管理操作を許可。
@@ -321,33 +388,57 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'OVERLAY_TOKEN_INVALID' }, 403, cors);
     }
 
-    const { data: tokenRow } = await admin
-      .from('live_overlay_tokens')
-      .select('token_sha256, broadcast_channel_key, is_active')
-      .eq('id', 1)
+    const candidateHash = await sha256Hex(rawToken);
+    let broadcastChannelKey = '';
+    let tokenOwnerUserId: string | null = null;
+
+    // 1. メンバー別 OBS 読み取り専用トークンを優先照合
+    const { data: memberTok, error: memberTokErr } = await admin
+      .from('live_member_overlay_tokens')
+      .select('user_id, token_sha256, broadcast_channel_key, is_active')
+      .eq('token_sha256', candidateHash)
+      .eq('is_active', true)
       .maybeSingle<{
+        user_id: string;
         token_sha256: string;
         broadcast_channel_key: string;
         is_active: boolean;
       }>();
 
-    if (!tokenRow || !tokenRow.is_active || !tokenRow.token_sha256) {
-      return jsonResponse({ error: 'OVERLAY_TOKEN_REVOKED' }, 403, cors);
-    }
+    if (
+      !memberTokErr &&
+      memberTok?.is_active &&
+      memberTok.token_sha256 &&
+      constantTimeEqualHex(candidateHash, memberTok.token_sha256)
+    ) {
+      broadcastChannelKey = memberTok.broadcast_channel_key;
+      tokenOwnerUserId = memberTok.user_id;
+    } else {
+      // 2. 後方互換: 既存のシングルトン live_overlay_tokens (id=1) にフォールバック
+      const { data: legacyRow } = await admin
+        .from('live_overlay_tokens')
+        .select('token_sha256, broadcast_channel_key, is_active')
+        .eq('id', 1)
+        .maybeSingle<{
+          token_sha256: string;
+          broadcast_channel_key: string;
+          is_active: boolean;
+        }>();
 
-    const candidateHash = await sha256Hex(rawToken);
-    if (!constantTimeEqualHex(candidateHash, tokenRow.token_sha256)) {
-      return jsonResponse({ error: 'OVERLAY_TOKEN_INVALID' }, 403, cors);
+      if (!legacyRow || !legacyRow.is_active || !legacyRow.token_sha256) {
+        return jsonResponse({ error: 'OVERLAY_TOKEN_REVOKED' }, 403, cors);
+      }
+
+      if (!constantTimeEqualHex(candidateHash, legacyRow.token_sha256)) {
+        return jsonResponse({ error: 'OVERLAY_TOKEN_INVALID' }, 403, cors);
+      }
+      broadcastChannelKey = legacyRow.broadcast_channel_key;
     }
 
     const afterId = Math.max(0, Number(urlObj.searchParams.get('after_id') ?? 0) || 0);
 
-    const [statusRes, settingsRes, commentsRes] = await Promise.all([
-      admin
-        .from('live_status')
-        .select('is_live, active_channel_name, active_channel_type, stream_title, streamer_names, last_discord_sync_at')
-        .eq('id', 1)
-        .maybeSingle(),
+    const [statusRes, settingsRes, commentsRes, ownerConfigRes] = await Promise.all([
+      admin.from('live_status').select('*').eq('id', 1).maybeSingle<LiveStatusDbRow>(),
       admin
         .from('live_settings')
         .select('comment_channel_id, watched_stage_channel_ids')
@@ -357,7 +448,7 @@ Deno.serve(async (req: Request) => {
         ? admin
             .from('live_comments')
             .select(
-              'id, comment_type, source, author_name, author_live_level, body_text, style_snapshot, created_at',
+              'id, comment_type, source, author_name, author_live_level, body_text, style_snapshot, meta, created_at',
             )
             .gt('id', afterId)
             .order('id', { ascending: true })
@@ -365,10 +456,17 @@ Deno.serve(async (req: Request) => {
         : admin
             .from('live_comments')
             .select(
-              'id, comment_type, source, author_name, author_live_level, body_text, style_snapshot, created_at',
+              'id, comment_type, source, author_name, author_live_level, body_text, style_snapshot, meta, created_at',
             )
             .order('id', { ascending: false })
             .limit(25),
+      tokenOwnerUserId
+        ? admin
+            .from('live_streamer_configs')
+            .select('default_game_aspect')
+            .eq('user_id', tokenOwnerUserId)
+            .maybeSingle<{ default_game_aspect: string }>()
+        : Promise.resolve({ data: null, error: null }),
     ]);
 
     if (settingsRes.data) {
@@ -382,17 +480,31 @@ Deno.serve(async (req: Request) => {
 
     const rawComments = (commentsRes.data ?? []) as Array<Record<string, unknown>>;
     const orderedComments = afterId > 0 ? rawComments : rawComments.reverse();
+    const stData = statusRes.data;
+    const isOwnerLive =
+      Boolean(stData?.is_live) &&
+      (!tokenOwnerUserId || stData?.active_streamer_user_id === tokenOwnerUserId);
+    const resolvedAspect = isOwnerLive
+      ? stData?.game_aspect === '16:9'
+        ? '16:9'
+        : '16:10'
+      : ownerConfigRes.data?.default_game_aspect === '16:9'
+        ? '16:9'
+        : stData?.game_aspect === '16:9'
+          ? '16:9'
+          : '16:10';
 
     return jsonResponse(
       {
         status: {
-          is_live: Boolean(statusRes.data?.is_live),
-          active_channel_name: statusRes.data?.active_channel_name ?? '',
-          active_channel_type: statusRes.data?.active_channel_type ?? '',
-          stream_title: statusRes.data?.stream_title ?? '',
-          streamer_names: statusRes.data?.streamer_names ?? [],
+          is_live: Boolean(stData?.is_live),
+          active_channel_name: stData?.active_channel_name ?? '',
+          active_channel_type: stData?.active_channel_type ?? '',
+          stream_title: stData?.stream_title ?? '',
+          streamer_names: stData?.streamer_names ?? [],
+          game_aspect: resolvedAspect,
         },
-        broadcast_channel_key: tokenRow.broadcast_channel_key,
+        broadcast_channel_key: broadcastChannelKey,
         comments: orderedComments,
       },
       200,
@@ -412,20 +524,31 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET') {
       const includeChannels = urlObj.searchParams.get('include_channels') === '1';
 
-      const [settingsRes, statusRes, myLiveRes, overlayRes] = await Promise.all([
-        admin.from('live_settings').select('*').eq('id', 1).maybeSingle(),
-        admin.from('live_status').select('*').eq('id', 1).maybeSingle(),
-        admin
-          .from('live_profiles')
-          .select('*')
-          .eq('user_id', member.profile.user_id)
-          .maybeSingle(),
-        admin
-          .from('live_overlay_tokens')
-          .select('is_active, issued_at, revoked_at')
-          .eq('id', 1)
-          .maybeSingle(),
-      ]);
+      const [settingsRes, statusRes, myLiveRes, overlayRes, myMemberTokenRes, myConfigRes] =
+        await Promise.all([
+          admin.from('live_settings').select('*').eq('id', 1).maybeSingle(),
+          admin.from('live_status').select('*').eq('id', 1).maybeSingle<LiveStatusDbRow>(),
+          admin
+            .from('live_profiles')
+            .select('*')
+            .eq('user_id', member.profile.user_id)
+            .maybeSingle(),
+          admin
+            .from('live_overlay_tokens')
+            .select('is_active, issued_at, revoked_at')
+            .eq('id', 1)
+            .maybeSingle(),
+          admin
+            .from('live_member_overlay_tokens')
+            .select('is_active, issued_at, revoked_at')
+            .eq('user_id', member.profile.user_id)
+            .maybeSingle(),
+          admin
+            .from('live_streamer_configs')
+            .select('default_game_aspect, obsws_url, obsws_password, obsws_mic_name, hide_labels')
+            .eq('user_id', member.profile.user_id)
+            .maybeSingle(),
+        ]);
 
       await syncDiscordChannelMessagesRestFallback(
         admin,
@@ -451,6 +574,24 @@ Deno.serve(async (req: Request) => {
           ? Math.ceil((LIVE_CONFIG.xpCooldownSeconds * 1000 - (nowMs - lastXpMs)) / 1000)
           : 0;
 
+      const statusRow = statusRes.data;
+      const isActiveStreamer = isMemberActiveStreamer(
+        statusRow,
+        member.profile.user_id,
+        member.profile.discord_id,
+      );
+      const isDiscordStreamingSelf =
+        isActiveStreamer &&
+        (statusRow?.active_channel_type === 'voice' || statusRow?.active_channel_type === 'stage');
+      const occupiedByOther = isStreamOccupiedByOther(
+        statusRow,
+        member.profile.user_id,
+        member.profile.discord_id,
+      );
+
+      const cfgRow = myConfigRes.error ? null : myConfigRes.data;
+      const myTokRow = myMemberTokenRes.error ? null : myMemberTokenRes.data;
+
       return jsonResponse(
         {
           me: {
@@ -460,6 +601,9 @@ Deno.serve(async (req: Request) => {
             logboard_level: member.profile.level,
             equipped_cosmetics: member.profile.equipped_cosmetics ?? {},
             can_manage_live: canManageLiveSettings(member.profile.discord_id),
+            is_active_streamer: isActiveStreamer,
+            is_discord_streaming_self: isDiscordStreamingSelf,
+            can_enter_studio: !occupiedByOther,
             live_level: lp?.live_level ?? 1,
             live_xp: lp?.live_xp ?? 0,
             total_comments: lp?.total_comments ?? 0,
@@ -477,22 +621,21 @@ Deno.serve(async (req: Request) => {
             watched_stage_channel_ids: settingsRes.data?.watched_stage_channel_ids ?? [],
             comment_channel_id: settingsRes.data?.comment_channel_id ?? '',
           },
-          status: {
-            is_live: Boolean(statusRes.data?.is_live),
-            active_channel_id: statusRes.data?.active_channel_id ?? '',
-            active_channel_name: statusRes.data?.active_channel_name ?? '',
-            active_channel_type: statusRes.data?.active_channel_type ?? '',
-            stream_title: statusRes.data?.stream_title ?? '',
-            streamer_names: statusRes.data?.streamer_names ?? [],
-            started_at: statusRes.data?.started_at ?? null,
-            bot_online: Boolean(
-              statusRes.data?.last_bot_heartbeat_at &&
-                nowMs - Date.parse(String(statusRes.data.last_bot_heartbeat_at)) < 90_000,
-            ),
-          },
+          status: normalizeStatusResponse(statusRow, nowMs),
           overlay_token_status: {
             is_active: Boolean(overlayRes.data?.is_active),
             issued_at: overlayRes.data?.issued_at ?? null,
+          },
+          my_overlay_token_status: {
+            is_active: Boolean(myTokRow?.is_active),
+            issued_at: myTokRow?.issued_at ?? null,
+          },
+          my_streamer_config: {
+            default_game_aspect: cfgRow?.default_game_aspect === '16:9' ? '16:9' : '16:10',
+            obsws_url: cfgRow?.obsws_url ?? '',
+            obsws_password: cfgRow?.obsws_password ?? '',
+            obsws_mic_name: cfgRow?.obsws_mic_name ?? '',
+            hide_labels: Boolean(cfgRow?.hide_labels),
           },
           discord_channels: discordChannels,
           comments: ((recentDesc ?? []) as unknown[]).reverse(),
@@ -586,6 +729,22 @@ Deno.serve(async (req: Request) => {
       }
 
       await broadcastToObsOverlayIfActive(admin, 'comment', { comment: resultObj.comment });
+
+      // Liveレベルアップ時に自動挿入された celebration 通知もOBSへリアルタイム送出
+      if (resultObj.rewards?.leveled_up === true && resultObj.comment?.id) {
+        const { data: celebRow } = await admin
+          .from('live_comments')
+          .select('*')
+          .eq('comment_type', 'celebration')
+          .eq('user_id', member.profile.user_id)
+          .gt('id', Number(resultObj.comment.id))
+          .order('id', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (celebRow) {
+          await broadcastToObsOverlayIfActive(admin, 'comment', { comment: celebRow });
+        }
+      }
 
       return jsonResponse(
         {
@@ -707,7 +866,7 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ settings: updated }, 200, cors);
     }
 
-    // 4. 配信中ステータスの手動切替補助（Bot未起動時の運用やタイトル変更にも対応）
+    // 4. 配信中ステータスの手動切替補助（後方互換・配信者排他ロック適用）
     if (action === 'set_manual_live') {
       if (!canManageLiveSettings(member.profile.discord_id)) {
         return jsonResponse({ error: 'LIVE_ADMIN_REQUIRED' }, 403, cors);
@@ -715,24 +874,427 @@ Deno.serve(async (req: Request) => {
       const isLive = Boolean(body.is_live);
       const streamTitle = String(body.stream_title ?? '').trim().slice(0, 100);
 
-      const { data: nextStatus } = await admin
+      if (isLive) {
+        const { data: claimed, error: claimErr } = await admin.rpc('claim_live_stream_session', {
+          p_user_id: member.profile.user_id,
+          p_stream_title: streamTitle,
+          p_game_aspect: null,
+        });
+        if (claimErr) {
+          const msg = claimErr.message ?? '';
+          if (msg.includes('STREAM_OCCUPIED:')) {
+            const who = msg.split('STREAM_OCCUPIED:')[1] || '他のメンバー';
+            return jsonResponse({ error: 'STREAM_OCCUPIED', streamer_name: who }, 409, cors);
+          }
+          return jsonResponse({ error: 'STREAM_START_FAILED' }, 500, cors);
+        }
+        const nextStatus = normalizeStatusResponse(claimed as LiveStatusDbRow);
+        await broadcastToObsOverlayIfActive(admin, 'status', { status: nextStatus });
+        return jsonResponse({ status: nextStatus }, 200, cors);
+      } else {
+        const { data: released, error: relErr } = await admin.rpc('release_live_stream_session', {
+          p_user_id: member.profile.user_id,
+        });
+        if (relErr) {
+          if ((relErr.message ?? '').includes('NOT_ACTIVE_STREAMER')) {
+            return jsonResponse({ error: 'NOT_ACTIVE_STREAMER' }, 403, cors);
+          }
+          return jsonResponse({ error: 'STREAM_END_FAILED' }, 500, cors);
+        }
+        const nextStatus = normalizeStatusResponse(released as LiveStatusDbRow);
+        await broadcastToObsOverlayIfActive(admin, 'status', { status: nextStatus });
+        return jsonResponse({ status: nextStatus }, 200, cors);
+      }
+    }
+
+    // 4b. 配信セッション開始（認証済みサーバーメンバー誰でも「自分が配信するとき」に利用可・排他ロック付き）
+    if (action === 'start_stream_session') {
+      const streamTitle = String(body.stream_title ?? '').trim().slice(0, 100);
+      const reqAspect = String(body.game_aspect ?? '').trim();
+
+      let initialAspect: string | null = VALID_GAME_ASPECTS.has(reqAspect) ? reqAspect : null;
+      if (!initialAspect) {
+        const { data: myCfg } = await admin
+          .from('live_streamer_configs')
+          .select('default_game_aspect')
+          .eq('user_id', member.profile.user_id)
+          .maybeSingle<{ default_game_aspect: string }>();
+        if (myCfg?.default_game_aspect && VALID_GAME_ASPECTS.has(myCfg.default_game_aspect)) {
+          initialAspect = myCfg.default_game_aspect;
+        }
+      }
+
+      const { data: claimed, error: claimErr } = await admin.rpc('claim_live_stream_session', {
+        p_user_id: member.profile.user_id,
+        p_stream_title: streamTitle,
+        p_game_aspect: initialAspect,
+      });
+
+      if (claimErr || !claimed) {
+        const msg = claimErr?.message ?? '';
+        if (msg.includes('STREAM_OCCUPIED:')) {
+          const who = msg.split('STREAM_OCCUPIED:')[1] || '他のメンバー';
+          return jsonResponse({ error: 'STREAM_OCCUPIED', streamer_name: who }, 409, cors);
+        }
+        console.error('claim_live_stream_session error:', claimErr);
+        return jsonResponse({ error: 'STREAM_START_FAILED' }, 500, cors);
+      }
+
+      const nextStatus = normalizeStatusResponse(claimed as LiveStatusDbRow);
+      await broadcastToObsOverlayIfActive(admin, 'status', { status: nextStatus });
+      return jsonResponse({ status: nextStatus }, 200, cors);
+    }
+
+    // 4c. 配信セッション終了（配信者本人のみ許可）
+    if (action === 'end_stream_session') {
+      const { data: released, error: relErr } = await admin.rpc('release_live_stream_session', {
+        p_user_id: member.profile.user_id,
+      });
+
+      if (relErr || !released) {
+        const msg = relErr?.message ?? '';
+        if (msg.includes('NOT_ACTIVE_STREAMER')) {
+          return jsonResponse({ error: 'NOT_ACTIVE_STREAMER' }, 403, cors);
+        }
+        console.error('release_live_stream_session error:', relErr);
+        return jsonResponse({ error: 'STREAM_END_FAILED' }, 500, cors);
+      }
+
+      const nextStatus = normalizeStatusResponse(released as LiveStatusDbRow);
+      await broadcastToObsOverlayIfActive(admin, 'status', { status: nextStatus });
+      return jsonResponse({ status: nextStatus }, 200, cors);
+    }
+
+    // 4d. 配信タイトル更新（配信中の本人のみ許可）
+    if (action === 'update_stream_title') {
+      const { data: curStatus } = await admin
+        .from('live_status')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle<LiveStatusDbRow>();
+
+      if (!isMemberActiveStreamer(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse({ error: 'NOT_ACTIVE_STREAMER' }, 403, cors);
+      }
+
+      const nextTitle =
+        String(body.stream_title ?? '').trim().slice(0, 100) ||
+        `${member.profile.display_name}さんの配信`;
+
+      const { data: updated, error: upErr } = await admin
         .from('live_status')
         .update({
-          is_live: isLive,
-          active_channel_type: isLive ? 'manual' : '',
-          active_channel_name: isLive ? 'Discord配信連動' : '',
-          stream_title: isLive ? streamTitle || `${member.profile.display_name}さんの配信` : '',
-          streamer_names: isLive ? [member.profile.display_name] : [],
-          started_at: isLive ? new Date().toISOString() : null,
+          stream_title: nextTitle,
+          active_streamer_user_id: member.profile.user_id,
           updated_at: new Date().toISOString(),
         })
         .eq('id', 1)
         .select('*')
         .single();
 
-      await broadcastToObsOverlayIfActive(admin, 'status', { status: nextStatus });
+      if (upErr || !updated) {
+        return jsonResponse({ error: 'TITLE_UPDATE_FAILED' }, 500, cors);
+      }
 
+      const nextStatus = normalizeStatusResponse(updated as LiveStatusDbRow);
+      await broadcastToObsOverlayIfActive(admin, 'status', { status: nextStatus });
       return jsonResponse({ status: nextStatus }, 200, cors);
+    }
+
+    // 4e. ゲーム画面比率 遠隔切替（16:10 ⇔ 16:9・配信中の本人のみ許可・本人OBSへ即時同期）
+    if (action === 'set_game_aspect') {
+      const rawAspect = String(body.game_aspect ?? '').trim();
+      const aspect = rawAspect === '16x9' ? '16:9' : rawAspect === '16x10' ? '16:10' : rawAspect;
+      if (!VALID_GAME_ASPECTS.has(aspect)) {
+        return jsonResponse({ error: 'INVALID_GAME_ASPECT' }, 400, cors);
+      }
+
+      const { data: curStatus } = await admin
+        .from('live_status')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle<LiveStatusDbRow>();
+
+      if (isStreamOccupiedByOther(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse(
+          { error: 'STREAM_OCCUPIED', streamer_name: curStatus?.streamer_names?.[0] ?? '他のメンバー' },
+          403,
+          cors,
+        );
+      }
+      if (!isMemberActiveStreamer(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse({ error: 'STREAM_NOT_ACTIVE' }, 403, cors);
+      }
+
+      const { data: updated, error: upErr } = await admin
+        .from('live_status')
+        .update({
+          game_aspect: aspect,
+          active_streamer_user_id: member.profile.user_id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', 1)
+        .select('*')
+        .single();
+
+      if (upErr || !updated) {
+        return jsonResponse({ error: 'ASPECT_UPDATE_FAILED' }, 500, cors);
+      }
+
+      const nextStatus = normalizeStatusResponse(updated as LiveStatusDbRow);
+      const delivered = await broadcastToMemberObsOverlay(
+        admin,
+        member.profile.user_id,
+        'aspect',
+        { aspect, immediate: false },
+      );
+
+      return jsonResponse({ status: nextStatus, delivered }, 200, cors);
+    }
+
+    // 4f. 配信者ごとの OBS URL オプション設定保存（本人のみ・他人配信中はブロック）
+    if (action === 'update_streamer_config') {
+      const { data: curStatus } = await admin
+        .from('live_status')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle<LiveStatusDbRow>();
+
+      if (isStreamOccupiedByOther(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse(
+          { error: 'STREAM_OCCUPIED', streamer_name: curStatus?.streamer_names?.[0] ?? '他のメンバー' },
+          403,
+          cors,
+        );
+      }
+
+      const defaultAspect = String(body.default_game_aspect ?? '16:10') === '16:9' ? '16:9' : '16:10';
+      const obswsUrl = String(body.obsws_url ?? '').trim().slice(0, 200);
+      const obswsPassword = String(body.obsws_password ?? '').slice(0, 128);
+      const obswsMicName = String(body.obsws_mic_name ?? '').trim().slice(0, 100);
+      const hideLabels = Boolean(body.hide_labels);
+
+      if (obswsUrl !== '' && !/^wss?:\/\/[^\s]+$/i.test(obswsUrl)) {
+        return jsonResponse({ error: 'INVALID_OBSWS_URL' }, 400, cors);
+      }
+
+      const { error: cfgErr } = await admin.from('live_streamer_configs').upsert(
+        {
+          user_id: member.profile.user_id,
+          default_game_aspect: defaultAspect,
+          obsws_url: obswsUrl,
+          obsws_password: obswsPassword,
+          obsws_mic_name: obswsMicName,
+          hide_labels: hideLabels,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' },
+      );
+
+      if (cfgErr) {
+        console.error('update_streamer_config error:', cfgErr);
+        return jsonResponse({ error: 'CONFIG_UPDATE_FAILED' }, 500, cors);
+      }
+
+      return jsonResponse(
+        {
+          config: {
+            default_game_aspect: defaultAspect,
+            obsws_url: obswsUrl,
+            obsws_password: obswsPassword,
+            obsws_mic_name: obswsMicName,
+            hide_labels: hideLabels,
+          },
+        },
+        200,
+        cors,
+      );
+    }
+
+    // 4g. 配信者専用 OBS 読み取り専用トークン発行・再発行（本人のみ・他人配信中はブロック）
+    if (action === 'issue_member_overlay_token') {
+      const { data: curStatus } = await admin
+        .from('live_status')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle<LiveStatusDbRow>();
+
+      if (isStreamOccupiedByOther(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse(
+          { error: 'STREAM_OCCUPIED', streamer_name: curStatus?.streamer_names?.[0] ?? '他のメンバー' },
+          403,
+          cors,
+        );
+      }
+
+      const rawToken = generateSecureHexToken32Bytes();
+      const tokenHash = await sha256Hex(rawToken);
+      const channelKey = (await sha256Hex(`obs-member:${member.profile.user_id}:${rawToken}`)).slice(0, 32);
+      const nowIso = new Date().toISOString();
+
+      await broadcastToMemberObsOverlay(admin, member.profile.user_id, 'revoked', {});
+
+      const { error: tokErr } = await admin.from('live_member_overlay_tokens').upsert(
+        {
+          user_id: member.profile.user_id,
+          token_sha256: tokenHash,
+          broadcast_channel_key: channelKey,
+          is_active: true,
+          issued_at: nowIso,
+          revoked_at: null,
+          updated_at: nowIso,
+        },
+        { onConflict: 'user_id' },
+      );
+
+      if (tokErr) {
+        console.error('issue_member_overlay_token error:', tokErr);
+        return jsonResponse({ error: 'TOKEN_ISSUE_FAILED' }, 500, cors);
+      }
+
+      return jsonResponse(
+        {
+          token: rawToken,
+          issued_at: nowIso,
+          is_active: true,
+        },
+        200,
+        cors,
+      );
+    }
+
+    // 4h. 配信者専用 OBS 読み取り専用トークン無効化（本人のみ・他人配信中はブロック）
+    if (action === 'revoke_member_overlay_token') {
+      const { data: curStatus } = await admin
+        .from('live_status')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle<LiveStatusDbRow>();
+
+      if (isStreamOccupiedByOther(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse(
+          { error: 'STREAM_OCCUPIED', streamer_name: curStatus?.streamer_names?.[0] ?? '他のメンバー' },
+          403,
+          cors,
+        );
+      }
+
+      await broadcastToMemberObsOverlay(admin, member.profile.user_id, 'revoked', {});
+      const nowIso = new Date().toISOString();
+
+      await admin
+        .from('live_member_overlay_tokens')
+        .update({
+          token_sha256: '',
+          broadcast_channel_key: '',
+          is_active: false,
+          revoked_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('user_id', member.profile.user_id);
+
+      return jsonResponse({ is_active: false, revoked_at: nowIso }, 200, cors);
+    }
+
+    // 4i. 配信前テストコメント送信（本番DB・XP・レベルへ一切保存せず本人OBSチャンネルへ直接送信）
+    if (action === 'send_test_overlay_comment') {
+      const { data: curStatus } = await admin
+        .from('live_status')
+        .select('*')
+        .eq('id', 1)
+        .maybeSingle<LiveStatusDbRow>();
+
+      if (isStreamOccupiedByOther(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse(
+          { error: 'STREAM_OCCUPIED', streamer_name: curStatus?.streamer_names?.[0] ?? '他のメンバー' },
+          403,
+          cors,
+        );
+      }
+      if (!isMemberActiveStreamer(curStatus, member.profile.user_id, member.profile.discord_id)) {
+        return jsonResponse({ error: 'STREAM_NOT_ACTIVE' }, 403, cors);
+      }
+
+      const preset = String(body.preset ?? 'normal');
+      const { data: lp } = await admin
+        .from('live_profiles')
+        .select('live_level, comment_style')
+        .eq('user_id', member.profile.user_id)
+        .maybeSingle<{ live_level: number; comment_style: Record<string, string> }>();
+
+      const myLv = lp?.live_level ?? 1;
+      const myStyle = lp?.comment_style ?? {
+        nameColorId: 'nashi_green',
+        frameId: 'mint_card',
+        badgeId: 'pear_fan',
+      };
+      const testId = -Date.now();
+      const nowIso = new Date().toISOString();
+
+      let testComment: Record<string, unknown>;
+      if (preset === 'long') {
+        testComment = {
+          id: testId,
+          comment_type: 'chat',
+          source: 'web',
+          author_name: `${member.profile.display_name}（テスト）`,
+          author_live_level: myLv,
+          body_text:
+            '【長文テスト】3〜5行以上の長文コメントが途中で省略されずにロール紙へ全文印字され、上端へ押し出されたタイミングで真鍮ロータリーカッターが51px単位で裁断して天井コンベアからボイラー炉へ搬送される動作を確認しています！蒸気圧が上がって歯車が加速すれば成功です🍐✨',
+          style_snapshot: myStyle,
+          meta: { test: true },
+          created_at: nowIso,
+        };
+      } else if (preset === 'levelup') {
+        testComment = {
+          id: testId,
+          comment_type: 'celebration',
+          source: 'system',
+          author_name: member.profile.display_name,
+          author_live_level: myLv + 1,
+          body_text: `🎉 【テスト通知】${member.profile.display_name}さんが 梨Live Lv.${myLv + 1} にレベルアップしました！`,
+          style_snapshot: myStyle,
+          meta: { event: 'live_level_up', new_level: myLv + 1, test: true },
+          created_at: nowIso,
+        };
+      } else if (preset === 'record') {
+        testComment = {
+          id: testId,
+          comment_type: 'celebration',
+          source: 'system',
+          author_name: member.profile.display_name,
+          author_live_level: myLv,
+          body_text: `🏆 【テスト通知】${member.profile.display_name}さんが自己ベスト新記録を達成しました！`,
+          style_snapshot: myStyle,
+          meta: { event: 'arcade_new_best', test: true },
+          created_at: nowIso,
+        };
+      } else {
+        testComment = {
+          id: testId,
+          comment_type: 'chat',
+          source: 'web',
+          author_name: `${member.profile.display_name}（テスト）`,
+          author_live_level: myLv,
+          body_text: 'OBSオーバーレイ接続テスト！コメント装飾と紙送りが正常に動いています🍐',
+          style_snapshot: myStyle,
+          meta: { test: true },
+          created_at: nowIso,
+        };
+      }
+
+      const delivered = await broadcastToMemberObsOverlay(
+        admin,
+        member.profile.user_id,
+        'test_comment',
+        { comment: testComment },
+      );
+
+      if (!delivered) {
+        return jsonResponse({ error: 'OVERLAY_TOKEN_NOT_ACTIVE' }, 400, cors);
+      }
+
+      return jsonResponse({ sent: true, preset }, 200, cors);
     }
 
     // 5. OBS透過オーバーレイ用トークン発行・再発行（256bit暗号学的乱数・DBにはSHA-256ハッシュのみ保存）

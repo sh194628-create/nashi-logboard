@@ -24,14 +24,12 @@ export function constantTimeEqualHex(a: string, b: string): boolean {
  * Supabase Realtime HTTP Broadcast REST API による超軽量即時配信
  * （WebSocket ハンドシェイク不要・数十msで完了・Edge Function 無料枠CPU時間を大幅節約）
  */
-export async function sendRealtimeHttpBroadcast(
-  topic: string,
-  event: string,
-  payload: Record<string, unknown>,
+export async function sendRealtimeHttpBroadcastMessages(
+  messages: Array<{ topic: string; event: string; payload: Record<string, unknown> }>,
 ): Promise<boolean> {
   const baseUrl = (Deno.env.get('SUPABASE_URL') ?? '').trim().replace(/\/+$/, '');
   const serviceKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '').trim();
-  if (!baseUrl || !serviceKey || !topic) return false;
+  if (!baseUrl || !serviceKey || messages.length === 0) return false;
 
   try {
     const res = await fetch(`${baseUrl}/realtime/v1/api/broadcast`, {
@@ -41,15 +39,7 @@ export async function sendRealtimeHttpBroadcast(
         Authorization: `Bearer ${serviceKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messages: [
-          {
-            topic,
-            event,
-            payload,
-          },
-        ],
-      }),
+      body: JSON.stringify({ messages }),
     });
     return res.ok;
   } catch {
@@ -57,23 +47,81 @@ export async function sendRealtimeHttpBroadcast(
   }
 }
 
+export async function sendRealtimeHttpBroadcast(
+  topic: string,
+  event: string,
+  payload: Record<string, unknown>,
+): Promise<boolean> {
+  if (!topic) return false;
+  return sendRealtimeHttpBroadcastMessages([{ topic, event, payload }]);
+}
+
 export async function broadcastToObsOverlayIfActive(
   admin: SupabaseClient,
-  eventName: 'comment' | 'status' | 'revoked',
+  eventName: 'comment' | 'status' | 'revoked' | 'aspect' | 'test_comment',
   payload: Record<string, unknown>,
 ): Promise<void> {
   try {
-    const { data: tok } = await admin
+    const channelKeys = new Set<string>();
+
+    const { data: legacyTok } = await admin
       .from('live_overlay_tokens')
       .select('is_active, broadcast_channel_key')
       .eq('id', 1)
       .maybeSingle<{ is_active: boolean; broadcast_channel_key: string }>();
 
-    if (!tok?.is_active || !tok.broadcast_channel_key) return;
+    if (legacyTok?.is_active && legacyTok.broadcast_channel_key) {
+      channelKeys.add(legacyTok.broadcast_channel_key);
+    }
 
-    await sendRealtimeHttpBroadcast(`obs-live-${tok.broadcast_channel_key}`, eventName, payload);
+    // メンバー別OBSトークン（0035マイグレーション未適用時でも安全にフォールバック）
+    const { data: memberToks, error: memberErr } = await admin
+      .from('live_member_overlay_tokens')
+      .select('broadcast_channel_key')
+      .eq('is_active', true);
+
+    if (!memberErr && Array.isArray(memberToks)) {
+      for (const row of memberToks) {
+        const key = String((row as { broadcast_channel_key?: string }).broadcast_channel_key ?? '');
+        if (key) channelKeys.add(key);
+      }
+    }
+
+    if (channelKeys.size === 0) return;
+
+    const messages = Array.from(channelKeys).map((key) => ({
+      topic: `obs-live-${key}`,
+      event: eventName,
+      payload,
+    }));
+
+    await sendRealtimeHttpBroadcastMessages(messages);
   } catch {
     // OBSブロードキャスト失敗時もメイン処理には影響させない
+  }
+}
+
+export async function broadcastToMemberObsOverlay(
+  admin: SupabaseClient,
+  userId: string,
+  eventName: 'comment' | 'status' | 'revoked' | 'aspect' | 'test_comment',
+  payload: Record<string, unknown>,
+): Promise<boolean> {
+  try {
+    const { data: tok, error } = await admin
+      .from('live_member_overlay_tokens')
+      .select('is_active, broadcast_channel_key')
+      .eq('user_id', userId)
+      .maybeSingle<{ is_active: boolean; broadcast_channel_key: string }>();
+
+    if (error || !tok?.is_active || !tok.broadcast_channel_key) return false;
+    return await sendRealtimeHttpBroadcast(
+      `obs-live-${tok.broadcast_channel_key}`,
+      eventName,
+      payload,
+    );
+  } catch {
+    return false;
   }
 }
 

@@ -26,6 +26,9 @@ export interface LiveCommentItem {
   created_at: string;
 }
 
+export type LiveGameAspect = '16:10' | '16:9';
+export type LiveTestCommentPreset = 'normal' | 'long' | 'levelup' | 'record';
+
 export interface LiveStatusInfo {
   is_live: boolean;
   active_channel_id?: string;
@@ -33,8 +36,25 @@ export interface LiveStatusInfo {
   active_channel_type: '' | 'voice' | 'stage' | 'manual';
   stream_title: string;
   streamer_names: string[];
+  active_streamer_user_id?: string | null;
+  active_streamer_discord_id?: string;
+  streamer_discord_ids?: string[];
+  game_aspect?: LiveGameAspect;
   started_at?: string | null;
   bot_online?: boolean;
+}
+
+export interface LiveStreamerConfig {
+  default_game_aspect: LiveGameAspect;
+  obsws_url: string;
+  obsws_password: string;
+  obsws_mic_name: string;
+  hide_labels: boolean;
+}
+
+export interface LiveOverlayTokenStatus {
+  is_active: boolean;
+  issued_at: string | null;
 }
 
 export interface LiveChannelSettings {
@@ -58,6 +78,9 @@ export interface LiveDashboardPayload {
     logboard_level: number;
     equipped_cosmetics: EquippedCosmetics;
     can_manage_live?: boolean;
+    is_active_streamer?: boolean;
+    is_discord_streaming_self?: boolean;
+    can_enter_studio?: boolean;
     live_level: number;
     live_xp: number;
     total_comments: number;
@@ -68,10 +91,9 @@ export interface LiveDashboardPayload {
   };
   settings: LiveChannelSettings;
   status: LiveStatusInfo;
-  overlay_token_status: {
-    is_active: boolean;
-    issued_at: string | null;
-  };
+  overlay_token_status: LiveOverlayTokenStatus;
+  my_overlay_token_status?: LiveOverlayTokenStatus;
+  my_streamer_config?: LiveStreamerConfig;
   discord_channels: DiscordChannelsCatalog | null;
   comments: LiveCommentItem[];
 }
@@ -178,6 +200,96 @@ export async function revokeLiveOverlayToken(): Promise<{
   });
 }
 
+export async function startLiveStreamSession(
+  streamTitle?: string,
+  gameAspect?: LiveGameAspect,
+): Promise<{ status: LiveStatusInfo }> {
+  return callEdgeJson<{ status: LiveStatusInfo }>('nashi-live', {
+    method: 'POST',
+    body: {
+      action: 'start_stream_session',
+      stream_title: streamTitle ?? '',
+      game_aspect: gameAspect ?? '',
+    },
+  });
+}
+
+export async function endLiveStreamSession(): Promise<{ status: LiveStatusInfo }> {
+  return callEdgeJson<{ status: LiveStatusInfo }>('nashi-live', {
+    method: 'POST',
+    body: { action: 'end_stream_session' },
+  });
+}
+
+export async function updateLiveStreamTitle(
+  streamTitle: string,
+): Promise<{ status: LiveStatusInfo }> {
+  return callEdgeJson<{ status: LiveStatusInfo }>('nashi-live', {
+    method: 'POST',
+    body: {
+      action: 'update_stream_title',
+      stream_title: streamTitle,
+    },
+  });
+}
+
+export async function setLiveGameAspect(
+  gameAspect: LiveGameAspect,
+): Promise<{ status: LiveStatusInfo; delivered: boolean }> {
+  return callEdgeJson<{ status: LiveStatusInfo; delivered: boolean }>('nashi-live', {
+    method: 'POST',
+    body: {
+      action: 'set_game_aspect',
+      game_aspect: gameAspect,
+    },
+  });
+}
+
+export async function updateLiveStreamerConfig(
+  config: LiveStreamerConfig,
+): Promise<{ config: LiveStreamerConfig }> {
+  return callEdgeJson<{ config: LiveStreamerConfig }>('nashi-live', {
+    method: 'POST',
+    body: {
+      action: 'update_streamer_config',
+      ...config,
+    },
+  });
+}
+
+export async function issueMemberOverlayToken(): Promise<{
+  token: string;
+  issued_at: string;
+  is_active: boolean;
+}> {
+  return callEdgeJson<{ token: string; issued_at: string; is_active: boolean }>('nashi-live', {
+    method: 'POST',
+    body: { action: 'issue_member_overlay_token' },
+  });
+}
+
+export async function revokeMemberOverlayToken(): Promise<{
+  is_active: boolean;
+  revoked_at: string;
+}> {
+  return callEdgeJson<{ is_active: boolean; revoked_at: string }>('nashi-live', {
+    method: 'POST',
+    body: { action: 'revoke_member_overlay_token' },
+  });
+}
+
+export async function sendTestOverlayComment(
+  preset: LiveTestCommentPreset,
+): Promise<{ sent: boolean; preset: string }> {
+  return callEdgeJson<{ sent: boolean; preset: string }>('nashi-live', {
+    method: 'POST',
+    body: {
+      action: 'send_test_overlay_comment',
+      preset,
+    },
+  });
+}
+
 /**
  * OBS透過オーバーレイ専用：ログインセッション不要・256bit閲覧専用トークンのみで取得
  */
@@ -260,6 +372,8 @@ export function subscribeObsOverlayBroadcast(
   callbacks: {
     onComment: (comment: LiveCommentItem) => void;
     onStatus: (status: LiveStatusInfo) => void;
+    onAspect?: (aspect: LiveGameAspect, immediate: boolean) => void;
+    onTestComment?: (comment: LiveCommentItem) => void;
     onRevoked: () => void;
     onConnectionChange?: (connected: boolean) => void;
   },
@@ -273,6 +387,21 @@ export function subscribeObsOverlayBroadcast(
       if (stopped) return;
       const item = (msg.payload as { comment?: LiveCommentItem } | undefined)?.comment;
       if (item) callbacks.onComment(item);
+    })
+    .on('broadcast', { event: 'test_comment' }, (msg) => {
+      if (stopped) return;
+      const item = (msg.payload as { comment?: LiveCommentItem } | undefined)?.comment;
+      if (item) {
+        if (callbacks.onTestComment) callbacks.onTestComment(item);
+        else callbacks.onComment(item);
+      }
+    })
+    .on('broadcast', { event: 'aspect' }, (msg) => {
+      if (stopped) return;
+      const p = msg.payload as { aspect?: string; immediate?: boolean } | undefined;
+      if (p?.aspect === '16:9' || p?.aspect === '16:10') {
+        callbacks.onAspect?.(p.aspect, Boolean(p.immediate));
+      }
     })
     .on('broadcast', { event: 'status' }, (msg) => {
       if (stopped) return;

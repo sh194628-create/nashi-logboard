@@ -1,0 +1,2568 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ドット絵・Create風12色 蒸気機関室＆映写機カラクリ OBSオーバーレイ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    /* =========================================================================
+       厳密12色パレット（Minecraft Create MOD 真鍮ケーシング＋ダークオーク＋安山岩＋炉＋羊皮紙）
+       1. #1a110b Deep Dark Oak   7. #8f531d Brass Shadow
+       2. #362115 Dark Oak Wall   8. #d69828 Brass Base (Create Mustard-Yellow)
+       3. #573722 Dark Oak Plank  9. #f5db76 Brass Highlight
+       4. #3b403e Andesite Dark  10. #d9481e Furnace Deep Red-Orange
+       5. #666e6a Andesite Mid   11. #ff8c24 Furnace Bright Orange
+       6. #9aa39c Andesite Light 12. #f4ebd0 Parchment Cream
+       ========================================================================= */
+    :root {
+      --c-oak-void:   #1a110b;
+      --c-oak-wall:   #362115;
+      --c-oak-plank:  #573722;
+      --c-and-dark:   #3b403e;
+      --c-and-mid:    #666e6a;
+      --c-and-light:  #9aa39c;
+      --c-brass-lo:   #8f531d;
+      --c-brass-mid:  #d69828;
+      --c-brass-hi:   #f5db76;
+      --c-fire-lo:    #d9481e;
+      --c-fire-hi:    #ff8c24;
+      --c-cream:      #f4ebd0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: var(--c-oak-void);
+      color: var(--c-cream);
+      font-family: "DotGothic16", "MS Gothic", monospace;
+      overflow: hidden;
+      user-select: none;
+      -webkit-font-smoothing: none;
+      font-smooth: never;
+    }
+
+    body.obs-transparent {
+      background-color: transparent !important;
+    }
+
+    /* =========================================================================
+       ステージラッパー（1920x1200論理キャンバスをビューポートへ自動フィット）
+       ========================================================================= */
+    #app-wrapper {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    #stage-viewport {
+      flex: 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 6px;
+      position: relative;
+    }
+
+    body.controls-hidden #stage-viewport {
+      padding: 0;
+    }
+
+    #stage-scale-box {
+      width: 1920px;
+      height: 1200px;
+      position: relative;
+      transform-origin: center center;
+      flex-shrink: 0;
+      overflow: hidden;
+      background: transparent;
+      border: 3px solid var(--c-brass-lo);
+    }
+
+    body.obs-transparent #stage-scale-box {
+      border: none;
+    }
+
+    /* OBS透過確認用ドットチェッカー（?obs=1では非表示） */
+    #checker-bg {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0;
+      background-image:
+        linear-gradient(45deg, var(--c-and-dark) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--c-and-dark) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--c-and-dark) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--c-and-dark) 75%);
+      background-size: 48px 48px;
+      background-position: 0 0, 0 24px, 24px -24px, -24px 0;
+      background-color: var(--c-oak-void);
+    }
+
+    body.mode-cutout:not(.obs-transparent) #checker-bg {
+      opacity: 1;
+    }
+
+    /* プレビュー時のみの仮ゲーム画面＆仮アバター（厳密1440x900 / 16:10基準） */
+    #preview-backplate {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    body.mode-cutout #preview-backplate {
+      display: none;
+    }
+
+    #game-placeholder {
+      position: absolute;
+      left: 0;
+      top: 150px;
+      width: 1440px;
+      height: 900px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--c-oak-void);
+      background-image:
+        linear-gradient(0deg, var(--c-oak-wall) 3px, transparent 3px),
+        linear-gradient(90deg, var(--c-oak-wall) 3px, transparent 3px);
+      background-size: 48px 48px;
+    }
+
+    .game-ph-card {
+      padding: 18px 36px;
+      border: 3px solid var(--c-brass-mid);
+      background: var(--c-oak-wall);
+      box-shadow: 6px 6px 0 var(--c-oak-void);
+      text-align: center;
+    }
+
+    .game-ph-title {
+      font-size: 28px;
+      letter-spacing: 0.08em;
+      color: var(--c-brass-hi);
+    }
+
+    .game-ph-sub {
+      margin-top: 8px;
+      font-family: "Silkscreen", "DotGothic16", monospace;
+      font-size: 14px;
+      color: var(--c-and-light);
+    }
+
+    #avatar-placeholder {
+      position: absolute;
+      left: 1554px;
+      top: 819px;
+      width: 252px;
+      height: 252px;
+      border-radius: 50%;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      background-color: var(--c-oak-wall);
+    }
+
+    .avatar-ph-label {
+      position: absolute;
+      bottom: 18px;
+      padding: 3px 10px;
+      font-size: 13px;
+      color: var(--c-brass-hi);
+      background: var(--c-oak-void);
+      border: 3px solid var(--c-brass-lo);
+    }
+
+    /* =========================================================================
+       厳密3倍整数スケーリング ドット絵Canvas（640x400 -> 1920x1200）
+       ========================================================================= */
+    #bg-canvas,
+    #fg-canvas {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1200px;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      pointer-events: none;
+    }
+
+    #bg-canvas { z-index: 10; }
+
+    #transit-paper-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 14;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* コメント紙の表示窓：画面 x=1518, y=249, w=316, h=459 */
+    #comment-paper-layer {
+      position: absolute;
+      left: 1518px;
+      top: 249px;
+      width: 316px;
+      height: 459px;
+      z-index: 15;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    #fg-canvas { z-index: 20; }
+
+    #clock-dom-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+    }
+
+    /* =========================================================================
+       Create風ドット絵 連続ロール紙（幅316px）＆裁断済み1:1紙片（316x51）
+       ========================================================================= */
+    #paper-strip {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      width: 316px;
+      display: flex;
+      flex-direction: column;
+      will-change: transform;
+    }
+
+    .paper-slip {
+      position: relative;
+      width: 316px;
+      min-height: 51px;
+      height: auto;
+      flex-shrink: 0;
+      padding: 6px 15px 6px 15px; /* 左右15pxはスプロケット耳 → 内側286px */
+      background-color: var(--c-cream);
+      border-left: 3px solid var(--c-brass-hi);
+      border-right: 3px solid var(--c-brass-lo);
+      border-bottom: 3px dashed var(--c-brass-lo);
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+    }
+
+    /* 四角いドット絵スプロケット穴 */
+    .paper-slip::before,
+    .paper-slip::after {
+      content: "";
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      width: 6px;
+      background-image: repeating-linear-gradient(
+        180deg,
+        var(--c-oak-void) 0px,
+        var(--c-oak-void) 6px,
+        transparent 6px,
+        transparent 18px
+      );
+      pointer-events: none;
+    }
+    .paper-slip::before { left: 3px; }
+    .paper-slip::after  { right: 3px; }
+
+    .paper-slip.blank {
+      height: 54px;
+    }
+    .paper-slip.blank .slip-inner {
+      border: 3px dotted var(--c-brass-lo);
+      background: var(--c-cream);
+    }
+
+    /* ロータリーカッター裁断後の1:1等倍紙片（316x51） */
+    .transit-slip {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 316px;
+      height: 51px;
+      overflow: hidden;
+      background-color: var(--c-cream);
+      border-top: 3px solid var(--c-brass-lo);
+      border-bottom: 3px solid var(--c-brass-lo);
+      will-change: transform, clip-path;
+    }
+
+    .transit-slip .paper-slip {
+      border-bottom: none;
+    }
+
+    /* ギザギザのドット絵燃焼エッジ */
+    .burn-edge-pixel {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 18px;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 6;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          var(--c-cream) 0px, var(--c-cream) 6px,
+          var(--c-fire-hi) 6px, var(--c-fire-hi) 12px,
+          var(--c-fire-lo) 12px, var(--c-fire-lo) 18px
+        );
+      border-right: 6px solid var(--c-oak-void);
+    }
+
+    /* =========================================================================
+       梨Live（NashiLive）視聴者カスタムコメントカード（省略なし・ドット枠）
+       frame: default | brass | emerald | royal | ember | starlight
+       bubble: parchment | moss | amber | slate | rose | midnight
+       ========================================================================= */
+    .slip-inner {
+      width: 286px;
+      min-height: 39px;
+      height: auto;
+      padding: 4px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      position: relative;
+      background: var(--c-cream);
+      border: 3px solid var(--c-brass-lo);
+      color: var(--c-oak-void);
+    }
+
+    /* 背景（bubble）6種 */
+    .slip-inner.bubble-parchment { background: #f4ebd0; color: #1a110b; }
+    .slip-inner.bubble-moss      { background: #ddebd8; color: #1a291a; }
+    .slip-inner.bubble-amber     { background: #f5db76; color: #1a110b; }
+    .slip-inner.bubble-slate     { background: #dce2df; color: #1a110b; }
+    .slip-inner.bubble-rose      { background: #f7dfd8; color: #2e120e; }
+    .slip-inner.bubble-midnight  { background: #1a110b; color: #f4ebd0; }
+
+    /* 枠（frame）6種 */
+    .slip-inner.frame-default   { border: 3px solid #666e6a; }
+    .slip-inner.frame-brass     { border: 3px solid #8f531d; border-left: 6px solid #d69828; }
+    .slip-inner.frame-emerald   { border: 3px solid #356e4d; border-left: 6px solid #4ca671; }
+    .slip-inner.frame-royal     { border: 3px solid #59448a; border-left: 6px solid #856ac4; }
+    .slip-inner.frame-ember     { border: 3px solid #d9481e; border-left: 6px solid #ff8c24; }
+    .slip-inner.frame-starlight { border: 3px solid #d69828; box-shadow: inset 0 0 0 3px #f5db76; }
+
+    /* 梨Live 特別通知：レベルアップ / 新記録 */
+    .slip-inner.kind-levelup {
+      background: #f5db76 !important;
+      border: 3px solid #d9481e !important;
+      box-shadow: inset 0 0 0 3px #ff8c24;
+      color: #1a110b !important;
+    }
+    .slip-inner.kind-record {
+      background: #ddebd8 !important;
+      border: 3px solid #d69828 !important;
+      box-shadow: inset 0 0 0 3px #4ca671;
+      color: #1a110b !important;
+    }
+
+    .slip-header {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      line-height: 1.1;
+      flex-wrap: wrap;
+    }
+
+    .slip-badge {
+      font-size: 13px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .slip-level {
+      font-family: "Silkscreen", monospace;
+      font-size: 10px;
+      padding: 1px 4px;
+      background: var(--c-oak-plank);
+      color: var(--c-brass-hi);
+      flex-shrink: 0;
+    }
+
+    .slip-user {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .slip-tag {
+      margin-left: auto;
+      font-family: "Silkscreen", monospace;
+      font-size: 9px;
+      padding: 1px 4px;
+      background: var(--c-fire-lo);
+      color: var(--c-cream);
+      flex-shrink: 0;
+    }
+    .slip-inner.kind-record .slip-tag {
+      background: #356e4d;
+    }
+
+    .slip-body {
+      font-size: 14px;
+      line-height: 1.38;
+      white-space: normal;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }
+
+    /* =========================================================================
+       DOMドット時計（6桁回転数字ドラム）＆コメント見出し
+       ========================================================================= */
+    #clock-drum-mount {
+      position: absolute;
+      left: 1614px;
+      top: 99px;
+      width: 246px;
+      height: 72px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 3px;
+    }
+
+    #drum-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 3px 6px;
+      width: 246px;
+      background: var(--c-oak-void);
+      border: 3px solid var(--c-brass-mid);
+    }
+
+    .drum-cell {
+      position: relative;
+      width: 30px;
+      height: 36px;
+      border: 3px solid var(--c-brass-lo);
+      overflow: hidden;
+      background: var(--c-oak-wall);
+    }
+
+    .drum-cell::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-top: 6px solid rgba(26, 17, 11, 0.72);
+      border-bottom: 6px solid rgba(26, 17, 11, 0.78);
+      z-index: 3;
+    }
+
+    .drum-strip {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      font-family: "Silkscreen", monospace;
+      font-size: 22px;
+      line-height: 30px;
+      text-align: center;
+      color: var(--c-cream);
+      transform: translateY(-30px);
+      will-change: transform;
+    }
+
+    .drum-digit { height: 30px; line-height: 30px; }
+    .drum-digit.neighbor { color: var(--c-brass-lo); }
+
+    .drum-colon {
+      font-family: "Silkscreen", monospace;
+      font-size: 20px;
+      color: var(--c-fire-hi);
+      width: 9px;
+      text-align: center;
+      line-height: 1;
+    }
+
+    #date-plaque {
+      width: 246px;
+      font-family: "Silkscreen", "DotGothic16", monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--c-brass-hi);
+      text-align: center;
+      background: var(--c-oak-wall);
+      border: 3px solid var(--c-brass-lo);
+      padding: 1px 4px;
+    }
+
+    #comment-title-bar {
+      position: absolute;
+      left: 1476px;
+      top: 201px;
+      width: 402px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 34px;
+    }
+
+    body.labels-hidden #comment-title-bar {
+      display: none;
+    }
+
+    .cmt-title-jp {
+      font-size: 15px;
+      letter-spacing: 0.14em;
+      color: var(--c-brass-hi);
+      text-shadow: 3px 3px 0 var(--c-oak-void);
+    }
+
+    .cmt-title-en {
+      font-family: "Silkscreen", monospace;
+      font-size: 10px;
+      color: var(--c-cream);
+      border: 3px solid var(--c-brass-lo);
+      background: var(--c-oak-void);
+      padding: 1px 6px;
+    }
+
+    /* =========================================================================
+       下部Create真鍮風コントロールバー（キャンバス外）＆OBS WS設定モーダル
+       ========================================================================= */
+    #control-bar {
+      width: 100%;
+      background: var(--c-oak-wall);
+      border-top: 3px solid var(--c-brass-mid);
+      padding: 7px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px 8px;
+      z-index: 100;
+    }
+
+    body.controls-hidden #control-bar {
+      display: none;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--c-and-light);
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      cursor: pointer;
+      font-family: "DotGothic16", monospace;
+      font-size: 12px;
+      color: var(--c-cream);
+      background: var(--c-oak-plank);
+      border: 2px solid var(--c-brass-mid);
+      padding: 4px 9px;
+      box-shadow: 2px 2px 0 var(--c-oak-void);
+      white-space: nowrap;
+    }
+
+    .ctrl-btn:hover {
+      border-color: var(--c-brass-hi);
+      color: var(--c-brass-hi);
+    }
+
+    .ctrl-btn:active {
+      transform: translate(1px, 1px);
+      box-shadow: 1px 1px 0 var(--c-oak-void);
+    }
+
+    .ctrl-btn.active {
+      background: var(--c-brass-lo);
+      border-color: var(--c-brass-hi);
+      color: var(--c-cream);
+    }
+
+    .ctrl-btn.fire-btn {
+      background: var(--c-fire-lo);
+      border-color: var(--c-fire-hi);
+      color: var(--c-cream);
+    }
+
+    .ws-badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border: 2px solid var(--c-and-dark);
+      background: var(--c-oak-void);
+      color: var(--c-and-light);
+      white-space: nowrap;
+    }
+    .ws-badge.connected  { border-color: var(--c-brass-hi); color: var(--c-brass-hi); background: var(--c-oak-plank); }
+    .ws-badge.connecting { border-color: var(--c-fire-hi); color: var(--c-fire-hi); }
+    .ws-badge.error      { border-color: var(--c-fire-lo); color: var(--c-fire-lo); }
+
+    #obsws-popover {
+      display: none;
+      position: fixed;
+      bottom: 58px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(94vw, 560px);
+      background: var(--c-oak-wall);
+      border: 3px solid var(--c-brass-mid);
+      box-shadow: 6px 6px 0 var(--c-oak-void);
+      padding: 14px 16px;
+      z-index: 250;
+      color: var(--c-cream);
+    }
+    #obsws-popover.open { display: block; }
+    .pop-title { font-size: 14px; color: var(--c-brass-hi); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .pop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 10px; }
+    .pop-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--c-and-light); }
+    .pop-field.full { grid-column: 1 / -1; }
+    .pop-input { background: var(--c-oak-void); border: 2px solid var(--c-brass-lo); color: var(--c-cream); padding: 6px 8px; font-size: 12px; font-family: "DotGothic16", monospace; }
+    .pop-input:focus { outline: none; border-color: var(--c-brass-hi); }
+    .pop-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .pop-hint { margin-top: 8px; font-size: 11px; color: var(--c-and-light); line-height: 1.5; }
+
+    #restore-controls-btn {
+      display: none;
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      z-index: 200;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-family: "DotGothic16", monospace;
+      color: var(--c-brass-hi);
+      background: var(--c-oak-wall);
+      border: 2px solid var(--c-brass-mid);
+      cursor: pointer;
+      opacity: 0.5;
+    }
+    #restore-controls-btn:hover { opacity: 1; }
+    body.controls-hidden:not(.obs-transparent) #restore-controls-btn { display: block; }
+  </style>
+</head>
+<body class="game-16x10">
+  <div id="app-wrapper">
+    <div id="stage-viewport">
+      <div id="stage-scale-box">
+        <!-- OBS透過確認用ドットチェッカー -->
+        <div id="checker-bg"></div>
+
+        <!-- プレビュー時のみの仮ゲーム画面＆仮アバター -->
+        <div id="preview-backplate">
+          <div id="game-placeholder">
+            <div class="game-ph-card">
+              <div id="game-ph-title" class="game-ph-title">ゲーム映写窓 (16:10)</div>
+              <div id="game-ph-sub" class="game-ph-sub">1440 x 900 px — PRESS [G] FOR TOGGLE CLAMP</div>
+            </div>
+          </div>
+          <div id="avatar-placeholder">
+            <svg width="204" height="204" viewBox="0 0 68 68" style="image-rendering:pixelated;">
+              <rect x="24" y="12" width="20" height="20" fill="#666e6a" />
+              <rect x="26" y="14" width="16" height="16" fill="#9aa39c" />
+              <rect x="14" y="36" width="40" height="32" fill="#666e6a" />
+              <rect x="17" y="39" width="34" height="29" fill="#9aa39c" />
+            </svg>
+            <div class="avatar-ph-label">アバター（胸元）</div>
+          </div>
+        </div>
+
+        <!-- 背景ドット絵Canvas（640x400 -> 1920x1200）：深部機関室・30+歯車・ベルト・調速機・抜窓 -->
+        <canvas id="bg-canvas" width="640" height="400"></canvas>
+
+        <!-- ロータリーカッター裁断後の1:1等倍紙片（316x51）エレベーター＆天井コンベア層 -->
+        <div id="transit-paper-layer"></div>
+
+        <!-- コメント欄内の連続ロール紙（可変高さ・省略一切なし） -->
+        <div id="comment-paper-layer">
+          <div id="paper-strip"></div>
+        </div>
+
+        <!-- 前景ドット絵Canvas（640x400 -> 1920x1200）：Create真鍮ケーシング・ボイラー・トグルプレス・時計・カッター・アバター音響 -->
+        <canvas id="fg-canvas" width="640" height="400"></canvas>
+
+        <!-- DOMドット計器レイヤー（6桁回転数字ドラム時計＆見出し） -->
+        <div id="clock-dom-layer">
+          <div id="clock-drum-mount">
+            <div id="drum-row">
+              <div class="drum-cell"><div class="drum-strip" id="drum-0"></div></div>
+              <div class="drum-cell"><div class="drum-strip" id="drum-1"></div></div>
+              <div class="drum-colon">:</div>
+              <div class="drum-cell"><div class="drum-strip" id="drum-2"></div></div>
+              <div class="drum-cell"><div class="drum-strip" id="drum-3"></div></div>
+              <div class="drum-colon">:</div>
+              <div class="drum-cell"><div class="drum-strip" id="drum-4"></div></div>
+              <div class="drum-cell"><div class="drum-strip" id="drum-5"></div></div>
+            </div>
+            <div id="date-plaque">2026/12/26 (SAT)</div>
+          </div>
+
+          <div id="comment-title-bar">
+            <span class="cmt-title-jp">コメント欄</span>
+            <span class="cmt-title-en">NASHI LIVE</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Create真鍮風コントロールバー（キャンバス外） -->
+    <nav id="control-bar" aria-label="Create風ドット絵蒸気機関室 操作パネル">
+      <button id="btn-send-normal" class="ctrl-btn" type="button">コメント追加</button>
+      <button id="btn-send-long" class="ctrl-btn" type="button">長文テスト (3-5行)</button>
+      <button id="btn-send-burst" class="ctrl-btn fire-btn" type="button">連投・燃焼 (3件)</button>
+      <button id="btn-send-levelup" class="ctrl-btn" type="button">梨Liveカスタム / LvUp</button>
+      <button id="btn-toggle-aspect" class="ctrl-btn" type="button">16:9 切替 (G)</button>
+      <button id="btn-voice-test" class="ctrl-btn" type="button">発話テスト</button>
+      <button id="btn-browser-mic" class="ctrl-btn" type="button">ブラウザマイク</button>
+      <button id="btn-obsws-config" class="ctrl-btn" type="button">OBS WS設定</button>
+      <span id="ws-status-badge" class="ws-badge">音声: 未接続</span>
+      <button id="btn-mode-cutout" class="ctrl-btn" type="button">OBS透過確認</button>
+      <button id="btn-hide-controls" class="ctrl-btn" type="button" title="Hキーで再表示">隠す(H)</button>
+    </nav>
+  </div>
+
+  <!-- OBS WebSocket v5 接続設定モーダル -->
+  <div id="obsws-popover" role="dialog" aria-label="OBS WebSocket 接続設定">
+    <div class="pop-title">
+      <span>OBS WebSocket v5 音声連動（アバター独立音響系）</span>
+      <button id="btn-obsws-close" class="ctrl-btn" type="button">閉じる</button>
+    </div>
+    <div class="pop-grid">
+      <label class="pop-field">
+        <span>WebSocket URL</span>
+        <input id="inp-obsws-url" class="pop-input" type="text" value="ws://localhost:4455">
+      </label>
+      <label class="pop-field">
+        <span>パスワード（認証OFFなら空欄）</span>
+        <input id="inp-obsws-pw" class="pop-input" type="password" placeholder="OBSのWSパスワード">
+      </label>
+      <label class="pop-field full">
+        <span>マイクソース名（空欄なら「マイク / Mic」を自動検出）</span>
+        <input id="inp-obsws-mic" class="pop-input" type="text" placeholder="例: マイク / Aux">
+      </label>
+    </div>
+    <div class="pop-actions">
+      <div style="display:flex; gap:8px;">
+        <button id="btn-obsws-connect" class="ctrl-btn active" type="button">OBSへ接続</button>
+        <button id="btn-obsws-disconnect" class="ctrl-btn" type="button">切断</button>
+      </div>
+      <span id="obsws-detail-msg" style="font-size:12px; color:var(--c-and-light);">未接続</span>
+    </div>
+    <div class="pop-hint">
+      OBSのマイク音量はアバター脇の<strong>伝声管・VUメーター・真空管発光のみ</strong>を駆動します。<br>
+      URL自動接続：<code>?obs=1&amp;obsws=ws://localhost:4455&amp;obspw=パスワード&amp;mic=マイク</code>
+    </div>
+  </div>
+
+  <button id="restore-controls-btn" type="button">操作バーを表示 (H)</button>
+
+  <script>
+    /* =========================================================================
+       厳密12色 Minecraft Create風 ドット絵蒸気機関室 統合物理＆ピクセル描画エンジン
+       論理解像度: 640 x 400 (3倍整数拡大 = 1920 x 1200)
+       ========================================================================= */
+    const bgCanvas = document.getElementById('bg-canvas');
+    const bgCtx = bgCanvas.getContext('2d');
+    const fgCanvas = document.getElementById('fg-canvas');
+    const fgCtx = fgCanvas.getContext('2d');
+    bgCtx.imageSmoothingEnabled = false;
+    fgCtx.imageSmoothingEnabled = false;
+
+    const PX_W = 640;
+    const PX_H = 400;
+    const SLIP_W_SCREEN = 316;
+    const SLICE_H_SCREEN = 51;       // 論理17px（上部20px帯に1:1実寸で収まる）
+    const COMMENT_VIEW_H = 459;      // 論理153px
+    const ELEVATOR_X_SCREEN = 1518;  // 論理 x=506
+    const FURNACE_MOUTH_SCREEN = 345; // 論理 x=115
+
+    // 厳密12色パレット
+    const P = {
+      oakVoid:  '#1a110b',
+      oakWall:  '#362115',
+      oakPlank: '#573722',
+      andDark:  '#3b403e',
+      andMid:   '#666e6a',
+      andLight: '#9aa39c',
+      brassLo:  '#8f531d',
+      brassMid: '#d69828',
+      brassHi:  '#f5db76',
+      fireLo:   '#d9481e',
+      fireHi:   '#ff8c24',
+      cream:    '#f4ebd0'
+    };
+
+    // 4x4 ベイヤーディザリング行列（0..15）
+    const BAYER4 = [
+      [ 0,  8,  2, 10],
+      [12,  4, 14,  6],
+      [ 3, 11,  1,  9],
+      [15,  7, 13,  5]
+    ];
+
+    // 時差伝播用の圧力履歴バッファ（0.00sボイラー -> 0.15s床下機関 -> 0.30s裏層＆天井コンベア）
+    const pressureHistory = [];
+
+    const state = {
+      pilotSpeed: 1.0,
+      steamOn: true,
+
+      boilerHeat: 0.25,
+      boilerPressure: 0.35,
+      enginePressure: 0.35,      // 0.15s遅れ
+      drivetrainPressure: 0.35,  // 0.30s遅れ
+      furnaceFlare: 0,
+
+      engineAngle: 0,
+      drivetrainAngle: 0,
+      conveyorOffsetPx: 0,
+
+      // トグルプレス挟み込み（0 = 16:10開放, 1 = 16:9挟み込みロック）
+      gameAspect: '16:10',
+      targetClamp: 0,
+      clampPos: 0,
+      clampVel: 0,
+      clampClutchEngaged: false,
+      clampCrankAngle: 0,
+      leverAngle: -0.65,
+
+      // 時計（1Hz独立脱進機）
+      escapeAngle: 0,
+
+      // コメント紙送り＆露出ドグクラッチ＆ロータリーカッター
+      paperQueue: [],
+      feedPhase: 'idle',         // 'idle' | 'striking' | 'feeding' | 'cutting'
+      feedElapsed: 0,
+      strikeDuration: 0.22,
+      strikePasses: 1,
+      feedDuration: 0.46,
+      feedDistancePx: 54,
+      prevOffsetPx: 0,
+      carriageX: 0,
+      commentClutch: 0,
+      cutterAngle: 0,
+      cutterStroke: 0,
+      pendingCutSlices: [],
+      paperScrollPx: 0,
+      transitSlips: [],
+
+      // 独立アバター音響系
+      voiceLevel: 0.02,
+      voiceRaw: 0,
+      voiceTestActive: false
+    };
+
+    const steamParticles = [];
+    const emberParticles = [];
+
+    function spawnSteam(x, y, vx = 3, vy = -12, size = 5) {
+      if (!state.steamOn) return;
+      steamParticles.push({
+        x, y,
+        vx: vx + (Math.random() - 0.5) * 6,
+        vy: vy - Math.random() * 6,
+        r: size + Math.random() * 2,
+        life: 0,
+        maxLife: 0.9 + Math.random() * 0.6
+      });
+    }
+
+    function spawnEmbers(x, y, count = 10) {
+      for (let i = 0; i < count; i++) {
+        emberParticles.push({
+          x: x + (Math.random() - 0.5) * 12,
+          y: y + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 24,
+          vy: -10 - Math.random() * 26,
+          life: 0,
+          maxLife: 0.45 + Math.random() * 0.55
+        });
+      }
+    }
+
+    /* =========================================================================
+       プリベイク：Create風 ダークオーク木目＋安山岩ディザ壁タイル（32x32）
+       ========================================================================= */
+    const darkOakTile = document.createElement('canvas');
+    darkOakTile.width = 32;
+    darkOakTile.height = 32;
+    (function bakeDarkOakTile() {
+      const c = darkOakTile.getContext('2d');
+      c.imageSmoothingEnabled = false;
+      c.fillStyle = P.oakWall;
+      c.fillRect(0, 0, 32, 32);
+
+      // ダークオークの水平板目＆ベイヤーディザ木目
+      for (let y = 0; y < 32; y++) {
+        const isSeam = (y % 8 === 7);
+        for (let x = 0; x < 32; x++) {
+          if (isSeam) {
+            c.fillStyle = P.oakVoid;
+            c.fillRect(x, y, 1, 1);
+          } else {
+            const b = BAYER4[y & 3][x & 3];
+            if ((y % 8 === 1 || y % 8 === 2) && b < 6) {
+              c.fillStyle = P.oakPlank;
+              c.fillRect(x, y, 1, 1);
+            } else if ((y % 8 === 5 || y % 8 === 6) && b < 4) {
+              c.fillStyle = P.oakVoid;
+              c.fillRect(x, y, 1, 1);
+            }
+          }
+        }
+      }
+      // 縦の板継ぎ目
+      c.fillStyle = P.oakVoid;
+      c.fillRect(15, 0, 1, 8);
+      c.fillRect(31, 8, 1, 8);
+      c.fillRect(7, 16, 1, 8);
+      c.fillRect(23, 24, 1, 8);
+    })();
+
+    /* =========================================================================
+       厳密整数ピクセル描画プリミティブ（12色のみ・ぼかしゼロ）
+       ========================================================================= */
+    function pxRect(c, x, y, w, h, col) {
+      c.fillStyle = col;
+      c.fillRect(x | 0, y | 0, w | 0, h | 0);
+    }
+
+    function pxBevelBox(c, x, y, w, h, fill, hi, lo, shadowOffset = 2) {
+      x |= 0; y |= 0; w |= 0; h |= 0;
+      if (shadowOffset > 0) {
+        c.fillStyle = P.oakVoid;
+        c.fillRect(x + shadowOffset, y + shadowOffset, w, h);
+      }
+      c.fillStyle = fill;
+      c.fillRect(x, y, w, h);
+      c.fillStyle = hi;
+      c.fillRect(x, y, w, 1);
+      c.fillRect(x, y, 1, h);
+      c.fillStyle = lo;
+      c.fillRect(x, y + h - 1, w, 1);
+      c.fillRect(x + w - 1, y, 1, h);
+    }
+
+    // Create MOD特有の「角欠け真鍮ケーシング枠」
+    function pxCreateBrassCasing(c, x, y, w, h, fillInterior = true) {
+      x |= 0; y |= 0; w |= 0; h |= 0;
+
+      if (fillInterior) {
+        // 2pxドロップシャドウ（塗りつぶしあり）
+        c.fillStyle = P.oakVoid;
+        c.fillRect(x + 2, y + 2, w, h);
+
+        c.fillStyle = P.oakWall;
+        c.fillRect(x + 2, y + 2, w - 4, h - 4);
+        // 内側のダークオーク水平板目
+        for (let py = y + 4; py < y + h - 4; py += 6) {
+          c.fillStyle = P.oakVoid;
+          c.fillRect(x + 3, py, w - 6, 1);
+          c.fillStyle = P.oakPlank;
+          c.fillRect(x + 3, py + 1, w - 6, 1);
+        }
+      } else {
+        // 枠外のみの2pxドロップシャドウ（内側を塗りつぶさない）
+        c.fillStyle = P.oakVoid;
+        c.fillRect(x + w, y + 2, 2, h);
+        c.fillRect(x + 2, y + h, w, 2);
+      }
+
+      // 外周の真鍮フレーム（2px幅）
+      c.fillStyle = P.brassMid;
+      c.fillRect(x, y, w, 2);
+      c.fillRect(x, y + h - 2, w, 2);
+      c.fillRect(x, y, 2, h);
+      c.fillRect(x + w - 2, y, 2, h);
+
+      // 左上1pxハイライト / 右下1px影ベベル
+      c.fillStyle = P.brassHi;
+      c.fillRect(x, y, w - 1, 1);
+      c.fillRect(x, y, 1, h - 1);
+      c.fillStyle = P.brassLo;
+      c.fillRect(x + 1, y + h - 1, w - 1, 1);
+      c.fillRect(x + w - 1, y + 1, 1, h - 1);
+
+      // 四隅のCreate風L字真鍮ブラケット＆リベット
+      const corners = [
+        [x, y, 1, 1],
+        [x + w - 5, y, -1, 1],
+        [x, y + h - 5, 1, -1],
+        [x + w - 5, y + h - 5, -1, -1]
+      ];
+      corners.forEach(([cx, cy]) => {
+        c.fillStyle = P.brassMid;
+        c.fillRect(cx, cy, 5, 5);
+        c.fillStyle = P.brassHi;
+        c.fillRect(cx, cy, 4, 1);
+        c.fillRect(cx, cy, 1, 4);
+        c.fillStyle = P.brassLo;
+        c.fillRect(cx + 1, cy + 4, 4, 1);
+        c.fillRect(cx + 4, cy + 1, 1, 4);
+        c.fillStyle = P.oakVoid;
+        c.fillRect(cx + 2, cy + 2, 1, 1);
+      });
+    }
+
+    function pxRivet(c, x, y, brass = true) {
+      x |= 0; y |= 0;
+      c.fillStyle = P.oakVoid;
+      c.fillRect(x, y + 1, 2, 2);
+      c.fillStyle = brass ? P.brassLo : P.andDark;
+      c.fillRect(x, y, 2, 2);
+      c.fillStyle = brass ? P.brassHi : P.andLight;
+      c.fillRect(x, y, 1, 1);
+    }
+
+    // Bresenham整数ピクセル直線
+    function pxLine(c, x0, y0, x1, y1, col, thick = 1) {
+      x0 |= 0; y0 |= 0; x1 |= 0; y1 |= 0;
+      let dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+      let dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+      let err = dx + dy;
+      const off = thick >> 1;
+      c.fillStyle = col;
+      while (true) {
+        c.fillRect(x0 - off, y0 - off, thick, thick);
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+      }
+    }
+
+    // 安山岩＆真鍮パイプ（水平・垂直）
+    function pxPipeH(c, x, y, w, h = 5, isBrass = true) {
+      x |= 0; y |= 0; w |= 0; h |= 0;
+      c.fillStyle = P.oakVoid;
+      c.fillRect(x + 1, y + 2, w, h);
+      c.fillStyle = isBrass ? P.brassLo : P.andDark;
+      c.fillRect(x, y, w, h);
+      c.fillStyle = isBrass ? P.brassMid : P.andMid;
+      c.fillRect(x, y + 1, w, Math.max(1, h - 2));
+      c.fillStyle = isBrass ? P.brassHi : P.andLight;
+      c.fillRect(x, y + 1, w, 1);
+      // フランジ継ぎ目
+      for (let fx = x + 16; fx < x + w - 8; fx += 24) {
+        c.fillStyle = isBrass ? P.brassHi : P.andLight;
+        c.fillRect(fx, y - 1, 2, h + 2);
+        c.fillStyle = P.oakVoid;
+        c.fillRect(fx + 2, y - 1, 1, h + 2);
+      }
+    }
+
+    function pxPipeV(c, x, y, w = 5, h, isBrass = true) {
+      x |= 0; y |= 0; w |= 0; h |= 0;
+      c.fillStyle = P.oakVoid;
+      c.fillRect(x + 2, y + 1, w, h);
+      c.fillStyle = isBrass ? P.brassLo : P.andDark;
+      c.fillRect(x, y, w, h);
+      c.fillStyle = isBrass ? P.brassMid : P.andMid;
+      c.fillRect(x + 1, y, Math.max(1, w - 2), h);
+      c.fillStyle = isBrass ? P.brassHi : P.andLight;
+      c.fillRect(x + 1, y, 1, h);
+      for (let fy = y + 20; fy < y + h - 8; fy += 28) {
+        c.fillStyle = isBrass ? P.brassHi : P.andLight;
+        c.fillRect(x - 1, fy, w + 2, 2);
+        c.fillStyle = P.oakVoid;
+        c.fillRect(x - 1, fy + 2, w + 2, 1);
+      }
+    }
+
+    // Create風ドット絵歯車（整数スナップ、色付きスポーク目印対応）
+    function pxGear(c, cx, cy, r, teeth, angle, rimCol, hiCol, darkCol, dim = false, markerSpoke = false) {
+      cx |= 0; cy |= 0; r |= 0;
+      c.fillStyle = P.oakVoid;
+      c.beginPath();
+      c.arc(cx + 2, cy + 2, r + 1, 0, Math.PI * 2);
+      c.fill();
+
+      const step = (Math.PI * 2) / teeth;
+      for (let i = 0; i < teeth; i++) {
+        const a = angle + i * step;
+        const tx = (cx + Math.cos(a) * (r + 1)) | 0;
+        const ty = (cy + Math.sin(a) * (r + 1)) | 0;
+        const isTopLeft = Math.cos(a) < 0.25 && Math.sin(a) < 0.25;
+        c.fillStyle = isTopLeft ? hiCol : rimCol;
+        c.fillRect(tx - 1, ty - 1, 2, 2);
+      }
+
+      c.fillStyle = darkCol;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = rimCol;
+      c.beginPath(); c.arc(cx, cy, Math.max(2, r - 1), 0, Math.PI * 2); c.fill();
+
+      if (r >= 7) {
+        c.fillStyle = dim ? P.oakVoid : P.oakWall;
+        c.beginPath(); c.arc(cx, cy, r - 3, 0, Math.PI * 2); c.fill();
+
+        const spokes = r >= 12 ? 6 : 4;
+        for (let s = 0; s < spokes; s++) {
+          const sa = angle + (s * Math.PI * 2) / spokes;
+          const sx = (cx + Math.cos(sa) * (r - 2)) | 0;
+          const sy = (cy + Math.sin(sa) * (r - 2)) | 0;
+          const col = (markerSpoke && s === 0) ? P.fireHi : rimCol;
+          pxLine(c, cx, cy, sx, sy, col, 2);
+        }
+      }
+
+      c.fillStyle = darkCol;
+      c.fillRect(cx - 2, cy - 2, 4, 4);
+      c.fillStyle = hiCol;
+      c.fillRect(cx - 1, cy - 1, 2, 2);
+    }
+
+    // Create風・継ぎ目金具付き革ベルト
+    function pxLeatherBelt(c, x1, y1, x2, y2, phasePx, dim = false) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 2) return;
+      pxLine(c, x1 + 1, y1 + 2, x2 + 1, y2 + 2, P.oakVoid, 3);
+      pxLine(c, x1, y1, x2, y2, dim ? P.oakWall : P.oakPlank, 3);
+      pxLine(c, x1, y1 - 1, x2, y2 - 1, dim ? P.oakPlank : P.brassLo, 1);
+
+      const step = 16;
+      const off = ((phasePx % step) + step) % step;
+      for (let d = off; d < len - 2; d += step) {
+        const t = d / len;
+        const bx = (x1 + dx * t) | 0;
+        const by = (y1 + dy * t) | 0;
+        c.fillStyle = dim ? P.brassLo : P.brassHi;
+        c.fillRect(bx - 1, by - 1, 2, 3);
+      }
+    }
+
+    // 色違い真鍮コマ付きローラーチェーン
+    function pxChain(c, x1, y1, x2, y2, phasePx, dim = false) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len = Math.hypot(dx, dy);
+      if (len < 2) return;
+      pxLine(c, x1, y1, x2, y2, P.oakVoid, 3);
+      const step = 4;
+      const off = ((phasePx % step) + step) % step;
+      let idx = Math.floor(-phasePx / step);
+      for (let d = off; d < len; d += step, idx++) {
+        const t = d / len;
+        const cx = (x1 + dx * t) | 0;
+        const cy = (y1 + dy * t) | 0;
+        c.fillStyle = (idx % 6 === 0) ? (dim ? P.brassLo : P.brassHi) : (dim ? P.andDark : P.andMid);
+        c.fillRect(cx - 1, cy - 1, 2, 2);
+      }
+    }
+
+    // アナログ圧力計
+    function pxGauge(c, cx, cy, r, normVal) {
+      cx |= 0; cy |= 0; r |= 0;
+      c.fillStyle = P.oakVoid;
+      c.beginPath(); c.arc(cx + 1, cy + 1, r + 1, 0, Math.PI * 2); c.fill();
+      c.fillStyle = P.brassMid;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = P.oakVoid;
+      c.beginPath(); c.arc(cx, cy, r - 2, 0, Math.PI * 2); c.fill();
+      const a = -2.2 + normVal * 3.8 + Math.sin(state.engineAngle * 4.5) * 0.05;
+      const nx = (cx + Math.cos(a) * (r - 2)) | 0;
+      const ny = (cy + Math.sin(a) * (r - 2)) | 0;
+      pxLine(c, cx, cy, nx, ny, P.fireHi, 1);
+      c.fillStyle = P.cream;
+      c.fillRect(cx, cy, 1, 1);
+    }
+
+    // 赤ハンドルバルブ
+    function pxRedValve(c, cx, cy, r, angle) {
+      cx |= 0; cy |= 0;
+      c.fillStyle = P.oakVoid;
+      c.beginPath(); c.arc(cx + 1, cy + 1, r, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = P.fireLo;
+      c.lineWidth = 2;
+      c.beginPath(); c.arc(cx, cy, r - 1, 0, Math.PI * 2); c.stroke();
+      for (let i = 0; i < 4; i++) {
+        const a = angle + (i * Math.PI) / 2;
+        pxLine(c, cx, cy, (cx + Math.cos(a) * (r - 1)) | 0, (cy + Math.sin(a) * (r - 1)) | 0, P.fireHi, 1);
+      }
+      c.fillStyle = P.brassHi;
+      c.fillRect(cx - 1, cy - 1, 2, 2);
+    }
+
+    // 4x4ベイヤーディザリング発光 真空管
+    function pxVacuumTube(c, cx, cy, glow) {
+      cx |= 0; cy |= 0;
+      if (glow > 0.14) {
+        const rad = glow > 0.65 ? 9 : 6;
+        for (let dy = -rad; dy <= rad; dy++) {
+          for (let dx = -rad; dx <= rad; dx++) {
+            const dist = Math.hypot(dx, dy);
+            if (dist <= rad) {
+              const strength = (1 - dist / rad) * glow;
+              const b = BAYER4[(cy + dy) & 3][(cx + dx) & 3] / 16;
+              if (strength > b * 0.95) {
+                c.fillStyle = strength > 0.55 ? P.brassHi : P.fireHi;
+                c.fillRect(cx + dx, cy + dy - 2, 1, 1);
+              }
+            }
+          }
+        }
+      }
+      pxRect(c, cx - 3, cy - 7, 6, 10, P.andDark);
+      pxRect(c, cx - 2, cy - 8, 4, 1, P.andMid);
+      pxRect(c, cx - 3, cy - 7, 1, 10, P.andLight);
+      pxRect(c, cx + 2, cy - 7, 1, 10, P.oakVoid);
+      pxRect(c, cx - 1, cy - 5, 2, 6, glow > 0.5 ? P.cream : glow > 0.2 ? P.fireHi : P.brassLo);
+      pxBevelBox(c, cx - 4, cy + 3, 8, 4, P.brassMid, P.brassHi, P.brassLo, 1);
+    }
+
+    /* =========================================================================
+       深部背景エンジンルーム：32枚の安山岩＆ダークオーク歯車（論理640x400座標）
+       ========================================================================= */
+    const DEEP_GEARS = [
+      // 上部ベイ（y=22..48）
+      { x: 40,  y: 35, r: 12, teeth: 14, ratio: 0.65, dir: 1 },
+      { x: 58,  y: 30, r: 8,  teeth: 10, ratio: 1.00, dir: -1 },
+      { x: 100, y: 36, r: 14, teeth: 16, ratio: 0.55, dir: 1 },
+      { x: 121, y: 32, r: 9,  teeth: 11, ratio: 0.88, dir: -1 },
+      { x: 180, y: 34, r: 11, teeth: 12, ratio: 0.72, dir: -1 },
+      { x: 200, y: 40, r: 8,  teeth: 10, ratio: 1.02, dir: 1 },
+      { x: 244, y: 35, r: 13, teeth: 16, ratio: 0.58, dir: 1 },
+      { x: 266, y: 30, r: 9,  teeth: 11, ratio: 0.90, dir: -1 },
+      { x: 318, y: 35, r: 12, teeth: 14, ratio: 0.64, dir: -1 },
+      { x: 338, y: 41, r: 7,  teeth: 9,  ratio: 1.12, dir: 1 },
+      { x: 406, y: 34, r: 13, teeth: 15, ratio: 0.60, dir: 1 },
+      { x: 427, y: 29, r: 8,  teeth: 10, ratio: 0.98, dir: -1 },
+      { x: 452, y: 37, r: 11, teeth: 13, ratio: 0.74, dir: 1 },
+
+      // 下部ベイ（y=352..378）
+      { x: 42,  y: 365, r: 13, teeth: 15, ratio: 0.58, dir: -1 },
+      { x: 64,  y: 370, r: 8,  teeth: 10, ratio: 0.95, dir: 1 },
+      { x: 104, y: 365, r: 12, teeth: 14, ratio: 0.64, dir: 1 },
+      { x: 172, y: 366, r: 14, teeth: 16, ratio: 0.50, dir: 1 },
+      { x: 194, y: 372, r: 8,  teeth: 10, ratio: 0.94, dir: -1 },
+      { x: 248, y: 365, r: 13, teeth: 15, ratio: 0.60, dir: -1 },
+      { x: 270, y: 360, r: 8,  teeth: 10, ratio: 0.96, dir: 1 },
+      { x: 320, y: 366, r: 13, teeth: 16, ratio: 0.54, dir: 1 },
+      { x: 342, y: 371, r: 7,  teeth: 9,  ratio: 1.04, dir: -1 },
+      { x: 410, y: 365, r: 12, teeth: 14, ratio: 0.65, dir: -1 },
+      { x: 431, y: 360, r: 8,  teeth: 10, ratio: 1.00, dir: 1 },
+      { x: 456, y: 366, r: 13, teeth: 15, ratio: 0.58, dir: 1 },
+
+      // 右カラム隙間＆四隅
+      { x: 486, y: 88,  r: 10, teeth: 12, ratio: 0.85, dir: 1 },
+      { x: 486, y: 140, r: 12, teeth: 14, ratio: 0.70, dir: -1 },
+      { x: 486, y: 214, r: 10, teeth: 12, ratio: 0.85, dir: 1 },
+      { x: 486, y: 270, r: 11, teeth: 13, ratio: 0.78, dir: -1 },
+      { x: 632, y: 130, r: 10, teeth: 12, ratio: 0.85, dir: -1 },
+      { x: 632, y: 204, r: 11, teeth: 13, ratio: 0.75, dir: 1 },
+      { x: 632, y: 294, r: 10, teeth: 12, ratio: 0.85, dir: -1 }
+    ];
+
+    /* =========================================================================
+       背景ドット絵Canvas描画（640x400）：低コントラストのダークオーク＆安山岩深部機関室
+       ========================================================================= */
+    function renderPixelBackground() {
+      const c = bgCtx;
+      c.clearRect(0, 0, PX_W, PX_H);
+
+      // 1. ダークオーク板目タイル全面敷き詰め
+      for (let y = 0; y < PX_H; y += 32) {
+        for (let x = 0; x < PX_W; x += 32) {
+          c.drawImage(darkOakTile, x, y);
+        }
+      }
+
+      // 2. 左上ボイラー炉からの暖色バウンス光（4x4ベイヤーディザリング）
+      const fireBoost = 0.45 + state.boilerHeat * 0.45 + state.furnaceFlare * 0.5;
+      for (let y = 20; y < 80; y += 2) {
+        for (let x = 0; x < 190; x += 2) {
+          const dist = Math.hypot((x - 56) * 0.65, y - 18);
+          if (dist < 88) {
+            const falloff = (1 - dist / 88) * fireBoost;
+            const b = BAYER4[(y >> 1) & 3][(x >> 1) & 3] / 16;
+            if (falloff > b * 1.1) {
+              c.fillStyle = falloff > 0.65 ? P.brassLo : P.oakPlank;
+              c.fillRect(x, y, 2, 2);
+            }
+          }
+        }
+      }
+
+      // 3. 安山岩トラス鉄骨（上下ベイの奥）
+      for (let x = 4; x < 480; x += 24) {
+        pxLine(c, x, 21, x + 22, 49, P.andDark, 2);
+        pxLine(c, x + 22, 21, x, 49, P.oakVoid, 2);
+        pxLine(c, x, 351, x + 22, 379, P.andDark, 2);
+        pxLine(c, x + 22, 351, x, 379, P.oakVoid, 2);
+      }
+
+      // 4. 裏層32枚の噛み合い安山岩歯車（0.30s遅れの drivetrainAngle で連動）
+      for (const g of DEEP_GEARS) {
+        pxGear(
+          c, g.x, g.y, g.r, g.teeth,
+          state.drivetrainAngle * g.ratio * g.dir,
+          P.andDark, P.andMid, P.oakVoid, true, false
+        );
+      }
+
+      // 5. 裏層：4基の補助ピストン・2基のワット遠心調速機・3基の換気タービン・水位計
+      drawDeepPistonPx(c, 84, 34, state.drivetrainAngle * 1.1);
+      drawDeepPistonPx(c, 294, 35, state.drivetrainAngle * 0.95 + 1.5);
+      drawDeepPistonPx(c, 146, 365, -state.drivetrainAngle * 1.05);
+      drawDeepPistonPx(c, 382, 365, state.drivetrainAngle * 1.15 + 2.0);
+
+      drawPixelGovernor(c, 216, 35, state.drivetrainPressure, state.drivetrainAngle);
+      drawPixelGovernor(c, 364, 365, state.drivetrainPressure, -state.drivetrainAngle);
+
+      drawPixelTurbine(c, 154, 35, 9, state.drivetrainAngle * 2.1);
+      drawPixelTurbine(c, 362, 35, 9, -state.drivetrainAngle * 2.3);
+      drawPixelTurbine(c, 214, 365, 10, state.drivetrainAngle * 1.9);
+
+      // 深部サイトグラス水位計
+      pxBevelBox(c, 286, 24, 5, 22, P.oakVoid, P.andMid, P.oakVoid, 0);
+      const liqH = (6 + state.boilerPressure * 12) | 0;
+      pxRect(c, 287, 45 - liqH, 3, liqH, P.andLight);
+
+      // 6. 裏層：8系統の革ベルト＆チェーン
+      pxLeatherBelt(c, 40, 35, 100, 36, state.drivetrainAngle * 12, true);
+      pxLeatherBelt(c, 100, 36, 180, 34, -state.drivetrainAngle * 10, true);
+      pxLeatherBelt(c, 244, 35, 318, 35, state.drivetrainAngle * 11, true);
+      pxLeatherBelt(c, 42, 365, 104, 365, -state.drivetrainAngle * 11, true);
+      pxLeatherBelt(c, 172, 366, 248, 365, state.drivetrainAngle * 12, true);
+      pxLeatherBelt(c, 320, 366, 410, 365, -state.drivetrainAngle * 10, true);
+      pxChain(c, 486, 88, 486, 270, state.drivetrainAngle * 14, true);
+
+      // 7. 上部20px帯：天井コンベア溝＆移動チェーン
+      pxRect(c, 115, 0, 525, 20, P.oakVoid);
+      pxChain(c, 115, 1, 626, 1, -state.conveyorOffsetPx, false);
+      pxChain(c, 115, 18, 626, 18, -state.conveyorOffsetPx, false);
+
+      // 8. 時計裏スモークガラス・エレベーター溝（論理 x:505..612, y:1..83）
+      pxRect(c, 505, 1, 107, 82, P.oakVoid);
+      pxChain(c, 503, 2, 503, 83, -state.conveyorOffsetPx, false);
+      pxChain(c, 613, 2, 613, 83, -state.conveyorOffsetPx, false);
+
+      // 9. コメント欄の暗いダークオークハウジング（x:492..626, y:67..253）
+      pxRect(c, 492, 67, 134, 186, P.oakVoid);
+      pxRect(c, 502, 81, 3, 158, P.oakWall);
+      pxRect(c, 612, 81, 3, 158, P.oakWall);
+
+      // 10. 手前主動力革ベルト（床下フライホイール -> 右端幹線 -> 天井コンベア）
+      pxLeatherBelt(c, 156, 385, 486, 385, state.engineAngle * 13, false);
+      pxLeatherBelt(c, 156, 395, 486, 395, -state.engineAngle * 13, false);
+      pxLeatherBelt(c, 634, 388, 634, 10, -state.drivetrainAngle * 12, false);
+      pxGear(c, 634, 388, 7, 10, state.engineAngle * 1.1, P.brassMid, P.brassHi, P.brassLo, false, true);
+      pxGear(c, 634, 10, 6, 9, state.drivetrainAngle * 1.2, P.brassMid, P.brassHi, P.brassLo, false, true);
+
+      // 11. アバター裏の未印字供給紙スリット（x:506..611）
+      drawBlankSupplySlitPx(c, 506, 369, 105, 12);
+      drawBlankSupplySlitPx(c, 506, 253, 105, 8);
+
+      // 12. 透過カットアウト（厳密 1440x900 ゲーム窓: x=0..480, y=50..350 & アバター丸窓 cx=560, cy=315, r=42）
+      c.save();
+      c.globalCompositeOperation = 'destination-out';
+      c.fillStyle = '#000';
+      c.fillRect(0, 50, 480, 300);
+      c.beginPath();
+      c.arc(560, 315, 42, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    function drawDeepPistonPx(c, cx, cy, angle) {
+      cx |= 0; cy |= 0;
+      const r = 4, rodLen = 16;
+      const px = cx + Math.cos(angle) * r;
+      const py = cy + Math.sin(angle) * r;
+      const crossX = px - Math.sqrt(rodLen * rodLen - Math.pow(py - cy, 2));
+      pxRect(c, cx - 34, cy - 4, 14, 8, P.andDark);
+      pxRect(c, crossX - 10, cy - 1, 10, 2, P.andMid);
+      pxLine(c, crossX, cy, px, py, P.andMid, 2);
+    }
+
+    function drawPixelGovernor(c, cx, cy, pressure, angle) {
+      cx |= 0; cy |= 0;
+      pxRect(c, cx - 1, cy - 11, 2, 22, P.andMid);
+      const spread = (4 + pressure * 8) | 0;
+      const ballY = (cy - 2 - pressure * 4) | 0;
+      const sleeveY = (cy + 6 - pressure * 5) | 0;
+      pxLine(c, cx, cy - 10, cx - spread, ballY, P.brassLo, 1);
+      pxLine(c, cx, cy - 10, cx + spread, ballY, P.brassLo, 1);
+      pxLine(c, cx - spread, ballY, cx, sleeveY, P.andDark, 1);
+      pxLine(c, cx + spread, ballY, cx, sleeveY, P.andDark, 1);
+      const w = (Math.sin(angle * 2.5) * 1.2) | 0;
+      pxBevelBox(c, cx - spread - 2 + w, ballY - 2, 4, 4, P.brassMid, P.brassHi, P.brassLo, 1);
+      pxBevelBox(c, cx + spread - 2 + w, ballY - 2, 4, 4, P.brassMid, P.brassHi, P.brassLo, 1);
+      pxRect(c, cx - 2, sleeveY - 1, 4, 3, P.brassMid);
+    }
+
+    function drawPixelTurbine(c, cx, cy, r, angle) {
+      cx |= 0; cy |= 0;
+      c.fillStyle = P.oakVoid;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+      for (let i = 0; i < 6; i++) {
+        const a = angle + (i * Math.PI * 2) / 6;
+        pxLine(c, cx, cy, (cx + Math.cos(a) * (r - 1)) | 0, (cy + Math.sin(a) * (r - 1)) | 0, P.andMid, 2);
+      }
+      for (let y = cy - r + 2; y < cy + r; y += 3) {
+        pxRect(c, cx - r + 1, y, r * 2 - 2, 1, P.oakWall);
+      }
+    }
+
+    function drawBlankSupplySlitPx(c, x, y, w, h) {
+      pxRect(c, x, y, w, h, P.cream);
+      const step = 6;
+      const off = ((Math.floor(state.paperScrollPx / 3) % step) + step) % step;
+      for (let py = y + off; py < y + h; py += step) {
+        pxRect(c, x, py, w, 1, P.brassLo);
+      }
+      pxRect(c, x, y, w, 1, P.oakVoid);
+      pxRect(c, x, y + h - 1, w, 1, P.oakVoid);
+    }
+
+    /* =========================================================================
+       前景ドット絵Canvas描画（640x400）：Create真鍮ケーシング・ボイラー・トグルプレス・時計・カッター・アバター音響
+       ========================================================================= */
+    function renderPixelForeground(dt) {
+      const c = fgCtx;
+      c.clearRect(0, 0, PX_W, PX_H);
+
+      // 上下帯の区切り真鍮ベベル
+      pxRect(c, 115, 19, 390, 2, P.brassMid);
+      pxRect(c, 115, 19, 390, 1, P.brassHi);
+      pxRect(c, 0, 379, 640, 2, P.brassMid);
+      pxRect(c, 0, 379, 640, 1, P.brassHi);
+
+      drawPixelBoiler(c);
+      drawPixelBottomEngine(c);
+      drawPixelTogglePress(c);
+      drawPixelClock(c);
+      drawPixelCommentHardware(c);
+      drawPixelAvatarAndAudio(c);
+      drawPixelParticles(c, dt);
+    }
+
+    function drawPixelBoiler(c) {
+      // Create真鍮ケーシング＋安山岩ボイラー本体（x:0..115, y:0..29）
+      pxCreateBrassCasing(c, 0, 0, 115, 29, true);
+
+      // 紙片投入口（x:105..115, y:1..19）
+      pxBevelBox(c, 105, 1, 10, 18, P.oakVoid, P.brassHi, P.brassLo, 0);
+
+      // 炉窓のピクセル炎（x:10..70, y:4..24）
+      const fx = 10, fy = 4, fw = 60, fh = 20;
+      pxRect(c, fx, fy, fw, fh, P.oakVoid);
+      const firePow = Math.min(1.2, 0.4 + state.boilerHeat * 0.65 + state.furnaceFlare * 0.65);
+      const t = performance.now() * 0.01;
+      for (let x = fx; x < fx + fw; x += 2) {
+        const wave = Math.sin(t + x * 0.35) * 3 + Math.cos(t * 1.4 - x * 0.2) * 2;
+        const h = Math.min(fh - 1, Math.max(4, ((7 + firePow * 10) + wave) | 0));
+        for (let dy = 0; dy < h; dy++) {
+          const py = fy + fh - 1 - dy;
+          const ratio = dy / h;
+          const col = ratio < 0.25 ? P.cream
+            : ratio < 0.5 ? P.brassHi
+            : ratio < 0.78 ? P.fireHi
+            : P.fireLo;
+          c.fillStyle = col;
+          c.fillRect(x, py, 2, 1);
+        }
+      }
+      // 鋳鉄の格子バー
+      for (let gx = fx + 8; gx < fx + fw; gx += 10) {
+        pxRect(c, gx, fy, 2, fh, P.andDark);
+      }
+      pxRect(c, fx - 1, fy - 1, fw + 2, 1, P.brassHi);
+      pxRect(c, fx - 1, fy + fh, fw + 2, 1, P.brassLo);
+
+      // 圧力計＆赤バルブ
+      pxGauge(c, 88, 18, 7, state.boilerPressure);
+      pxRedValve(c, 88, 6, 4, state.boilerPressure * 3.0);
+
+      // 左端・垂直主蒸気パイプ（ボイラー -> 床下ピストン）＋気泡覗き窓
+      pxPipeV(c, 2, 29, 5, 352, true);
+      pxBevelBox(c, 2, 174, 5, 32, P.oakVoid, P.brassHi, P.brassLo, 0);
+      const bOff = ((performance.now() * 0.016 * (0.8 + state.boilerPressure)) | 0) % 6;
+      for (let by = 176 + bOff; by < 204; by += 6) {
+        pxRect(c, 4, by, 1, 2, P.cream);
+      }
+      pxRedValve(c, 4, 42, 4, state.engineAngle * 0.25);
+      pxGauge(c, 5, 366, 5, state.boilerPressure);
+    }
+
+    function drawPixelBottomEngine(c) {
+      pxRect(c, 0, 381, 640, 19, P.oakWall);
+
+      // 床下大型往復蒸気ピストン＆巨大安山岩＆真鍮フライホイール（cx:156, cy:390）
+      const crankX = 156, crankY = 390, r = 5, rodLen = 38;
+      const th = state.engineAngle;
+      const pinX = crankX + Math.cos(th) * r;
+      const pinY = crankY + Math.sin(th) * r;
+      const crossX = pinX - Math.sqrt(rodLen * rodLen - Math.pow(pinY - crankY, 2));
+
+      // シリンダー本体
+      pxBevelBox(c, 10, 383, 56, 15, P.andDark, P.andLight, P.oakVoid, 1);
+      pxRect(c, 15, 386, 46, 9, P.oakVoid);
+      const pistonX = (crossX - 54) | 0;
+      pxRect(c, 15, 386, Math.max(2, pistonX - 15), 9, state.enginePressure > 0.55 ? P.fireHi : P.brassLo);
+      pxBevelBox(c, pistonX - 4, 386, 8, 9, P.brassMid, P.brassHi, P.brassLo, 0);
+      // ピストンロッド＆クロスヘッド
+      pxRect(c, pistonX + 4, 389, (crossX - (pistonX + 4)) | 0, 3, P.andLight);
+      pxBevelBox(c, (crossX - 4) | 0, 386, 8, 9, P.brassMid, P.brassHi, P.brassLo, 1);
+
+      // 巨大フライホイール（色付きスポーク目印）
+      pxGear(c, crankX, crankY, 9, 12, th, P.andMid, P.andLight, P.oakVoid, false, true);
+      pxGear(c, crankX, crankY, 6, 8, th, P.brassMid, P.brassHi, P.brassLo, false, true);
+      pxLine(c, crossX, crankY, pinX, pinY, P.brassHi, 2);
+
+      // 中央プーリー・バルブ・圧力計・小型ダイナモ
+      pxGear(c, 320, 390, 6, 8, state.engineAngle * 1.4, P.brassMid, P.brassHi, P.brassLo, false, true);
+      pxRedValve(c, 380, 390, 5, state.engineAngle * 0.4);
+      pxGauge(c, 420, 390, 6, state.enginePressure);
+
+      // 小型ダイナモ（x:445..465）→ 細い真鍮ケーブルでアバター真空管ヒーターへ給電
+      pxBevelBox(c, 445, 384, 20, 13, P.andDark, P.brassMid, P.oakVoid, 1);
+      pxGear(c, 455, 390, 4, 6, state.engineAngle * 2.4, P.brassMid, P.brassHi, P.brassLo, false, false);
+      pxLine(c, 465, 388, 488, 388, P.brassMid, 1);
+      pxLine(c, 488, 388, 488, 304, P.brassMid, 1);
+      pxLine(c, 488, 304, 502, 304, P.brassMid, 1);
+
+      // 右下：未印字ロール紙供給ドラム（x:506..611, y:383..397 -> 論理105px）
+      pxBevelBox(c, 501, 384, 5, 13, P.brassMid, P.brassHi, P.brassLo, 0);
+      pxBevelBox(c, 611, 384, 5, 13, P.brassMid, P.brassHi, P.brassLo, 0);
+      pxRect(c, 506, 383, 105, 14, P.cream);
+      pxRect(c, 506, 383, 105, 2, P.brassHi);
+      pxRect(c, 506, 394, 105, 3, P.brassLo);
+      const rStep = 5;
+      const rOff = ((Math.floor(state.paperScrollPx / 3) % rStep) + rStep) % rStep;
+      for (let ly = 384 + rOff; ly < 396; ly += rStep) {
+        pxRect(c, 506, ly, 105, 1, P.brassMid);
+      }
+      pxRect(c, 506, 383, 105, 1, P.oakVoid);
+      pxRect(c, 506, 396, 105, 1, P.oakVoid);
+    }
+
+    /* =========================================================================
+       トグルプレス式「上下挟み込み」16:10 <-> 16:9 切替機構（厳密IK連動）
+       ========================================================================= */
+    function drawPixelTogglePress(c) {
+      const gx = 0, gy = 50, gw = 480, gh = 300;
+      const drop = Math.round(state.clampPos * 15); // 0..15 論理px (= 0..45 画面px)
+
+      const toggleXs = [132, 356];
+      const linkLen = 15;
+
+      // 上部トグル（梁は 16:10時 y=35..50, 16:9時 y=50..65）
+      const topBeamY = 35 + drop;
+      const topAnchorY = 22;
+      const topHalfH = (topBeamY - topAnchorY) / 2;
+      const topElbowY = (topAnchorY + topBeamY) / 2;
+      const topDx = Math.sqrt(Math.max(4, linkLen * linkLen - topHalfH * topHalfH));
+
+      // 下部トグル（梁は 16:10時 y=350..365, 16:9時 y=335..350）
+      const botBeamY = 350 - drop;
+      const botBeamPivotY = botBeamY + 15;
+      const botAnchorY = 378;
+      const botHalfH = (botAnchorY - botBeamPivotY) / 2;
+      const botElbowY = (botAnchorY + botBeamPivotY) / 2;
+      const botDx = Math.sqrt(Math.max(4, linkLen * linkLen - botHalfH * botHalfH));
+
+      // 垂直安山岩ガイドレール（上下各4本）
+      [56, 206, 278, 428].forEach(rx => {
+        pxRect(c, rx, 21, 3, 29 + drop, P.andDark);
+        pxRect(c, rx, 21, 1, 29 + drop, P.andLight);
+        pxRect(c, rx, 350 - drop, 3, 29 + drop, P.andDark);
+        pxRect(c, rx, 350 - drop, 1, 29 + drop, P.andLight);
+      });
+
+      // 横連結プッシュロッド（左右トグルの肘を連動して押し出す）
+      pxRect(c, (toggleXs[0] + topDx) | 0, (topElbowY - 1) | 0, (toggleXs[1] - toggleXs[0] + 92) | 0, 3, P.andMid);
+      pxRect(c, (toggleXs[0] + topDx) | 0, (topElbowY - 1) | 0, (toggleXs[1] - toggleXs[0] + 92) | 0, 1, P.andLight);
+      pxRect(c, (toggleXs[0] + botDx) | 0, (botElbowY - 1) | 0, (toggleXs[1] - toggleXs[0] + 92) | 0, 3, P.andMid);
+      pxRect(c, (toggleXs[0] + botDx) | 0, (botElbowY - 1) | 0, (toggleXs[1] - toggleXs[0] + 92) | 0, 1, P.andLight);
+
+      // 上下4組のゴツいV字Create真鍮トグルアーム
+      toggleXs.forEach(tx => {
+        drawPixelTogglePair(c, tx, topAnchorY, tx + topDx, topElbowY, tx, topBeamY);
+        drawPixelTogglePair(c, tx, botAnchorY, tx + botDx, botElbowY, tx, botBeamPivotY);
+      });
+
+      // 重い上下押さえ梁（高さ15論理px = 45画面px、Create真鍮＋安山岩）
+      drawPixelClampBeam(c, gx, topBeamY, gw, 15, true);
+      drawPixelClampBeam(c, gx, botBeamY, gw, 15, false);
+
+      // ゲーム枠の左右真鍮フレーム
+      pxRect(c, 0, gy, 2, gh, P.brassMid);
+      pxRect(c, gw - 2, gy, 2, gh, P.brassMid);
+      pxRect(c, 0, gy, 1, gh, P.brassHi);
+
+      // 右上：トグル駆動専用クラッチ＆物理切替レバー（x:466, y:35）
+      const lx = 466, ly = 35;
+      pxGear(c, lx - 12, ly, 5, 8, state.clampCrankAngle,
+        state.clampClutchEngaged ? P.brassHi : P.brassLo,
+        P.cream, P.oakVoid, false, false);
+      pxBevelBox(c, lx - 6, ly - 5, 12, 8, P.andDark, P.brassMid, P.oakVoid, 1);
+      const tipX = (lx + Math.sin(state.leverAngle) * 11) | 0;
+      const tipY = (ly - Math.cos(state.leverAngle) * 11) | 0;
+      pxLine(c, lx, ly, tipX, tipY, P.andLight, 2);
+      pxRect(c, tipX - 2, tipY - 2, 4, 4, P.fireLo);
+      pxRect(c, tipX - 1, tipY - 1, 2, 2, P.fireHi);
+      pxRivet(c, lx - 1, ly - 1);
+    }
+
+    function drawPixelTogglePair(c, ax, ay, ex, ey, bx, by) {
+      [[ax, ay, ex, ey], [ex, ey, bx, by]].forEach(([x1, y1, x2, y2]) => {
+        pxLine(c, x1 + 2, y1 + 2, x2 + 2, y2 + 2, P.oakVoid, 5);
+        pxLine(c, x1, y1, x2, y2, P.brassLo, 5);
+        pxLine(c, x1, y1, x2, y2, P.brassMid, 3);
+        pxLine(c, x1, y1 - 1, x2, y2 - 1, P.brassHi, 1);
+      });
+      pxBevelBox(c, (ax - 2) | 0, (ay - 2) | 0, 5, 5, P.andMid, P.andLight, P.oakVoid, 0);
+      pxBevelBox(c, (ex - 2) | 0, (ey - 2) | 0, 5, 5, P.brassHi, P.cream, P.brassLo, 0);
+      pxBevelBox(c, (bx - 2) | 0, (by - 2) | 0, 5, 5, P.andMid, P.andLight, P.oakVoid, 0);
+    }
+
+    function drawPixelClampBeam(c, x, y, w, h, isTop) {
+      pxBevelBox(c, x, y, w, h, P.oakWall, P.brassMid, P.oakVoid, 0);
+      pxRect(c, x + 2, y + 3, w - 4, h - 6, P.andDark);
+      for (let rx = x + 12; rx < x + w - 8; rx += 30) {
+        pxRivet(c, rx, y + 6, true);
+      }
+      const ey = isTop ? y + h - 3 : y;
+      pxRect(c, x, ey, w, 3, P.brassMid);
+      pxRect(c, x, ey, w, 1, P.brassHi);
+      pxRect(c, x, ey + 2, w, 1, P.brassLo);
+    }
+
+    /* =========================================================================
+       マスタークロノメーター（右上：x:492, y:30, w:134, h:30）
+       ========================================================================= */
+    function drawPixelClock(c) {
+      // 時計裏スモークガラスダクト枠
+      pxRect(c, 505, 20, 107, 10, 'rgba(26, 17, 11, 0.35)');
+      pxRect(c, 505, 60, 107, 7, 'rgba(26, 17, 11, 0.35)');
+      pxRect(c, 504, 20, 1, 47, P.brassMid);
+      pxRect(c, 612, 20, 1, 47, P.brassMid);
+
+      const px = 492, py = 30, pw = 134, ph = 30;
+      pxCreateBrassCasing(c, px, py, pw, ph, true);
+
+      // 左端：自動巻上げゼンマイ滑車（主機関からここだけ駆動）
+      pxRect(c, px - 2, py + 11, 4, 8, P.brassMid);
+      pxGear(c, px + 10, py + 15, 5, 8, -state.drivetrainAngle * 0.7, P.brassMid, P.brassHi, P.brassLo, false, true);
+
+      // オープンハート 1Hz 脱進機（主機関速度とは完全独立）
+      const cx = px + 29, cy = py + 15, r = 10;
+      c.fillStyle = P.oakVoid;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+      pxGear(c, cx, cy - 2, 4, 6, state.escapeAngle, P.brassLo, P.brassHi, P.oakVoid, false, false);
+
+      const now = new Date();
+      const s = now.getSeconds();
+      const m = now.getMinutes() + s / 60;
+      const h = (now.getHours() % 12) + m / 60;
+      const ha = (h / 12) * Math.PI * 2 - Math.PI / 2;
+      const ma = (m / 60) * Math.PI * 2 - Math.PI / 2;
+      const sa = (s / 60) * Math.PI * 2 - Math.PI / 2;
+      pxLine(c, cx, cy, (cx + Math.cos(ha) * 5) | 0, (cy + Math.sin(ha) * 5) | 0, P.brassHi, 1);
+      pxLine(c, cx, cy, (cx + Math.cos(ma) * 7) | 0, (cy + Math.sin(ma) * 7) | 0, P.cream, 1);
+      pxLine(c, cx, cy, (cx + Math.cos(sa) * 8) | 0, (cy + Math.sin(sa) * 8) | 0, P.fireHi, 1);
+      c.strokeStyle = P.brassMid;
+      c.lineWidth = 1;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+    }
+
+    /* =========================================================================
+       コメント欄ハードウェア＆左脇の露出ドグクラッチ＆ロータリーカッター
+       ========================================================================= */
+    function drawPixelCommentHardware(c) {
+      const px = 492, py = 67, pw = 134, ph = 186;
+
+      // 左脇の露出ドグクラッチ（紙送りの瞬間だけ右へスライドして噛み合う）
+      const clX = 486, clY = 160;
+      pxGear(c, clX, clY - 8, 5, 8, state.drivetrainAngle * 1.4, P.brassMid, P.brassHi, P.brassLo, false, true);
+      const slide = Math.round(state.commentClutch * 3);
+      pxBevelBox(c, clX - 2 + slide, clY - 2, 5, 6,
+        state.commentClutch > 0.2 ? P.brassHi : P.brassLo, P.cream, P.oakVoid, 1);
+
+      // 上部ヘッダー
+      pxBevelBox(c, px, py, pw, 12, P.oakWall, P.brassHi, P.brassLo, 0);
+
+      // 上下ローレット真鍮プラテンローラー（paperScrollPxと100%同期）
+      [py + 12, py + ph - 18].forEach(ry => {
+        pxRect(c, px + 6, ry, pw - 12, 5, P.brassMid);
+        pxRect(c, px + 6, ry, pw - 12, 1, P.brassHi);
+        pxRect(c, px + 6, ry + 4, pw - 12, 1, P.brassLo);
+        const kOff = ((Math.floor(state.paperScrollPx / 3) % 3) + 3) % 3;
+        for (let ky = ry + kOff; ky < ry + 5; ky += 3) {
+          pxRect(c, px + 8, ky, pw - 16, 1, P.brassLo);
+        }
+      });
+
+      // 上端・真鍮ロータリーカッター
+      const cutX = (px + 10 + state.cutterStroke * 114) | 0;
+      const cutY = py + 17;
+      pxGear(c, cutX, cutY, 3, 6, state.cutterAngle, P.andLight, P.cream, P.oakVoid, false, false);
+
+      // 下部印字キャリッジ＆高速印字ヘッド
+      pxBevelBox(c, px, py + ph - 13, pw, 13, P.oakWall, P.andMid, P.oakVoid, 0);
+      pxRect(c, px + 6, py + ph - 7, pw - 12, 2, P.andLight);
+      const headX = (px + 12 + state.carriageX * (pw - 24)) | 0;
+      const jitter = state.feedPhase === 'striking' ? ((Math.sin(state.feedElapsed * 85) * 1.2) | 0) : 0;
+      pxBevelBox(c, headX - 5, py + ph - 11 + jitter, 10, 8, P.brassMid, P.brassHi, P.brassLo, 1);
+      pxRect(c, headX - 2, py + ph - 14 + jitter, 4, 3, P.fireHi);
+
+      // Create真鍮ケーシング外枠
+      pxCreateBrassCasing(c, px, py, pw, ph, false);
+    }
+
+    /* =========================================================================
+       アバター舷窓（常時開放）＆独立発話音響系（伝声管・VUメーター・4本真空管）
+       ========================================================================= */
+    function drawPixelAvatarAndAudio(c) {
+      const px = 492, py = 260, pw = 134, ph = 110;
+      const cx = 560, cy = 315, r = 42;
+
+      // 分厚いCreate真鍮舷窓リング
+      c.strokeStyle = P.oakVoid;
+      c.lineWidth = 5;
+      c.beginPath(); c.arc(cx + 1, cy + 1, r + 2, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = P.brassMid;
+      c.lineWidth = 4;
+      c.beginPath(); c.arc(cx, cy, r + 2, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = P.brassHi;
+      c.lineWidth = 1;
+      c.beginPath(); c.arc(cx, cy, r + 5, 0, Math.PI * 2); c.stroke();
+
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI * 2) / 12;
+        pxRivet(c, (cx + Math.cos(a) * (r + 2) - 1) | 0, (cy + Math.sin(a) * (r + 2) - 1) | 0, true);
+      }
+
+      // ラッパ型真鍮伝声管（右下）
+      pxLine(c, 602, 353, 618, 344, P.brassMid, 4);
+      pxLine(c, 602, 354, 618, 358, P.brassLo, 3);
+      pxBevelBox(c, 616, 341, 5, 19, P.brassMid, P.brassHi, P.brassLo, 1);
+      pxRect(c, 618, 343, 2, 15, P.oakVoid);
+
+      // 音響パイプ
+      pxPipeH(c, 508, 363, 94, 3, true);
+
+      // 4本ドット絵真空管（ダイナモ予熱 + 発話時発光）
+      const dynamoBase = 0.14 + state.enginePressure * 0.2;
+      const tubeGlow = Math.min(1.0, dynamoBase + state.voiceLevel * 0.9);
+      pxVacuumTube(c, px + 11, py + 20, tubeGlow);
+      pxVacuumTube(c, px + 11, py + 42, tubeGlow * 0.92);
+      pxVacuumTube(c, px + pw - 11, py + 30, tubeGlow);
+      pxVacuumTube(c, px + pw - 11, py + 52, tubeGlow * 0.92);
+
+      // ON AIRランプ
+      const onAir = state.voiceLevel > 0.14;
+      pxBevelBox(c, px + pw - 22, py + 8, 18, 8, onAir ? P.fireLo : P.oakWall,
+        onAir ? P.brassHi : P.brassLo, P.oakVoid, 1);
+      pxRect(c, px + pw - 19, py + 11, 12, 2, onAir ? P.cream : P.brassLo);
+
+      // アナログVUメーター（左下）
+      const vx = px + 15, vy = py + ph - 16;
+      pxBevelBox(c, vx - 12, vy - 9, 24, 16, P.oakVoid, P.brassHi, P.brassLo, 1);
+      pxRect(c, vx - 9, vy - 6, 12, 2, P.andLight);
+      pxRect(c, vx + 3, vy - 6, 6, 2, P.fireLo);
+      const vuA = -2.35 + state.voiceLevel * 1.56;
+      pxLine(c, vx, vy + 4, (vx + Math.cos(vuA) * 9) | 0, (vy + 4 + Math.sin(vuA) * 9) | 0, P.fireHi, 1);
+    }
+
+    function drawPixelParticles(c, dt) {
+      // 火の粉
+      for (let i = emberParticles.length - 1; i >= 0; i--) {
+        const e = emberParticles[i];
+        e.life += dt;
+        if (e.life >= e.maxLife) { emberParticles.splice(i, 1); continue; }
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.vy += 8 * dt;
+        const a = 1 - e.life / e.maxLife;
+        c.fillStyle = a > 0.6 ? P.cream : a > 0.3 ? P.fireHi : P.fireLo;
+        c.fillRect(e.x | 0, e.y | 0, a > 0.5 ? 2 : 1, a > 0.5 ? 2 : 1);
+      }
+      // 4x4ベイヤーディザリング・ドット蒸気雲
+      for (let i = steamParticles.length - 1; i >= 0; i--) {
+        const p = steamParticles[i];
+        p.life += dt;
+        if (p.life >= p.maxLife) { steamParticles.splice(i, 1); continue; }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.r += 4.5 * dt;
+        const lifeNorm = Math.sin((p.life / p.maxLife) * Math.PI);
+        const rad = p.r | 0;
+        const cx = p.x | 0, cy = p.y | 0;
+        for (let dy = -rad; dy <= rad; dy++) {
+          for (let dx = -rad; dx <= rad; dx++) {
+            const dist = Math.hypot(dx, dy);
+            if (dist <= rad) {
+              const s = (1 - dist / rad) * lifeNorm;
+              const b = BAYER4[(cy + dy) & 3][(cx + dx) & 3] / 16;
+              if (s > b) {
+                c.fillStyle = dy < 0 ? P.cream : P.andLight;
+                c.fillRect(cx + dx, cy + dy, 1, 1);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    /* =========================================================================
+       梨Live カスタムコメントDOMビルダー＆ロータリーカッター1:1裁断
+       ========================================================================= */
+    function buildNashiCommentInner(msg) {
+      const inner = document.createElement('div');
+      const bubble = msg.bubble || 'parchment';
+      const frame = msg.frame || 'default';
+      const kind = msg.kind || 'normal';
+      inner.className = `slip-inner bubble-${bubble} frame-${frame}` + (kind !== 'normal' ? ` kind-${kind}` : '');
+
+      const hdr = document.createElement('div');
+      hdr.className = 'slip-header';
+
+      if (msg.badge) {
+        const bdg = document.createElement('span');
+        bdg.className = 'slip-badge';
+        bdg.textContent = msg.badge;
+        hdr.appendChild(bdg);
+      }
+      if (msg.level !== undefined && msg.level !== null && msg.level !== '') {
+        const lv = document.createElement('span');
+        lv.className = 'slip-level';
+        lv.textContent = `Lv.${msg.level}`;
+        hdr.appendChild(lv);
+      }
+      const usr = document.createElement('span');
+      usr.className = 'slip-user';
+      usr.textContent = msg.user || '匿名';
+      if (msg.nameColor) usr.style.color = msg.nameColor;
+      hdr.appendChild(usr);
+
+      if (kind === 'levelup') {
+        const tag = document.createElement('span');
+        tag.className = 'slip-tag';
+        tag.textContent = 'LEVEL UP!';
+        hdr.appendChild(tag);
+      } else if (kind === 'record') {
+        const tag = document.createElement('span');
+        tag.className = 'slip-tag';
+        tag.textContent = 'NEW RECORD';
+        hdr.appendChild(tag);
+      }
+
+      const body = document.createElement('div');
+      body.className = 'slip-body';
+      body.textContent = msg.body || '';
+
+      inner.appendChild(hdr);
+      inner.appendChild(body);
+      return inner;
+    }
+
+    function createPaperSlipElement(msg) {
+      const el = document.createElement('div');
+      el.className = 'paper-slip' + (msg.blank ? ' blank' : '');
+      el._msgData = msg;
+      if (msg.blank) {
+        const inner = document.createElement('div');
+        inner.className = 'slip-inner';
+        el.appendChild(inner);
+      } else {
+        el.appendChild(buildNashiCommentInner(msg));
+      }
+      return el;
+    }
+
+    function sliceCardIntoTransitSlips(cardEl) {
+      const msg = cardEl._msgData || {};
+      if (msg.blank) return [];
+      const totalH = Math.max(SLICE_H_SCREEN, cardEl.offsetHeight || SLICE_H_SCREEN);
+      const sliceCount = Math.max(1, Math.ceil(totalH / SLICE_H_SCREEN));
+      const slices = [];
+
+      for (let idx = 0; idx < sliceCount; idx++) {
+        const clone = cardEl.cloneNode(true);
+        clone.style.marginTop = `${-idx * SLICE_H_SCREEN}px`;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'transit-slip';
+        wrap.appendChild(clone);
+
+        const burnEl = document.createElement('div');
+        burnEl.className = 'burn-edge-pixel';
+        wrap.appendChild(burnEl);
+
+        slices.push({ el: wrap, burnEl, kind: msg.kind || 'normal' });
+      }
+      return slices;
+    }
+
+    function launchTransitSlice(sliceObj, startPhase = 'elevator', startX = ELEVATOR_X_SCREEN, startY = 198) {
+      const layer = document.getElementById('transit-paper-layer');
+      sliceObj.el.style.transform = `translate3d(${startX}px, ${startY}px, 0)`;
+      layer.appendChild(sliceObj.el);
+      state.transitSlips.push({
+        el: sliceObj.el,
+        burnEl: sliceObj.burnEl,
+        phase: startPhase,
+        x: startX,
+        y: startY,
+        kind: sliceObj.kind
+      });
+    }
+
+    /* =========================================================================
+       同期ロール紙送り＆露出クラッチ＆ボイラー燃焼ループ
+       ========================================================================= */
+    const SAMPLE_COMMENTS = [
+      { user: '梨マスター', level: 24, badge: '🍐', nameColor: '#2e6e3e', frame: 'emerald', bubble: 'moss', body: 'Create風の濃い山吹色の真鍮ケーシングとダークオーク、めちゃくちゃ締まって見える！' },
+      { user: '時計技師', level: 18, badge: '★', nameColor: '#8f531d', frame: 'starlight', bubble: 'amber', body: '12色に絞ったら一気にレトロゲーム感が出たね！' },
+      { user: '夜更かし猫', level: 31, badge: '♦', nameColor: '#f5db76', frame: 'royal', bubble: 'midnight', body: 'カスタム背景のままロータリーカッターで裁断されて燃えるの最高！' }
+    ];
+
+    const LONG_SAMPLE_COMMENTS = [
+      {
+        user: '長文語り部', level: 42, badge: '👑', nameColor: '#573722', frame: 'brass', bubble: 'parchment',
+        body: '3〜5行以上の長文コメントも一切省略されずに全文しっかり読める！しかも上端まで押し出されると真鍮ロータリーカッターが火花を散らしながら51pxずつ1:1等倍で物理裁断して、何枚も連続でボイラー炉に運ばれて燃えるから機関が一気に加速するんだよね！'
+      },
+      {
+        user: '蒸気職人', level: 35, badge: '★', nameColor: '#a82a1e', frame: 'ember', bubble: 'rose',
+        body: 'Gキーを押すと上下のゴツいV字トグルアームがピンと突っ張って45pxの押さえ梁をガシャンと挟み込むの、Createの重機みたいな説得力があってずっと見てられる！'
+      }
+    ];
+    let sampleIdx = 0;
+    let longIdx = 0;
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    function enqueueComment(msg) {
+      state.paperQueue.push(msg);
+      if (msg.kind === 'levelup' || msg.kind === 'record') {
+        spawnSteam(618, 74, 4, -10, 6);
+      }
+    }
+
+    function initPaperStrip(withSamples) {
+      const strip = document.getElementById('paper-strip');
+      strip.innerHTML = '';
+      const blankCount = withSamples ? 4 : 9;
+      for (let i = 0; i < blankCount; i++) {
+        strip.appendChild(createPaperSlipElement({ blank: true }));
+      }
+      if (withSamples) {
+        for (let i = 0; i < 3; i++) {
+          strip.appendChild(createPaperSlipElement(SAMPLE_COMMENTS[sampleIdx++ % SAMPLE_COMMENTS.length]));
+        }
+      }
+      strip.style.transform = 'translateY(0px)';
+    }
+
+    function updatePaperSystem(dt) {
+      const strip = document.getElementById('paper-strip');
+      const engineMult = Math.max(0.55, 0.75 + state.drivetrainPressure * 0.8);
+      const isWorking = state.feedPhase !== 'idle';
+      state.commentClutch += ((isWorking ? 1 : 0) - state.commentClutch) * Math.min(1, dt * 16);
+
+      if (state.feedPhase === 'idle') {
+        if (state.pendingCutSlices.length > 0) {
+          state.feedPhase = 'cutting';
+          state.feedElapsed = 0;
+        } else if (state.paperQueue.length > 0) {
+          const nextMsg = state.paperQueue[0];
+          const len = (nextMsg.body || '').length;
+          state.strikePasses = len > 65 ? 3 : len > 28 ? 2 : 1;
+          state.strikeDuration = 0.22 * state.strikePasses;
+          state.feedPhase = 'striking';
+          state.feedElapsed = 0;
+        }
+      } else if (state.feedPhase === 'striking') {
+        state.feedElapsed += dt * engineMult;
+        const p = Math.min(1, state.feedElapsed / state.strikeDuration);
+        const passP = (p * state.strikePasses) % 1;
+        const passIdx = Math.floor(p * state.strikePasses);
+        state.carriageX = passIdx % 2 === 0 ? passP : 1 - passP;
+
+        if (p >= 1) {
+          const msg = state.paperQueue.shift();
+          const newCard = createPaperSlipElement(msg);
+          strip.appendChild(newCard);
+
+          const cardH = Math.max(SLICE_H_SCREEN, newCard.offsetHeight);
+          state.feedDistancePx = cardH;
+          state.feedDuration = Math.min(1.0, 0.44 + (cardH - SLICE_H_SCREEN) * 0.0045);
+          state.prevOffsetPx = cardH;
+          strip.style.transform = `translateY(${cardH}px)`;
+          state.feedPhase = 'feeding';
+          state.feedElapsed = 0;
+        }
+      } else if (state.feedPhase === 'feeding') {
+        state.feedElapsed += dt * engineMult;
+        const p = Math.min(1, state.feedElapsed / state.feedDuration);
+        const eased = easeInOutCubic(p);
+
+        const curOff = state.feedDistancePx * (1 - eased);
+        const deltaPx = state.prevOffsetPx - curOff;
+        state.prevOffsetPx = curOff;
+
+        strip.style.transform = `translateY(${Math.round(curOff)}px)`;
+        state.paperScrollPx -= deltaPx;
+        state.carriageX = Math.max(0, state.carriageX * (1 - eased));
+
+        if (p >= 1) {
+          strip.style.transform = 'translateY(0px)';
+          state.carriageX = 0;
+
+          while (strip.children.length > 2) {
+            const first = strip.firstChild;
+            if (strip.scrollHeight - first.offsetHeight >= COMMENT_VIEW_H) {
+              const slices = sliceCardIntoTransitSlips(first);
+              strip.removeChild(first);
+              if (slices.length > 0) state.pendingCutSlices.push(...slices);
+            } else {
+              break;
+            }
+          }
+          state.feedPhase = state.pendingCutSlices.length > 0 ? 'cutting' : 'idle';
+          state.feedElapsed = 0;
+        }
+      } else if (state.feedPhase === 'cutting') {
+        state.feedElapsed += dt * engineMult;
+        const p = Math.min(1, state.feedElapsed / 0.22);
+        state.cutterStroke = p < 0.5 ? p * 2 : (1 - p) * 2;
+        state.cutterAngle += dt * 30;
+        if (Math.random() < 0.4) spawnEmbers(502 + state.cutterStroke * 114, 84, 1);
+
+        if (p >= 1) {
+          state.cutterStroke = 0;
+          const sliceObj = state.pendingCutSlices.shift();
+          if (sliceObj) launchTransitSlice(sliceObj, 'elevator', ELEVATOR_X_SCREEN, 198);
+          state.feedPhase = 'idle';
+        }
+      }
+
+      // 天井コンベア搬送（0.30s遅れの drivetrainPressure に連動）
+      const beltVelScreen = (96 + state.drivetrainPressure * 145) * Math.max(0.15, state.pilotSpeed);
+      state.conveyorOffsetPx += (beltVelScreen / 3) * dt;
+
+      for (let i = state.transitSlips.length - 1; i >= 0; i--) {
+        const s = state.transitSlips[i];
+        if (s.phase === 'elevator') {
+          s.y -= beltVelScreen * 0.85 * dt;
+          if (s.y <= 3) { s.y = 3; s.phase = 'conveyor'; }
+          s.el.style.transform = `translate3d(${Math.round(s.x)}px, ${Math.round(s.y)}px, 0)`;
+        } else if (s.phase === 'conveyor') {
+          s.x -= beltVelScreen * dt;
+          s.el.style.transform = `translate3d(${Math.round(s.x)}px, ${Math.round(s.y)}px, 0)`;
+
+          if (s.x < FURNACE_MOUTH_SCREEN) {
+            const eatenPx = Math.floor((FURNACE_MOUTH_SCREEN - s.x) / 3) * 3;
+            if (eatenPx >= SLIP_W_SCREEN) {
+              const boost = s.kind !== 'normal' ? 0.52 : 0.32;
+              state.furnaceFlare = 1.0;
+              state.boilerHeat = Math.min(1.0, state.boilerHeat + boost);
+              spawnEmbers(46, 14, s.kind !== 'normal' ? 18 : 10);
+              spawnSteam(88, 4, 3, -12, 6);
+              s.el.remove();
+              state.transitSlips.splice(i, 1);
+              continue;
+            }
+            s.el.style.clipPath = `inset(0 0 0 ${eatenPx}px)`;
+            s.burnEl.style.opacity = '1';
+            s.burnEl.style.left = `${eatenPx}px`;
+            if (Math.random() < 0.35) spawnEmbers(108, 10, 1);
+          }
+        }
+      }
+    }
+
+    /* =========================================================================
+       6桁回転数字ドラム時計（1Hz独立）
+       ========================================================================= */
+    const WEEKDAYS_EN = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+    const lastDigits = ['', '', '', '', '', ''];
+    let lastSec = -1;
+
+    function initDrums() {
+      for (let i = 0; i < 6; i++) {
+        const strip = document.getElementById(`drum-${i}`);
+        strip.innerHTML = `<div class="drum-digit neighbor">9</div><div class="drum-digit">0</div><div class="drum-digit neighbor">1</div>`;
+      }
+    }
+
+    function setDrumDigit(idx, val, maxVal) {
+      if (lastDigits[idx] === val) return;
+      const hadPrev = lastDigits[idx] !== '';
+      lastDigits[idx] = val;
+
+      const strip = document.getElementById(`drum-${idx}`);
+      const n = Number(val);
+      const prev = (n - 1 + maxVal) % maxVal;
+      const next = (n + 1) % maxVal;
+
+      strip.style.transition = 'none';
+      strip.innerHTML = `<div class="drum-digit neighbor">${prev}</div><div class="drum-digit">${n}</div><div class="drum-digit neighbor">${next}</div>`;
+      strip.style.transform = hadPrev ? 'translateY(-60px)' : 'translateY(-30px)';
+      void strip.offsetWidth;
+      strip.style.transition = 'transform 0.32s cubic-bezier(0.22, 1.28, 0.36, 1)';
+      strip.style.transform = 'translateY(-30px)';
+    }
+
+    function updateClockDrums() {
+      const now = new Date();
+      const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
+      const pad = v => String(v).padStart(2, '0');
+      const str = pad(h) + pad(m) + pad(s);
+      const maxes = [3, 10, 6, 10, 6, 10];
+      for (let i = 0; i < 6; i++) setDrumDigit(i, str[i], maxes[i]);
+
+      if (s !== lastSec) {
+        lastSec = s;
+        state.escapeAngle += (Math.PI * 2) / 15;
+      }
+
+      document.getElementById('date-plaque').textContent =
+        `${now.getFullYear()}/${pad(now.getMonth() + 1)}/${pad(now.getDate())} (${WEEKDAYS_EN[now.getDay()]})`;
+    }
+
+    /* =========================================================================
+       音声専用入力：OBS WebSocket v5 ＆ ブラウザマイク
+       ========================================================================= */
+    const audioEngine = {
+      mode: 'none', ws: null, wsUrl: 'ws://localhost:4455', wsPassword: '', micFilter: '',
+      reconnectTimer: null, manualDisconnect: false,
+      mediaStream: null, audioCtx: null, analyser: null, timeData: null
+    };
+
+    function setWsBadge(text, cls = '') {
+      const badge = document.getElementById('ws-status-badge');
+      const detail = document.getElementById('obsws-detail-msg');
+      badge.textContent = text;
+      badge.className = 'ws-badge' + (cls ? ` ${cls}` : '');
+      if (detail) detail.textContent = text;
+    }
+
+    async function sha256Base64(str) {
+      const buf = new TextEncoder().encode(str);
+      const hash = await crypto.subtle.digest('SHA-256', buf);
+      let bin = '';
+      const bytes = new Uint8Array(hash);
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    function ampToLevel(peakMul) {
+      if (!peakMul || peakMul <= 0.0001) return 0;
+      const db = 20 * Math.log10(peakMul);
+      return Math.max(0, Math.min(1, (db + 50) / 44));
+    }
+
+    function disconnectObsWs() {
+      audioEngine.manualDisconnect = true;
+      if (audioEngine.reconnectTimer) { clearTimeout(audioEngine.reconnectTimer); audioEngine.reconnectTimer = null; }
+      if (audioEngine.ws) { try { audioEngine.ws.close(); } catch (_) {} audioEngine.ws = null; }
+      if (audioEngine.mode === 'obsws') {
+        audioEngine.mode = 'none';
+        state.voiceRaw = 0;
+        setWsBadge('音声: 未接続');
+      }
+    }
+
+    function connectObsWs(url, password = '', micFilter = '') {
+      stopBrowserMic();
+      disconnectObsWs();
+      audioEngine.manualDisconnect = false;
+      audioEngine.wsUrl = url || 'ws://localhost:4455';
+      audioEngine.wsPassword = password || '';
+      audioEngine.micFilter = (micFilter || '').trim().toLowerCase();
+      audioEngine.mode = 'obsws';
+      setWsBadge('OBS: 接続中...', 'connecting');
+
+      let ws;
+      try { ws = new WebSocket(audioEngine.wsUrl); } catch (_) { setWsBadge('OBS: URLエラー', 'error'); return; }
+      audioEngine.ws = ws;
+
+      ws.onmessage = async (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (_) { return; }
+        if (msg.op === 0 && msg.d) {
+          const idData = { rpcVersion: 1, eventSubscriptions: 65536 };
+          if (msg.d.authentication) {
+            const { challenge, salt } = msg.d.authentication;
+            const secret = await sha256Base64(audioEngine.wsPassword + salt);
+            idData.authentication = await sha256Base64(secret + challenge);
+          }
+          ws.send(JSON.stringify({ op: 1, d: idData }));
+        } else if (msg.op === 2) {
+          setWsBadge('OBS連動中', 'connected');
+        } else if (msg.op === 5 && msg.d && msg.d.eventType === 'InputVolumeMeters') {
+          const inputs = msg.d.eventData?.inputs || [];
+          let target = audioEngine.micFilter
+            ? inputs.find(i => (i.inputName || '').toLowerCase().includes(audioEngine.micFilter))
+            : inputs.find(i => /マイク|mic/i.test(i.inputName || ''));
+          let maxPeak = 0;
+          const list = target ? [target] : inputs;
+          for (const inp of list) {
+            for (const ch of (inp.inputLevelsMul || [])) maxPeak = Math.max(maxPeak, ch[0] || 0, ch[1] || 0);
+          }
+          state.voiceRaw = ampToLevel(maxPeak);
+        }
+      };
+      ws.onerror = () => setWsBadge('OBS: 接続エラー', 'error');
+      ws.onclose = () => {
+        if (!audioEngine.manualDisconnect && audioEngine.mode === 'obsws') {
+          setWsBadge('OBS: 再接続待機...', 'connecting');
+          audioEngine.reconnectTimer = setTimeout(() => {
+            connectObsWs(audioEngine.wsUrl, audioEngine.wsPassword, audioEngine.micFilter);
+          }, 3500);
+        }
+      };
+    }
+
+    function stopBrowserMic() {
+      if (audioEngine.mediaStream) { audioEngine.mediaStream.getTracks().forEach(t => t.stop()); audioEngine.mediaStream = null; }
+      if (audioEngine.audioCtx) { try { audioEngine.audioCtx.close(); } catch (_) {} audioEngine.audioCtx = null; }
+      audioEngine.analyser = null;
+      audioEngine.timeData = null;
+      const btn = document.getElementById('btn-browser-mic');
+      if (btn) btn.classList.remove('active');
+      if (audioEngine.mode === 'browser') { audioEngine.mode = 'none'; state.voiceRaw = 0; setWsBadge('音声: 未接続'); }
+    }
+
+    async function toggleBrowserMic() {
+      if (audioEngine.mode === 'browser') { stopBrowserMic(); return; }
+      disconnectObsWs();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setWsBadge('マイクAPI非対応', 'error'); return; }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const aCtx = new AudioCtx();
+        const src = aCtx.createMediaStreamSource(stream);
+        const analyser = aCtx.createAnalyser();
+        analyser.fftSize = 512;
+        src.connect(analyser);
+
+        audioEngine.mediaStream = stream;
+        audioEngine.audioCtx = aCtx;
+        audioEngine.analyser = analyser;
+        audioEngine.timeData = new Uint8Array(analyser.fftSize);
+        audioEngine.mode = 'browser';
+        document.getElementById('btn-browser-mic').classList.add('active');
+        setWsBadge('マイク連動中', 'connected');
+      } catch (_) {
+        setWsBadge('マイク権限エラー', 'error');
+      }
+    }
+
+    /* =========================================================================
+       60fps 統合アニメーションループ（時差伝播＋トグルプレスIK）
+       ========================================================================= */
+    let lastTime = performance.now();
+    let ambientSteamTimer = 0;
+
+    function sampleDelayedPressure(nowSec, delaySec) {
+      const targetT = nowSec - delaySec;
+      for (let i = pressureHistory.length - 1; i >= 0; i--) {
+        if (pressureHistory[i].t <= targetT) return pressureHistory[i].p;
+      }
+      return state.boilerPressure;
+    }
+
+    function animate(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      const nowSec = now / 1000;
+
+      // 1. ボイラー圧＆時差伝播（0.15s床下機関 / 0.30s裏層＆天井コンベア）
+      state.furnaceFlare = Math.max(0, state.furnaceFlare - dt * 1.4);
+      state.boilerHeat += (0.25 - state.boilerHeat) * Math.min(1, dt * 0.25);
+      const targetP = Math.min(0.98, 0.25 + state.boilerHeat * 0.72);
+      state.boilerPressure += (targetP - state.boilerPressure) * Math.min(1, dt * 3.0);
+
+      pressureHistory.push({ t: nowSec, p: state.boilerPressure });
+      while (pressureHistory.length > 60 && pressureHistory[0].t < nowSec - 0.5) {
+        pressureHistory.shift();
+      }
+
+      state.enginePressure = sampleDelayedPressure(nowSec, 0.15);
+      state.drivetrainPressure = sampleDelayedPressure(nowSec, 0.30);
+
+      state.engineAngle += (0.8 + state.enginePressure * 2.4) * state.pilotSpeed * dt;
+      state.drivetrainAngle += (0.8 + state.drivetrainPressure * 2.4) * state.pilotSpeed * dt;
+
+      // 2. トグルプレス挟み込み物理
+      const cDiff = state.targetClamp - state.clampPos;
+      if (Math.abs(cDiff) > 0.002 || Math.abs(state.clampVel) > 0.005) {
+        state.clampClutchEngaged = true;
+        const stiffness = state.targetClamp === 1 && state.clampPos > 0.75 ? 24 : 38;
+        state.clampVel += cDiff * stiffness * dt;
+        state.clampVel *= Math.pow(0.006, dt);
+        state.clampPos = Math.max(0, Math.min(1, state.clampPos + state.clampVel * dt));
+        state.clampCrankAngle += (cDiff >= 0 ? 1 : -1) * dt * 6.5;
+      } else if (state.clampClutchEngaged) {
+        state.clampClutchEngaged = false;
+        state.clampPos = state.targetClamp;
+        state.clampVel = 0;
+        // ロック完了時に4箇所の逃がし弁からベイヤーディザ蒸気噴出
+        spawnSteam(132, 49, 4, -9, 5);
+        spawnSteam(356, 49, -4, -9, 5);
+        spawnSteam(132, 351, 4, 8, 5);
+        spawnSteam(356, 351, -4, 8, 5);
+      }
+
+      const targetLever = state.targetClamp === 1 ? 0.65 : -0.65;
+      state.leverAngle += (targetLever - state.leverAngle) * Math.min(1, dt * 11);
+
+      // 3. コメント紙送り＆裁断＆燃焼
+      updatePaperSystem(dt);
+
+      // 4. 独立アバター音響系
+      if (state.voiceTestActive) {
+        state.voiceRaw = Math.max(0.2, Math.min(1, 0.5 + 0.45 * Math.sin(now * 0.018) * Math.cos(now * 0.007)));
+      } else if (audioEngine.mode === 'browser' && audioEngine.analyser && audioEngine.timeData) {
+        audioEngine.analyser.getByteTimeDomainData(audioEngine.timeData);
+        let sumSq = 0;
+        for (let i = 0; i < audioEngine.timeData.length; i++) {
+          const v = (audioEngine.timeData[i] - 128) / 128;
+          sumSq += v * v;
+        }
+        state.voiceRaw = ampToLevel(Math.sqrt(sumSq / audioEngine.timeData.length) * 2.2);
+      }
+      const tv = Math.max(0.02, state.voiceRaw);
+      state.voiceLevel += (tv - state.voiceLevel) * Math.min(1, dt * (tv > state.voiceLevel ? 22 : 8));
+
+      // 5. 控えめな環境ドット蒸気
+      ambientSteamTimer += dt;
+      if (ambientSteamTimer > 1.5) {
+        ambientSteamTimer = 0;
+        spawnSteam(88, 4, 3, -10, 4);
+        spawnSteam(380, 386, 3, -10, 4);
+      }
+
+      renderPixelBackground();
+      renderPixelForeground(dt);
+      requestAnimationFrame(animate);
+    }
+
+    /* =========================================================================
+       スケーリング・UIコントロール・外部API（梨Live / Antigravity向け）
+       ========================================================================= */
+    function fitStage() {
+      const vp = document.getElementById('stage-viewport');
+      const box = document.getElementById('stage-scale-box');
+      const scale = Math.min(vp.clientWidth / 1920, vp.clientHeight / 1200);
+      box.style.transform = `scale(${scale})`;
+    }
+
+    function setGameAspect(aspect, immediate = false) {
+      const is16x9 = aspect === '16:9' || aspect === '16x9';
+      state.gameAspect = is16x9 ? '16:9' : '16:10';
+      state.targetClamp = is16x9 ? 1 : 0;
+
+      if (immediate) {
+        state.clampPos = state.targetClamp;
+        state.clampVel = 0;
+        state.leverAngle = is16x9 ? 0.65 : -0.65;
+        state.clampClutchEngaged = false;
+      } else {
+        state.clampClutchEngaged = true;
+      }
+
+      const btn = document.getElementById('btn-toggle-aspect');
+      btn.classList.toggle('active', is16x9);
+      btn.textContent = is16x9 ? '16:10 切替 (G)' : '16:9 切替 (G)';
+      document.getElementById('game-ph-title').textContent = is16x9 ? 'ゲーム映写窓 (16:9)' : 'ゲーム映写窓 (16:10)';
+      document.getElementById('game-ph-sub').textContent = is16x9
+        ? '1440 x 810 px — TOGGLE PRESS LOCKED'
+        : '1440 x 900 px — PRESS [G] FOR TOGGLE CLAMP';
+    }
+
+    function triggerSteamBurst() {
+      spawnSteam(88, 4, 4, -14, 7);
+      spawnSteam(132, 49, 4, -10, 6);
+      spawnSteam(356, 49, -4, -10, 6);
+      spawnSteam(380, 386, 4, -12, 6);
+    }
+
+    /* 外部連携API（梨Live / Antigravityスクリプト向け） */
+    window.NashiAutomaton = {
+      addComment(data = {}) {
+        enqueueComment({
+          user: data.user || '匿名',
+          body: data.body || '',
+          level: data.level,
+          badge: data.badge || '',
+          nameColor: data.nameColor || '',
+          frame: data.frame || 'default',
+          bubble: data.bubble || 'parchment',
+          kind: data.kind || 'normal'
+        });
+      },
+      pushComment(data = {}) { window.NashiAutomaton.addComment(data); },
+      setGameAspect(aspect, immediate = false) { setGameAspect(aspect, immediate); },
+      setVoiceLevel(level0to1) {
+        state.voiceRaw = Math.max(0, Math.min(1, Number(level0to1) || 0));
+      },
+      triggerSteam() { triggerSteamBurst(); },
+      connectObsWs(url, password = '', micName = '') {
+        connectObsWs(url, password, micName);
+      },
+      getState() {
+        return {
+          gameAspect: state.gameAspect,
+          boilerPressure: Number(state.boilerPressure.toFixed(2)),
+          voiceLevel: Number(state.voiceLevel.toFixed(2)),
+          queueLength: state.paperQueue.length
+        };
+      }
+    };
+
+    window.addEventListener('message', (ev) => {
+      const d = ev.data;
+      if (!d || typeof d !== 'object') return;
+      const p = d.payload;
+      if (d.type === 'nashi:comment' && p) window.NashiAutomaton.addComment(p);
+      else if (d.type === 'nashi:aspect') window.NashiAutomaton.setGameAspect(p?.aspect || p, Boolean(p?.immediate));
+      else if (d.type === 'nashi:voice') window.NashiAutomaton.setVoiceLevel(p);
+      else if (d.type === 'nashi:steam') window.NashiAutomaton.triggerSteam();
+    });
+
+    function initControls() {
+      document.getElementById('btn-send-normal').addEventListener('click', () => {
+        enqueueComment(SAMPLE_COMMENTS[sampleIdx++ % SAMPLE_COMMENTS.length]);
+      });
+      document.getElementById('btn-send-long').addEventListener('click', () => {
+        enqueueComment(LONG_SAMPLE_COMMENTS[longIdx++ % LONG_SAMPLE_COMMENTS.length]);
+      });
+      document.getElementById('btn-send-burst').addEventListener('click', () => {
+        for (let i = 0; i < 3; i++) enqueueComment(SAMPLE_COMMENTS[sampleIdx++ % SAMPLE_COMMENTS.length]);
+      });
+      document.getElementById('btn-send-levelup').addEventListener('click', () => {
+        const isRec = Math.random() < 0.35;
+        enqueueComment(isRec
+          ? { user: '梨マスター', level: 25, badge: '👑', kind: 'record', body: '自己ベスト新記録を達成しました！' }
+          : { user: '桜もち', level: 10, badge: '🍐', kind: 'levelup', body: 'レベル10にアップしました！' }
+        );
+      });
+
+      document.getElementById('btn-toggle-aspect').addEventListener('click', () => {
+        setGameAspect(state.gameAspect === '16:10' ? '16:9' : '16:10', false);
+      });
+
+      const voiceBtn = document.getElementById('btn-voice-test');
+      voiceBtn.addEventListener('click', () => {
+        state.voiceTestActive = !state.voiceTestActive;
+        voiceBtn.classList.toggle('active', state.voiceTestActive);
+        if (!state.voiceTestActive && audioEngine.mode === 'none') state.voiceRaw = 0;
+      });
+
+      document.getElementById('btn-browser-mic').addEventListener('click', toggleBrowserMic);
+
+      const pop = document.getElementById('obsws-popover');
+      document.getElementById('btn-obsws-config').addEventListener('click', () => pop.classList.toggle('open'));
+      document.getElementById('btn-obsws-close').addEventListener('click', () => pop.classList.remove('open'));
+      document.getElementById('btn-obsws-connect').addEventListener('click', () => {
+        connectObsWs(
+          document.getElementById('inp-obsws-url').value.trim(),
+          document.getElementById('inp-obsws-pw').value,
+          document.getElementById('inp-obsws-mic').value
+        );
+      });
+      document.getElementById('btn-obsws-disconnect').addEventListener('click', disconnectObsWs);
+
+      const cutoutBtn = document.getElementById('btn-mode-cutout');
+      cutoutBtn.addEventListener('click', () => {
+        const isCutout = document.body.classList.toggle('mode-cutout');
+        cutoutBtn.classList.toggle('active', isCutout);
+      });
+
+      const toggleControls = () => {
+        document.body.classList.toggle('controls-hidden');
+        pop.classList.remove('open');
+        setTimeout(fitStage, 10);
+      };
+      document.getElementById('btn-hide-controls').addEventListener('click', toggleControls);
+      document.getElementById('restore-controls-btn').addEventListener('click', toggleControls);
+
+      window.addEventListener('keydown', e => {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        if (e.key === 'h' || e.key === 'H') toggleControls();
+        if (e.key === 'g' || e.key === 'G') {
+          setGameAspect(state.gameAspect === '16:10' ? '16:9' : '16:10', false);
+        }
+      });
+    }
+
+    function applyQueryParams() {
+      const p = new URLSearchParams(window.location.search);
+      const isObs = p.get('obs') === '1';
+      if (p.get('game') === '16x9') setGameAspect('16:9', true);
+      if (p.get('game') === '16x10') setGameAspect('16:10', true);
+      if (p.get('labels') === '0') document.body.classList.add('labels-hidden');
+      if (isObs) {
+        document.body.classList.add('obs-transparent', 'controls-hidden', 'mode-cutout');
+      }
+      const obsws = p.get('obsws');
+      if (obsws) {
+        const pw = p.get('obspw') || '';
+        const mic = p.get('mic') || '';
+        document.getElementById('inp-obsws-url').value = obsws;
+        document.getElementById('inp-obsws-pw').value = pw;
+        document.getElementById('inp-obsws-mic').value = mic;
+        connectObsWs(obsws, pw, mic);
+      }
+      return isObs;
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initDrums();
+      initControls();
+      fitStage();
+
+      const isObs = applyQueryParams();
+      initPaperStrip(!isObs);
+
+      // 起動直後に天井コンベアを1:1紙片が流れて燃える様子をすぐ確認できるようにする
+      if (!isObs) {
+        const demoCard = createPaperSlipElement({
+          user: '梨マスター', level: 24, badge: '🍐', nameColor: '#2e6e3e',
+          frame: 'starlight', bubble: 'moss', body: 'Create風12色ボイラー炉へ1:1搬送中…！'
+        });
+        const slices = sliceCardIntoTransitSlips(demoCard);
+        if (slices[0]) launchTransitSlice(slices[0], 'conveyor', 840, 3);
+      }
+
+      updateClockDrums();
+      setInterval(updateClockDrums, 200);
+      requestAnimationFrame(animate);
+    });
+
+    window.addEventListener('resize', fitStage);
+  </script>
+  <script type="module" src="/src/features/live/overlay/steampunkOverlayBridge.ts"></script>
+</body>
+</html>
