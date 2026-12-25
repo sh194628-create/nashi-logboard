@@ -204,6 +204,10 @@ async function startSteampunkOverlayBridge(): Promise<void> {
   // 単体起動（デモ・見た目確認時）は一切介入せずそのまま動作させる
   if (!isObs || !rawToken) return;
 
+  // OBSブラウザソースでルート要素の背景が確実に透過されるよう保証
+  document.documentElement.classList.add('obs-transparent');
+  document.documentElement.style.backgroundColor = 'transparent';
+
   const api = await waitForAutomatonApi();
   if (!api) return;
 

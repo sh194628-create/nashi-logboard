@@ -50,8 +50,11 @@
       font-smooth: never;
     }
 
+    html.obs-transparent,
+    html:has(body.obs-transparent),
     body.obs-transparent {
-      background-color: transparent !important;
+      background: transparent !important;
+      background-color: rgba(0, 0, 0, 0) !important;
     }
 
     /* =========================================================================
@@ -116,6 +119,10 @@
 
     body.mode-cutout:not(.obs-transparent) #checker-bg {
       opacity: 1;
+    }
+
+    body.obs-transparent #checker-bg {
+      display: none !important;
     }
 
     /* プレビュー時のみの仮ゲーム画面＆仮アバター（厳密1440x900 / 16:10基準） */
@@ -2524,6 +2531,7 @@
       if (p.get('game') === '16x10') setGameAspect('16:10', true);
       if (p.get('labels') === '0') document.body.classList.add('labels-hidden');
       if (isObs) {
+        document.documentElement.classList.add('obs-transparent');
         document.body.classList.add('obs-transparent', 'controls-hidden', 'mode-cutout');
       }
       const obsws = p.get('obsws');
