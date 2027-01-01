@@ -459,9 +459,13 @@ export function subscribeSpectatorRoom(
   const topic = sessionToken
     ? `arcade-watch-${targetUserId}-${sessionToken}`
     : `arcade-watch-${targetUserId}`;
+  const fallbackKey =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   const channel: RealtimeChannel = supabase.channel(topic, {
     config: {
-      presence: { key: `spectator:${myUserId || crypto.randomUUID()}` },
+      presence: { key: `spectator:${myUserId || fallbackKey}` },
     },
   });
 

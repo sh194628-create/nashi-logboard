@@ -7,9 +7,12 @@ export default {
     extend: {
       fontFamily: {
         sans: [
+          '-apple-system',
+          'BlinkMacSystemFont',
+          '"Hiragino Sans"',
+          '"Hiragino Kaku Gothic ProN"',
           '"Noto Sans JP Variable"',
           '"Noto Sans JP"',
-          '"Hiragino Kaku Gothic ProN"',
           '"Yu Gothic"',
           '"Apple Color Emoji"',
           '"Segoe UI Emoji"',

@@ -23,7 +23,7 @@ export function createFooterBar(callbacks: {
 }): FooterBarController {
   const footerEl = el('footer', {
     className:
-      'shrink-0 sticky bottom-0 z-30 bg-beige-50/95 backdrop-blur border-t-2 border-beige-300 px-3 py-2.5 shadow-soft',
+      'shrink-0 sticky bottom-0 z-30 bg-beige-50 sm:bg-beige-50/95 sm:backdrop-blur border-t-2 border-beige-300 px-3 py-2.5 shadow-soft',
   });
 
   let currentMode: 'normal' | 'draft' | null = null;

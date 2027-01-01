@@ -4,18 +4,17 @@
 
 let fontReadyPromise: Promise<void> | null = null;
 
-export function ensureBoardFontReady(timeoutMs = 3500): Promise<void> {
+export function ensureBoardFontReady(timeoutMs = 1800): Promise<void> {
   if (fontReadyPromise) return fontReadyPromise;
 
   fontReadyPromise = (async () => {
     if (typeof document === 'undefined' || !('fonts' in document)) return;
     try {
+      // document.fonts.ready は全124サブセット待機でiOS Safariで遅延/負荷増の原因になるため、
+      // ボード描画に必須の基本ウェイト(700)のみを短タイムアウトで先読みする
       const loadTasks = Promise.all([
         document.fonts.load('700 24px "Noto Sans JP Variable"', '梨LogBoardあいうえお123ABC'),
-        document.fonts.load('700 32px "Noto Sans JP Variable"', '梨LogBoardあいうえお123ABC'),
-        document.fonts.load('700 42px "Noto Sans JP Variable"', '梨LogBoardあいうえお123ABC'),
         document.fonts.load('700 18px "Noto Sans JP Variable"', '14:46キャプション'),
-        document.fonts.ready,
       ]);
 
       await Promise.race([

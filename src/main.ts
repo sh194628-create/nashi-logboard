@@ -10,7 +10,12 @@ import {
   type NashiAppId,
 } from './config/apps';
 import { isEnvConfigured } from './config/env';
-import { getSupabaseClient, signOut } from './api/supabaseClient';
+import {
+  clearStoredAuthSession,
+  getSessionWithTimeout,
+  getSupabaseClient,
+  signOut,
+} from './api/supabaseClient';
 import {
   ApiError,
   createPost,
@@ -817,7 +822,7 @@ function ensureAuthenticatedShell(): void {
   });
 
   const shell = el('div', {
-    className: 'min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col bg-beige-100',
+    className: 'min-h-screen min-h-dvh lg:h-dvh lg:overflow-hidden flex flex-col bg-beige-100',
     children: [
       headerSlot,
       el('div', {
@@ -1121,7 +1126,20 @@ function renderApp(): void {
   });
 }
 
+function safeReplaceHistory(url: string): void {
+  try {
+    window.history.replaceState({}, '', url);
+  } catch {
+    // iOS WKWebView / 制限環境では履歴書き換え例外を安全に無視
+  }
+}
+
 subscribe(renderApp);
+
+// 起動直後に初期状態（読み込みカード）を即時描画し、例外発生時でも真っ白画面を防ぐ
+if (!IS_OBS_OVERLAY_BOOT) {
+  renderApp();
+}
 
 // ブラウザの戻る・進むボタンでシステム間を自然に移動
 window.addEventListener('popstate', () => {
@@ -1131,6 +1149,40 @@ window.addEventListener('popstate', () => {
     void navigateToApp(target, 'replace');
   }
 });
+
+// iOS Safari の BFCache（戻る・Discord認証キャンセル復帰等）から復元された際の操作不能・ボタン固着を解消
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted || IS_OBS_OVERLAY_BOOT) return;
+  const st = getState();
+  if (st.auth.status === 'unauthenticated' || st.auth.status === 'forbidden') {
+    renderApp();
+    return;
+  }
+  if (st.auth.status === 'authenticated' && activeApp === 'logboard' && st.me) {
+    const elapsedSec = (Date.now() - st.signedUrlFetchedAt) / 1000;
+    if (elapsedSec > Math.max(60, st.signedUrlTtlSeconds - 60)) {
+      void handleExpiredMediaUrls();
+    } else {
+      void syncBoardSilently();
+    }
+  }
+});
+
+// 起動ローディング中に予期せぬ例外が起きた場合でも永久フリーズせずログイン画面へ復帰させる安全網
+const recoverFromStartupFailure = (ev?: ErrorEvent | PromiseRejectionEvent) => {
+  if (IS_OBS_OVERLAY_BOOT) return;
+  if (ev && 'message' in ev && typeof ev.message === 'string' && ev.message.includes('ResizeObserver')) {
+    return;
+  }
+  if (getState().auth.status === 'loading') {
+    resetAppState({
+      status: 'unauthenticated',
+      notice: 'ページの読み込み中にエラーが発生しました。もう一度ログインをお試しください。',
+    });
+  }
+};
+window.addEventListener('error', recoverFromStartupFailure);
+window.addEventListener('unhandledrejection', recoverFromStartupFailure);
 
 async function bootstrap(): Promise<void> {
   startAppUpdateWatcher({ isObsOverlay: IS_OBS_OVERLAY_BOOT });
@@ -1159,7 +1211,7 @@ async function bootstrap(): Promise<void> {
     hashParams.get('error');
 
   if (oauthError) {
-    window.history.replaceState({}, '', window.location.pathname);
+    safeReplaceHistory(window.location.pathname);
     resetAppState({
       status: 'unauthenticated',
       notice: `Discord認証エラー: ${oauthError}`,
@@ -1187,7 +1239,7 @@ async function bootstrap(): Promise<void> {
       // URLの ?app= 指定（またはOAuth前に退避した指定）を最優先し、無ければ端末の初期表示ページ設定を参照
       const targetApp = resolveTargetAppFromUrlOrDefault();
       if (window.location.search || window.location.hash) {
-        window.history.replaceState({}, '', window.location.pathname);
+        safeReplaceHistory(window.location.pathname);
       }
       await authenticateAndEnterInitialApp(targetApp, providerToken);
       if (getState().auth.status === 'authenticated') {
@@ -1209,17 +1261,23 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  const { data } = await supabase.auth.getSession();
-  if (data.session) {
-    await startWithSession(data.session.provider_token);
+  const initialSessionRes = await getSessionWithTimeout(10_000);
+  if (initialSessionRes.timedOut) {
+    clearStoredAuthSession();
+    resetAppState({
+      status: 'unauthenticated',
+      notice: 'セッション確認がタイムアウトしました。もう一度 Discord でログインしてください。',
+    });
+  } else if (initialSessionRes.session) {
+    await startWithSession(initialSessionRes.session.provider_token);
   } else if (!hasOAuthCallbackParams) {
     resetAppState({ status: 'unauthenticated' });
   } else {
     window.setTimeout(async () => {
       if (booted || bootInFlight) return;
-      const retry = await supabase.auth.getSession();
-      if (retry.data.session) {
-        await startWithSession(retry.data.session.provider_token);
+      const retry = await getSessionWithTimeout(6_000);
+      if (retry.session) {
+        await startWithSession(retry.session.provider_token);
       } else if (getState().auth.status === 'loading') {
         resetAppState({
           status: 'unauthenticated',
@@ -1243,4 +1301,6 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-void bootstrap();
+void bootstrap().catch(() => {
+  recoverFromStartupFailure();
+});

@@ -3,7 +3,7 @@
 
 import { ENV } from '../config/env';
 import { ApiError } from './edgeApi';
-import { getSupabaseClient } from './supabaseClient';
+import { getSessionWithTimeout } from './supabaseClient';
 import type { EquippedCosmetics } from '../config/rewards';
 import type {
   ArcadeDashboardPayload,
@@ -13,9 +13,11 @@ import type {
 } from '../types/models';
 
 async function getAccessToken(): Promise<string> {
-  const supabase = getSupabaseClient();
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+  const { session, timedOut } = await getSessionWithTimeout(10_000);
+  if (timedOut) {
+    throw new ApiError(408, 'SESSION_TIMEOUT');
+  }
+  const token = session?.access_token;
   if (!token) {
     throw new ApiError(401, 'NO_SESSION');
   }
@@ -38,11 +40,24 @@ async function requestEdgeJson<T>(
     bodyStr = JSON.stringify(options.body);
   }
 
-  const res = await fetch(`${ENV.supabaseUrl}/functions/v1/${pathAndQuery}`, {
-    method: options.method,
-    headers,
-    body: bodyStr,
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 20_000);
+  let res: Response;
+  try {
+    res = await fetch(`${ENV.supabaseUrl}/functions/v1/${pathAndQuery}`, {
+      method: options.method,
+      headers,
+      body: bodyStr,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(408, 'REQUEST_TIMEOUT');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 
   const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {

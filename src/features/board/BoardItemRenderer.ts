@@ -100,6 +100,7 @@ function buildImageNode(
   decoId: string,
   onImageError?: () => void,
   badgeOpts?: CardModeBadgeOptions,
+  deferImageSrc = false,
 ): HTMLElement {
   const spec = GAME_CONFIG.sizeSpecs.media[sizeTier] ?? GAME_CONFIG.sizeSpecs.media.md;
   const frame =
@@ -135,15 +136,18 @@ function buildImageNode(
   const photoBox = el('div', { className: 'relative w-full' });
 
   if (imageUrl) {
-    const img = el('img', {
-      attrs: {
-        src: imageUrl,
-        alt: caption ? `投稿画像: ${caption}` : '投稿画像',
-        draggable: 'false',
-        loading: 'lazy',
-        decoding: 'async',
-      },
-    });
+    const attrs: Record<string, string> = {
+      alt: caption ? `投稿画像: ${caption}` : '投稿画像',
+      draggable: 'false',
+      decoding: 'async',
+    };
+    if (deferImageSrc) {
+      attrs['data-pending-src'] = imageUrl;
+    } else {
+      attrs.src = imageUrl;
+      attrs.loading = 'lazy';
+    }
+    const img = el('img', { attrs });
     if (onImageError) {
       img.addEventListener('error', onImageError, { once: true });
     }
@@ -188,6 +192,7 @@ function buildDrawNode(
   sizeTier: 'sm' | 'md' | 'lg',
   paperBg: boolean,
   onImageError?: () => void,
+  deferImageSrc = false,
 ): HTMLElement {
   const spec = GAME_CONFIG.sizeSpecs.media[sizeTier] ?? GAME_CONFIG.sizeSpecs.media.md;
   const wrapper = el('div', {
@@ -196,15 +201,18 @@ function buildDrawNode(
   wrapper.style.width = `${spec.width}px`;
 
   if (imageUrl) {
-    const img = el('img', {
-      attrs: {
-        src: imageUrl,
-        alt: '手書き投稿',
-        draggable: 'false',
-        loading: 'lazy',
-        decoding: 'async',
-      },
-    });
+    const attrs: Record<string, string> = {
+      alt: '手書き投稿',
+      draggable: 'false',
+      decoding: 'async',
+    };
+    if (deferImageSrc) {
+      attrs['data-pending-src'] = imageUrl;
+    } else {
+      attrs.src = imageUrl;
+      attrs.loading = 'lazy';
+    }
+    const img = el('img', { attrs });
     if (onImageError) {
       img.addEventListener('error', onImageError, { once: true });
     }
@@ -245,6 +253,7 @@ export function renderCommittedPostElement(
   isNewlyStamped: boolean,
   onSelect: (post: BoardPost) => void,
   onImageError: (post: BoardPost) => void,
+  deferImageSrc = false,
 ): HTMLElement {
   const item = el('div', {
     className: `board-item board-item-fixed${isInspected ? ' is-inspected' : ''}${isNewlyStamped ? ' animate-stamp' : ''}`,
@@ -281,12 +290,19 @@ export function renderCommittedPostElement(
         post.deco_id,
         () => onImageError(post),
         badgeOpts,
+        deferImageSrc,
       ),
     );
   } else {
     const paperBg = post.deco_id === 'paper' || Boolean(post.meta?.paperBg);
     item.appendChild(
-      buildDrawNode(post.signed_image_url, post.size_tier, paperBg, () => onImageError(post)),
+      buildDrawNode(
+        post.signed_image_url,
+        post.size_tier,
+        paperBg,
+        () => onImageError(post),
+        deferImageSrc,
+      ),
     );
   }
 

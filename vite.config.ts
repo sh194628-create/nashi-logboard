@@ -54,7 +54,7 @@ export default defineConfig(({ mode }) => {
       outDir: 'dist',
       assetsInlineLimit: 0, // ロゴ画像等のインライン化・加工を防止
       sourcemap: false,
-      target: 'es2022',
+      target: ['es2020', 'safari15'],
       rollupOptions: {
         input: {
           main: path.resolve(__dirname, 'index.html'),

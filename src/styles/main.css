@@ -48,6 +48,13 @@ html.dark {
     color: rgb(var(--c-beige-900));
     transition: background-color 180ms ease, color 180ms ease;
   }
+
+  /* iOS WebKit のフォーム要素(<select>等)へのバリアブル日本語フォント適用によるクラッシュを防止 */
+  select,
+  input,
+  textarea {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+  }
 }
 
 /* ダークモード時のフォーム・白背景カードの自然な馴染ませ（ボード上の写真枠や手書きキャンバスは維持） */
@@ -176,8 +183,7 @@ html.dark .board-wrapper {
   height: 1200px;
   box-sizing: border-box;
   transform-origin: top left;
-  contain: layout paint style;
-  will-change: transform;
+  contain: layout style;
   font-family: "Noto Sans JP Variable", "Noto Sans JP", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -500,6 +506,13 @@ html.dark .lightbox-draw-stage img {
   filter:
     drop-shadow(0 0 1.8px rgba(251, 247, 238, 0.95))
     drop-shadow(0 0 5px rgba(251, 247, 238, 0.55));
+}
+
+/* モバイル/iOS WebKitではオフスクリーンGPUフィルターメモリ消費を抑えるため単一ドロップシャドウに軽量化 */
+@media (max-width: 899px), (hover: none) {
+  html.dark .draw-card:not(.draw-paper) img {
+    filter: drop-shadow(0 0 2px rgba(251, 247, 238, 0.92));
+  }
 }
 
 .lightbox-draw-stage {

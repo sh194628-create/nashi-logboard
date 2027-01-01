@@ -179,7 +179,7 @@ export function renderLoginGate(auth: AuthScreenState, onThemeChange?: () => voi
   }
 
   return el('main', {
-    className: 'min-h-dvh w-full flex items-center justify-center p-4 bg-beige-100',
+    className: 'min-h-screen min-h-dvh w-full flex items-center justify-center p-4 bg-beige-100',
     children: [themeBtn, card],
   });
 }

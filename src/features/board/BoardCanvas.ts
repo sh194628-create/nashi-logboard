@@ -30,8 +30,9 @@ export function createBoardCanvas(callbacks: {
 
   const wrapperEl = el('div', { className: 'board-wrapper' });
   // 閲覧時ズーム・パン用ビューポート（仮配置時は自動で scale(1) translate(0,0) に固定）
+  // iOS WebKit の巨大GPUレイヤー先行確保を防ぐため will-change はズーム中のみ動的付与する
   const viewportEl = el('div', {
-    className: 'absolute inset-0 origin-top-left will-change-transform',
+    className: 'absolute inset-0 origin-top-left',
   });
   const canvasEl = el('div', { className: 'board-canvas' });
   const committedLayer = el('div', { className: 'board-layer' });
@@ -112,6 +113,62 @@ export function createBoardCanvas(callbacks: {
   let prevDraftSignature = '';
   let activeReplyParentCoords: { x: number; y: number } | null = null;
 
+  // iOS Safari 等で大量の画像・GIFが一斉デコードされメモリ上限クラッシュするのを防ぐ
+  // 新しい投稿（z_index 大）から優先して同時読み込み本数を制御するキュー
+  let destroyed = false;
+  const pendingImageMap = new Map<
+    string,
+    { postId: string; img: HTMLImageElement; url: string; zIndex: number }
+  >();
+  let activeImageLoads = 0;
+
+  const pumpImageQueue = () => {
+    if (destroyed) return;
+    const maxConcurrent = window.innerWidth < 900 ? 4 : 10;
+    if (activeImageLoads >= maxConcurrent || pendingImageMap.size === 0) return;
+
+    const sorted = Array.from(pendingImageMap.values()).sort((a, b) => b.zIndex - a.zIndex);
+    for (const item of sorted) {
+      if (activeImageLoads >= maxConcurrent) break;
+      pendingImageMap.delete(item.postId);
+      if (!item.img.isConnected) continue;
+
+      activeImageLoads++;
+      let settled = false;
+      let timerId: number | null = null;
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+          timerId = null;
+        }
+        activeImageLoads = Math.max(0, activeImageLoads - 1);
+        if (!destroyed) {
+          pumpImageQueue();
+        }
+      };
+
+      item.img.addEventListener('load', finish, { once: true });
+      item.img.addEventListener('error', finish, { once: true });
+      timerId = window.setTimeout(finish, 6000);
+      delete item.img.dataset.pendingSrc;
+      item.img.src = item.url;
+      if (item.img.complete) {
+        finish();
+      }
+    }
+  };
+
+  const enqueueImageIfPending = (postId: string, node: HTMLElement, zIndex: number) => {
+    const img = node.querySelector<HTMLImageElement>('img[data-pending-src]');
+    const url = img?.dataset.pendingSrc;
+    if (img && url) {
+      pendingImageMap.set(postId, { postId, img, url, zIndex });
+    }
+  };
+
   const syncReplyGuideLine = () => {
     if (!currentDraftState || !activeReplyParentCoords) {
       guideSvgEl.classList.add('hidden');
@@ -137,6 +194,7 @@ export function createBoardCanvas(callbacks: {
     }
 
     viewportEl.style.transform = `translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom})`;
+    viewportEl.style.willChange = viewZoom > 1 ? 'transform' : '';
     wrapperEl.style.cursor = !currentDraftState && viewZoom > 1 ? 'grab' : '';
 
     const zoomed = viewZoom > 1;
@@ -313,28 +371,33 @@ export function createBoardCanvas(callbacks: {
   });
 
   // 1200x1200 固定座標系の均一スケーリング（PC/スマホ100%見た目一致）
+  let lastSyncedWidth = -1;
+  let lastSyncedDesktop: boolean | null = null;
   const syncScale = () => {
     const isDesktop = window.innerWidth >= 900;
     if (isDesktop) {
       const rect = stageEl.getBoundingClientRect();
       const side = Math.max(240, Math.floor(Math.min(rect.width - 12, rect.height - 12)));
-      wrapperEl.style.width = `${side}px`;
-      wrapperEl.style.height = `${side}px`;
-    } else {
+      const sidePx = `${side}px`;
+      if (wrapperEl.style.width !== sidePx) wrapperEl.style.width = sidePx;
+      if (wrapperEl.style.height !== sidePx) wrapperEl.style.height = sidePx;
+    } else if (lastSyncedDesktop !== false) {
       wrapperEl.style.width = '100%';
       wrapperEl.style.height = '';
     }
+    lastSyncedDesktop = isDesktop;
     const wrapperWidth = wrapperEl.clientWidth;
-    if (wrapperWidth > 0) {
+    if (wrapperWidth > 0 && wrapperWidth !== lastSyncedWidth) {
+      lastSyncedWidth = wrapperWidth;
       currentScale = wrapperWidth / GAME_CONFIG.limits.canvasSize;
       canvasEl.style.transform = `scale(${currentScale})`;
       clampAndApplyViewport();
     }
   };
 
-  const ro = new ResizeObserver(() => syncScale());
-  ro.observe(stageEl);
-  ro.observe(wrapperEl);
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => syncScale()) : null;
+  ro?.observe(stageEl);
+  ro?.observe(wrapperEl);
   window.addEventListener('resize', syncScale);
   requestAnimationFrame(syncScale);
   void ensureBoardFontReady().then(() => {
@@ -398,6 +461,7 @@ export function createBoardCanvas(callbacks: {
 
     for (const [id, entry] of nodeMap.entries()) {
       if (!incomingIds.has(id)) {
+        pendingImageMap.delete(id);
         entry.el.remove();
         nodeMap.delete(id);
       }
@@ -425,10 +489,12 @@ export function createBoardCanvas(callbacks: {
             const latest = nodeMap.get(post.id)?.post ?? post;
             callbacks.onImageError(latest);
           },
+          true,
         );
         node.classList.toggle('is-reply-target', isReplyTarget);
         committedLayer.appendChild(node);
         nodeMap.set(post.id, { el: node, post });
+        enqueueImageIfPending(post.id, node, post.z_index);
       } else {
         if (
           post.signed_image_url &&
@@ -436,7 +502,13 @@ export function createBoardCanvas(callbacks: {
         ) {
           const img = existing.el.querySelector('img');
           if (img) {
-            img.src = post.signed_image_url;
+            img.dataset.pendingSrc = post.signed_image_url;
+            pendingImageMap.set(post.id, {
+              postId: post.id,
+              img,
+              url: post.signed_image_url,
+              zIndex: post.z_index,
+            });
           } else {
             const replacement = renderCommittedPostElement(
               post,
@@ -444,9 +516,11 @@ export function createBoardCanvas(callbacks: {
               false,
               () => callbacks.onSelectPost(nodeMap.get(post.id)?.post ?? post),
               () => callbacks.onImageError(nodeMap.get(post.id)?.post ?? post),
+              true,
             );
             existing.el.replaceWith(replacement);
             existing.el = replacement;
+            enqueueImageIfPending(post.id, replacement, post.z_index);
           }
         }
         existing.post = post;
@@ -454,6 +528,8 @@ export function createBoardCanvas(callbacks: {
         existing.el.classList.toggle('is-reply-target', isReplyTarget);
       }
     }
+
+    pumpImageQueue();
 
     // 仮配置モード突入時は自動で 100% 固定状態にリセット＆ズームUIを隠す
     currentDraftState = draft;
@@ -500,8 +576,10 @@ export function createBoardCanvas(callbacks: {
     stageEl,
     update,
     destroy: () => {
+      destroyed = true;
+      pendingImageMap.clear();
       nodeMap.clear();
-      ro.disconnect();
+      ro?.disconnect();
       window.removeEventListener('resize', syncScale);
       wrapperEl.removeEventListener('wheel', onWheel);
       wrapperEl.removeEventListener('gesturestart', blockGesture);
