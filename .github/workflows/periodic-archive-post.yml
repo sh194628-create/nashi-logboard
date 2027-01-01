@@ -23,7 +23,7 @@ jobs:
   archive-and-post:
     runs-on: ubuntu-latest
     steps:
-      - name: Check if today's scheduled snapshot already exists
+      - name: Check if today's scheduled snapshot is needed
         id: precheck
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -39,22 +39,50 @@ jobs:
               }
               const baseUrl = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
               const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+              const headers = { apikey: key, Authorization: `Bearer ${key}` };
               const jstDate = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-              const url = `${baseUrl}/rest/v1/archives?select=id&snapshot_date_jst=eq.${jstDate}&limit=1`;
-              const res = await fetch(url, {
-                headers: { apikey: key, Authorization: `Bearer ${key}` }
-              });
-              if (!res.ok) {
-                fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
-                return;
+
+              const [todayArchRes, latestArchRes, latestPostRes] = await Promise.all([
+                fetch(`${baseUrl}/rest/v1/archives?select=id&snapshot_date_jst=eq.${jstDate}&limit=1`, { headers }),
+                fetch(`${baseUrl}/rest/v1/archives?select=id,snapshot_date_jst,created_at&order=created_at.desc&limit=1`, { headers }),
+                fetch(`${baseUrl}/rest/v1/posts?select=id,created_at&order=created_at.desc&limit=1`, { headers }),
+              ]);
+
+              if (todayArchRes.ok) {
+                const todayRows = await todayArchRes.json();
+                if (Array.isArray(todayRows) && todayRows.length > 0) {
+                  console.log(`[precheck] 本日 (${jstDate}) のアーカイブは作成済みのため予備実行をスキップします`);
+                  fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=true\n");
+                  return;
+                }
               }
-              const rows = await res.json();
-              if (Array.isArray(rows) && rows.length > 0) {
-                console.log(`[precheck] 本日 (${jstDate}) のアーカイブは作成済みのため予備実行をスキップします`);
-                fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=true\n");
-              } else {
-                fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
+
+              if (latestArchRes.ok && latestPostRes.ok) {
+                const archRows = await latestArchRes.json();
+                const postRows = await latestPostRes.json();
+                const latestPost = Array.isArray(postRows) ? postRows[0] : null;
+                const latestArch = Array.isArray(archRows) ? archRows[0] : null;
+
+                if (!latestPost) {
+                  console.log("[precheck] ボードに投稿が0件のため定期投稿をスキップします");
+                  fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=true\n");
+                  return;
+                }
+                if (
+                  latestArch &&
+                  latestArch.created_at &&
+                  latestPost.created_at &&
+                  new Date(latestPost.created_at).getTime() <= new Date(latestArch.created_at).getTime()
+                ) {
+                  console.log(
+                    `[precheck] 前回の定期投稿 (${latestArch.snapshot_date_jst}) 以降に新しい投稿がないためスキップします`,
+                  );
+                  fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=true\n");
+                  return;
+                }
               }
+
+              fs.appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
             })().catch(() => {
               require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT, "skip=false\n");
             });

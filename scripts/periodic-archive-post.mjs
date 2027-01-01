@@ -787,14 +787,45 @@ async function main() {
   const jstDate = getJstDateString();
 
   if (process.env.GITHUB_EVENT_NAME === 'schedule') {
-    const { data: existingToday, error: existErr } = await supabase
-      .from('archives')
-      .select('id')
-      .eq('snapshot_date_jst', jstDate)
-      .limit(1);
+    const [{ data: existingToday, error: existErr }, { data: latestArch }, { data: latestPost }] =
+      await Promise.all([
+        supabase
+          .from('archives')
+          .select('id')
+          .eq('snapshot_date_jst', jstDate)
+          .limit(1),
+        supabase
+          .from('archives')
+          .select('id, snapshot_date_jst, created_at')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from('posts')
+          .select('id, created_at')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
     if (!existErr && existingToday && existingToday.length > 0) {
       console.log(`本日 (${jstDate}) の定期スナップショットはすでに保存・投稿済みのためスキップします。`);
+      return;
+    }
+
+    if (!latestPost) {
+      console.log('ボードに投稿がないため本日の定期投稿をスキップします。');
+      return;
+    }
+
+    if (
+      latestArch?.created_at &&
+      latestPost.created_at &&
+      new Date(latestPost.created_at).getTime() <= new Date(latestArch.created_at).getTime()
+    ) {
+      console.log(
+        `前回の定期投稿 (${latestArch.snapshot_date_jst}) 以降に新しい投稿がないためスキップします。`,
+      );
       return;
     }
   }
