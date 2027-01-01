@@ -1,6 +1,7 @@
 import { GAME_CONFIG, type PenDeco, type SizeTier } from '../../config/gameConfig';
 import type { DraftPost } from '../../types/models';
 import { el } from '../../utils/dom';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 
 interface Stroke {
   penId: string;
@@ -15,9 +16,11 @@ export function openDrawPostModal(
   userLevel: number,
   onStartDraft: (draft: DraftPost) => void,
 ): void {
-  const overlay = el('div', {
-    className:
-      'no-callout fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
+  const titleId = nextUiId('draw-modal-title');
+  const dlg = createNativeDialog({
+    className: 'no-callout max-w-md',
+    closedby: 'any',
+    labelledBy: titleId,
   });
 
   let selectedPen: PenDeco = GAME_CONFIG.decorations.pen[0];
@@ -31,13 +34,14 @@ export function openDrawPostModal(
   const canvas = document.createElement('canvas');
   canvas.width = CANVAS_PX;
   canvas.height = CANVAS_PX;
+  canvas.setAttribute('aria-label', '手書きお絵かきキャンバス');
   canvas.className =
     'w-full max-w-[320px] aspect-square mx-auto rounded-2xl border-2 border-beige-300 bg-white touch-none cursor-crosshair shadow-inner';
   const ctx = canvas.getContext('2d')!;
 
   const submitBtn = el('button', {
     className:
-      'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-5 py-2.5 text-sm shadow-soft disabled:opacity-40 transition',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black px-5 py-2.5 text-sm shadow-soft disabled:opacity-40 disabled:cursor-not-allowed',
     text: 'ボードに仮配置する',
     attrs: { type: 'button', disabled: 'true' },
   });
@@ -85,14 +89,6 @@ export function openDrawPostModal(
     };
   };
 
-  // スマホ長押し時の「コピー / 調べる / 画像保存」メニュー・範囲選択を完全ブロック
-  const preventDefaultOnly = (e: Event) => e.preventDefault();
-  canvas.addEventListener('touchstart', preventDefaultOnly, { passive: false });
-  canvas.addEventListener('touchmove', preventDefaultOnly, { passive: false });
-  canvas.addEventListener('contextmenu', preventDefaultOnly);
-  canvas.addEventListener('selectstart', preventDefaultOnly);
-  canvas.addEventListener('dragstart', preventDefaultOnly);
-
   canvas.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
@@ -100,7 +96,7 @@ export function openDrawPostModal(
     activeStroke = {
       penId: selectedPen.id,
       isEraser,
-      width: isEraser ? penWidth * 2 : penWidth,
+      width: isEraser ? penWidth * 2.2 : penWidth,
       points: [pt, { x: pt.x + 0.1, y: pt.y + 0.1 }],
     };
     strokes.push(activeStroke);
@@ -124,25 +120,31 @@ export function openDrawPostModal(
   canvas.addEventListener('pointerup', endStroke);
   canvas.addEventListener('pointercancel', endStroke);
 
-  // ペン色一覧（レベル解放）
-  const penWrap = el('div', { className: 'flex flex-wrap gap-2 items-center' });
+  // ペン色選択（レベル解放）
+  const penWrap = el('div', {
+    className: 'flex flex-wrap gap-1.5',
+    attrs: { role: 'group', 'aria-label': 'ペン色・消しゴム選択' },
+  });
   const penBtns = new Map<string, HTMLButtonElement>();
+
   for (const pen of GAME_CONFIG.decorations.pen) {
     const locked = userLevel < pen.requiredLevel;
-    const btn = el('button', {
-      className: 'rounded-full px-3 py-1.5 text-xs font-bold border-2 flex items-center gap-1.5 transition',
-      attrs: { type: 'button' },
-      children: [
-        el('span', { className: 'w-3.5 h-3.5 rounded-full inline-block' }),
-        el('span', { text: locked ? `🔒 Lv.${pen.requiredLevel}` : pen.label }),
-      ],
+    const dot = el('span', {
+      className: 'w-4 h-4 rounded-full border border-black/15 shrink-0',
+      attrs: { 'aria-hidden': 'true' },
     });
-    const dot = btn.firstChild as HTMLElement;
-    dot.style.background =
-      pen.isGradient && pen.gradientStops
-        ? `linear-gradient(135deg, ${pen.gradientStops.join(', ')})`
-        : pen.color;
+    if (pen.isGradient && pen.gradientStops) {
+      dot.style.background = `linear-gradient(135deg, ${pen.gradientStops.join(', ')})`;
+    } else {
+      dot.style.backgroundColor = pen.color;
+    }
 
+    const btn = el('button', {
+      className:
+        'nashi-btn-transition min-h-[38px] rounded-full px-3 py-1.5 text-xs font-bold border-2 flex items-center gap-1.5',
+      attrs: { type: 'button', 'aria-pressed': 'false' },
+      children: [dot, el('span', { text: locked ? `🔒Lv.${pen.requiredLevel}` : pen.label })],
+    });
     if (locked) {
       btn.disabled = true;
       btn.classList.add('opacity-45', 'cursor-not-allowed', 'border-beige-200', 'bg-beige-100');
@@ -158,9 +160,9 @@ export function openDrawPostModal(
   }
 
   const eraserBtn = el('button', {
-    className: 'rounded-full px-3 py-1.5 text-xs font-bold border-2 transition',
+    className: 'nashi-btn-transition min-h-[38px] rounded-full px-3 py-1.5 text-xs font-bold border-2',
     text: '消しゴム',
-    attrs: { type: 'button' },
+    attrs: { type: 'button', 'aria-pressed': 'false' },
   });
   eraserBtn.addEventListener('click', () => {
     isEraser = true;
@@ -173,36 +175,59 @@ export function openDrawPostModal(
       const btn = penBtns.get(pen.id);
       if (!btn || btn.disabled) continue;
       const active = !isEraser && selectedPen.id === pen.id;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.className = active
-        ? 'rounded-full px-3 py-1.5 text-xs font-black border-2 border-nashi-700 bg-nashi-50 text-nashi-800 flex items-center gap-1.5 transition'
-        : 'rounded-full px-3 py-1.5 text-xs font-bold border-2 border-beige-300 bg-white text-beige-800 flex items-center gap-1.5 transition';
+        ? 'nashi-btn-transition min-h-[38px] rounded-full px-3 py-1.5 text-xs font-black border-2 border-nashi-700 bg-nashi-50 text-nashi-800 flex items-center gap-1.5'
+        : 'nashi-btn-transition min-h-[38px] rounded-full px-3 py-1.5 text-xs font-bold border-2 border-beige-300 bg-white hover:bg-beige-150 text-beige-800 flex items-center gap-1.5';
     }
+    eraserBtn.setAttribute('aria-pressed', isEraser ? 'true' : 'false');
     eraserBtn.className = isEraser
-      ? 'rounded-full px-3 py-1.5 text-xs font-black border-2 border-nashi-700 bg-nashi-50 text-nashi-800 transition'
-      : 'rounded-full px-3 py-1.5 text-xs font-bold border-2 border-beige-300 bg-white text-beige-800 transition';
+      ? 'nashi-btn-transition min-h-[38px] rounded-full px-3 py-1.5 text-xs font-black border-2 border-nashi-700 bg-nashi-50 text-nashi-800'
+      : 'nashi-btn-transition min-h-[38px] rounded-full px-3 py-1.5 text-xs font-bold border-2 border-beige-300 bg-white hover:bg-beige-150 text-beige-800';
   };
   refreshTools();
 
   // 太さ・Undo・全消し・背景紙
-  const widthWrap = el('div', { className: 'flex items-center gap-2 flex-wrap' });
+  const widthWrap = el('div', {
+    className: 'flex items-center gap-1.5 flex-wrap',
+    attrs: { role: 'toolbar', 'aria-label': 'ペンの太さとキャンバス操作' },
+  });
+  const widthGroup = el('div', {
+    className: 'inline-flex items-center gap-1 rounded-xl bg-beige-200/90 border border-beige-300 p-0.5',
+    attrs: { role: 'group', 'aria-label': 'ペンの太さ' },
+  });
+  const widthBtns: Array<{ w: number; btn: HTMLButtonElement }> = [];
+  const refreshWidthButtons = () => {
+    for (const item of widthBtns) {
+      const active = penWidth === item.w;
+      item.btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      item.btn.className = active
+        ? 'nashi-btn-transition min-h-[36px] min-w-[36px] rounded-lg bg-nashi-700 text-white px-2.5 py-1 text-xs font-black'
+        : 'nashi-btn-transition min-h-[36px] min-w-[36px] rounded-lg bg-transparent hover:bg-beige-50 text-beige-900 px-2.5 py-1 text-xs font-bold';
+    }
+  };
+
   [
     { label: '細', w: 4 },
     { label: '中', w: 8 },
     { label: '太', w: 14 },
   ].forEach(({ label, w }) => {
     const b = el('button', {
-      className: 'rounded-lg border-2 border-beige-300 bg-white px-3 py-1 text-xs font-bold',
       text: label,
-      attrs: { type: 'button' },
+      attrs: { type: 'button', 'aria-pressed': 'false' },
     });
     b.addEventListener('click', () => {
       penWidth = w;
+      refreshWidthButtons();
     });
-    widthWrap.appendChild(b);
+    widthBtns.push({ w, btn: b });
+    widthGroup.appendChild(b);
   });
+  refreshWidthButtons();
 
   const undoBtn = el('button', {
-    className: 'rounded-lg bg-beige-200 hover:bg-beige-300 px-3 py-1 text-xs font-bold text-beige-900',
+    className:
+      'nashi-btn-transition min-h-[38px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 py-1 text-xs font-bold text-beige-900',
     text: '1つ戻す',
     attrs: { type: 'button' },
   });
@@ -212,7 +237,8 @@ export function openDrawPostModal(
   });
 
   const clearBtn = el('button', {
-    className: 'rounded-lg bg-beige-200 hover:bg-beige-300 px-3 py-1 text-xs font-bold text-beige-900',
+    className:
+      'nashi-btn-transition min-h-[38px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 py-1 text-xs font-bold text-beige-900',
     text: '全消し',
     attrs: { type: 'button' },
   });
@@ -222,29 +248,36 @@ export function openDrawPostModal(
   });
 
   const paperToggle = el('button', {
-    className: 'rounded-lg border-2 border-beige-300 bg-white px-3 py-1 text-xs font-bold text-beige-800',
+    className:
+      'nashi-btn-transition min-h-[38px] rounded-xl border-2 border-beige-300 bg-white hover:bg-beige-150 px-3 py-1 text-xs font-bold text-beige-900',
     text: '背景: 透過',
-    attrs: { type: 'button' },
+    attrs: { type: 'button', 'aria-pressed': 'false' },
   });
   paperToggle.addEventListener('click', () => {
     paperBg = !paperBg;
+    paperToggle.setAttribute('aria-pressed', paperBg ? 'true' : 'false');
     paperToggle.textContent = paperBg ? '背景: 紙カード' : '背景: 透過';
-    paperToggle.classList.toggle('border-nashi-700', paperBg);
-    paperToggle.classList.toggle('bg-nashi-50', paperBg);
+    paperToggle.className = paperBg
+      ? 'nashi-btn-transition min-h-[38px] rounded-xl border-2 border-nashi-700 bg-nashi-50 px-3 py-1 text-xs font-black text-nashi-800'
+      : 'nashi-btn-transition min-h-[38px] rounded-xl border-2 border-beige-300 bg-white hover:bg-beige-150 px-3 py-1 text-xs font-bold text-beige-900';
   });
 
+  widthWrap.appendChild(widthGroup);
   widthWrap.appendChild(undoBtn);
   widthWrap.appendChild(clearBtn);
   widthWrap.appendChild(paperToggle);
 
   // サイズ選択
-  const sizeWrap = el('div', { className: 'flex gap-2' });
+  const sizeWrap = el('div', {
+    className: 'grid grid-cols-3 gap-2',
+    attrs: { role: 'group', 'aria-label': '配置サイズ選択' },
+  });
   const sizeBtns: Record<SizeTier, HTMLButtonElement> = {} as Record<SizeTier, HTMLButtonElement>;
   (['sm', 'md', 'lg'] as SizeTier[]).forEach((tier) => {
     const btn = el('button', {
-      className: 'flex-1 rounded-xl border-2 py-1.5 text-xs font-black transition',
+      className: 'nashi-btn-transition min-h-[44px] rounded-xl border-2 py-2 text-xs font-black',
       text: `${GAME_CONFIG.sizeSpecs.media[tier].label}（${GAME_CONFIG.sizeSpecs.media[tier].width}px）`,
-      attrs: { type: 'button' },
+      attrs: { type: 'button', 'aria-pressed': 'false' },
     });
     btn.addEventListener('click', () => {
       selectedSize = tier;
@@ -257,21 +290,29 @@ export function openDrawPostModal(
   const refreshSizeButtons = () => {
     (['sm', 'md', 'lg'] as SizeTier[]).forEach((tier) => {
       const active = tier === selectedSize;
+      sizeBtns[tier].setAttribute('aria-pressed', active ? 'true' : 'false');
       sizeBtns[tier].className = active
-        ? 'flex-1 rounded-xl border-2 border-nashi-700 bg-nashi-50 text-nashi-700 py-1.5 text-xs font-black transition'
-        : 'flex-1 rounded-xl border-2 border-beige-300 bg-white text-beige-800 py-1.5 text-xs font-bold transition';
+        ? 'nashi-btn-transition min-h-[44px] rounded-xl border-2 border-nashi-700 bg-nashi-50 text-nashi-800 py-2 text-xs font-black'
+        : 'nashi-btn-transition min-h-[44px] rounded-xl border-2 border-beige-300 bg-white hover:bg-beige-150 text-beige-800 py-2 text-xs font-bold';
     });
   };
   refreshSizeButtons();
 
-  const close = () => overlay.remove();
+  const headerCloseBtn = el('button', {
+    className:
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 text-sm font-black',
+    text: '✕',
+    attrs: { type: 'button', 'aria-label': 'モーダルを閉じる' },
+  });
+  headerCloseBtn.addEventListener('click', () => dlg.close('dismiss'));
 
   const cancelBtn = el('button', {
-    className: 'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 font-bold px-4 py-2.5 text-sm transition',
+    className:
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 font-bold px-4 py-2.5 text-sm',
     text: 'キャンセル',
     attrs: { type: 'button' },
   });
-  cancelBtn.addEventListener('click', close);
+  cancelBtn.addEventListener('click', () => dlg.close('dismiss'));
 
   submitBtn.addEventListener('click', () => {
     if (strokes.length === 0) return;
@@ -282,7 +323,7 @@ export function openDrawPostModal(
       const usedPens = Array.from(
         new Set(strokes.filter((s) => !s.isEraser).map((s) => s.penId)),
       );
-      close();
+      dlg.close('submit');
       onStartDraft({
         post_type: 'draw',
         body_text: '',
@@ -298,31 +339,41 @@ export function openDrawPostModal(
     }, 'image/png');
   });
 
-  const modal = el('div', {
-    className:
-      'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 flex flex-col gap-3 my-auto',
+  const panel = el('div', {
+    className: 'nashi-modal-panel',
     children: [
       el('div', {
-        className: 'flex items-center justify-between',
+        className: 'nashi-modal-header',
         children: [
-          el('h2', { className: 'text-lg font-black text-beige-900', text: '手書きを貼る（+25pt）' }),
-          el('span', { className: 'text-xs font-bold text-nashi-700', text: `現在 Lv.${userLevel}` }),
+          el('div', {
+            className: 'flex items-center gap-2 min-w-0',
+            children: [
+              el('h2', {
+                className: 'text-base sm:text-lg font-black text-beige-900',
+                text: '手書きを貼る（+25pt）',
+                attrs: { id: titleId },
+              }),
+              el('span', {
+                className:
+                  'rounded-full bg-nashi-100 border border-nashi-300 px-2 py-0.5 text-xs font-black text-nashi-800 tabular-nums shrink-0',
+                text: `Lv.${userLevel}`,
+              }),
+            ],
+          }),
+          headerCloseBtn,
         ],
       }),
-      canvas,
-      penWrap,
-      widthWrap,
-      sizeWrap,
       el('div', {
-        className: 'flex justify-end gap-2 pt-1',
+        className: 'nashi-modal-body flex flex-col gap-3.5',
+        children: [canvas, penWrap, widthWrap, sizeWrap],
+      }),
+      el('div', {
+        className: 'nashi-modal-footer',
         children: [cancelBtn, submitBtn],
       }),
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
 }

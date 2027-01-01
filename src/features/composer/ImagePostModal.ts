@@ -3,6 +3,7 @@ import type { DraftPost } from '../../types/models';
 import { el } from '../../utils/dom';
 import { countChars } from '../../utils/emoji';
 import { stripExifAndResize } from '../../utils/exifStrip';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 import { showToast } from '../layout/ToastAndConfetti';
 import { createEmojiPicker } from './EmojiPicker';
 
@@ -10,38 +11,56 @@ export function openImagePostModal(
   userLevel: number,
   onStartDraft: (draft: DraftPost) => void,
 ): void {
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto',
-  });
+  const titleId = nextUiId('image-modal-title');
+  const captionId = nextUiId('image-modal-caption');
 
   let selectedSize: SizeTier = 'md';
   let selectedFrame = GAME_CONFIG.decorations.frame[0].id;
   let cleanFile: File | null = null;
   let previewUrl: string | null = null;
 
+  const dlg = createNativeDialog({
+    className: 'max-w-md',
+    closedby: 'any',
+    labelledBy: titleId,
+    onClose: (reason) => {
+      if (reason !== 'submit' && previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+      }
+    },
+  });
+
+  const fileInputId = nextUiId('image-modal-file');
   const fileInput = el('input', {
     className: 'hidden',
-    attrs: { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' },
+    attrs: {
+      id: fileInputId,
+      type: 'file',
+      accept: 'image/png,image/jpeg,image/webp,image/gif',
+      'aria-label': '投稿する画像ファイルを選択',
+      'aria-hidden': 'true',
+      tabindex: '-1',
+    },
   });
 
   const previewImg = el('img', {
-    className: 'hidden max-h-44 mx-auto rounded-lg object-contain',
+    className: 'hidden max-h-44 mx-auto rounded-xl object-contain',
     attrs: { alt: '選択画像プレビュー' },
   });
 
   const fileStatus = el('p', {
-    className: 'text-xs font-bold text-beige-700 text-center',
+    className: 'text-xs font-bold text-beige-700 text-center leading-relaxed',
     text: 'PNG / JPEG / WebP（5MBまで・EXIF自動削除）・GIFアニメ（3MBまで）',
   });
 
   const pickBtn = el('button', {
     className:
-      'w-full rounded-2xl border-2 border-dashed border-beige-400 bg-white hover:bg-beige-150 p-4 flex flex-col items-center gap-2 transition',
+      'nashi-btn-transition w-full min-h-[112px] rounded-2xl border-2 border-dashed border-beige-400 bg-white hover:bg-beige-150 p-4 flex flex-col items-center justify-center gap-2',
     attrs: { type: 'button' },
     children: [
       previewImg,
-      el('span', { className: 'text-sm font-black text-nashi-600', text: '画像を選択する' }),
+      el('span', { className: 'text-sm font-black text-nashi-700', text: '画像を選択する' }),
       fileStatus,
     ],
   });
@@ -49,8 +68,9 @@ export function openImagePostModal(
 
   const captionInput = el('input', {
     className:
-      'w-full rounded-xl border-2 border-beige-300 bg-white px-3 py-2 text-sm text-beige-900 focus:border-nashi-600 focus:outline-none',
+      'w-full min-h-[44px] rounded-xl border-2 border-beige-300 bg-white px-3.5 py-2 text-sm text-beige-900 focus:border-nashi-600',
     attrs: {
+      id: captionId,
       type: 'text',
       maxlength: String(GAME_CONFIG.limits.captionMaxChars * 4),
       placeholder: 'ひとことテキスト（任意・最大80文字・絵文字OK🍐）',
@@ -58,13 +78,13 @@ export function openImagePostModal(
   });
 
   const captionCounter = el('p', {
-    className: 'text-right text-xs font-bold text-beige-700',
+    className: 'text-right text-xs font-bold text-beige-700 tabular-nums',
     text: `0 / ${GAME_CONFIG.limits.captionMaxChars}文字`,
   });
 
   const submitBtn = el('button', {
     className:
-      'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-5 py-2.5 text-sm shadow-soft disabled:opacity-40 transition',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black px-5 py-2.5 text-sm shadow-soft disabled:opacity-40 disabled:cursor-not-allowed',
     text: 'ボードに仮配置する',
     attrs: { type: 'button', disabled: 'true' },
   });
@@ -79,8 +99,8 @@ export function openImagePostModal(
     const over = len > GAME_CONFIG.limits.captionMaxChars;
     captionCounter.textContent = `${len} / ${GAME_CONFIG.limits.captionMaxChars}文字`;
     captionCounter.className = over
-      ? 'text-right text-xs font-black text-red-600'
-      : 'text-right text-xs font-bold text-beige-700';
+      ? 'text-right text-xs font-black text-red-700 tabular-nums'
+      : 'text-right text-xs font-bold text-beige-700 tabular-nums';
     syncSubmitDisabled();
   });
 
@@ -117,13 +137,16 @@ export function openImagePostModal(
   });
 
   // サイズ選択
-  const sizeWrap = el('div', { className: 'flex gap-2' });
+  const sizeWrap = el('div', {
+    className: 'grid grid-cols-3 gap-2',
+    attrs: { role: 'group', 'aria-label': '画像サイズ選択' },
+  });
   const sizeBtns: Record<SizeTier, HTMLButtonElement> = {} as Record<SizeTier, HTMLButtonElement>;
   (['sm', 'md', 'lg'] as SizeTier[]).forEach((tier) => {
     const btn = el('button', {
-      className: 'flex-1 rounded-xl border-2 py-2 text-xs font-black transition',
+      className: 'nashi-btn-transition min-h-[44px] rounded-xl border-2 py-2 text-xs font-black',
       text: `${GAME_CONFIG.sizeSpecs.media[tier].label}（${GAME_CONFIG.sizeSpecs.media[tier].width}px）`,
-      attrs: { type: 'button' },
+      attrs: { type: 'button', 'aria-pressed': 'false' },
     });
     btn.addEventListener('click', () => {
       selectedSize = tier;
@@ -136,22 +159,26 @@ export function openImagePostModal(
   const refreshSizeButtons = () => {
     (['sm', 'md', 'lg'] as SizeTier[]).forEach((tier) => {
       const active = tier === selectedSize;
+      sizeBtns[tier].setAttribute('aria-pressed', active ? 'true' : 'false');
       sizeBtns[tier].className = active
-        ? 'flex-1 rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 py-2 text-xs font-black transition'
-        : 'flex-1 rounded-xl border-2 border-beige-300 bg-white text-beige-800 py-2 text-xs font-bold transition';
+        ? 'nashi-btn-transition min-h-[44px] rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 py-2 text-xs font-black'
+        : 'nashi-btn-transition min-h-[44px] rounded-xl border-2 border-beige-300 bg-white hover:bg-beige-150 text-beige-800 py-2 text-xs font-bold';
     });
   };
   refreshSizeButtons();
 
   // 写真枠選択（レベル解放）
-  const frameWrap = el('div', { className: 'grid grid-cols-2 sm:grid-cols-3 gap-2' });
+  const frameWrap = el('div', {
+    className: 'grid grid-cols-2 sm:grid-cols-3 gap-2',
+    attrs: { role: 'group', 'aria-label': 'フレーム・デコ選択' },
+  });
   const frameBtns = new Map<string, HTMLButtonElement>();
   for (const frame of GAME_CONFIG.decorations.frame) {
     const locked = userLevel < frame.requiredLevel;
     const btn = el('button', {
-      className: 'rounded-xl border-2 px-2.5 py-2 text-xs font-bold transition',
+      className: 'nashi-btn-transition min-h-[44px] rounded-xl border-2 px-2.5 py-2 text-xs font-bold',
       text: locked ? `🔒 ${frame.label} (Lv.${frame.requiredLevel})` : frame.label,
-      attrs: { type: 'button' },
+      attrs: { type: 'button', 'aria-pressed': 'false' },
     });
     if (locked) {
       btn.disabled = true;
@@ -171,24 +198,29 @@ export function openImagePostModal(
       const btn = frameBtns.get(frame.id);
       if (!btn || btn.disabled) continue;
       const active = frame.id === selectedFrame;
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       btn.className = active
-        ? 'rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 px-2.5 py-2 text-xs font-black transition'
-        : 'rounded-xl border-2 border-beige-300 bg-white text-beige-800 px-2.5 py-2 text-xs font-bold transition';
+        ? 'nashi-btn-transition min-h-[44px] rounded-xl border-2 border-nashi-600 bg-nashi-50 text-nashi-800 px-2.5 py-2 text-xs font-black'
+        : 'nashi-btn-transition min-h-[44px] rounded-xl border-2 border-beige-300 bg-white hover:bg-beige-150 text-beige-800 px-2.5 py-2 text-xs font-bold';
     }
   };
   refreshFrameButtons();
 
-  const close = (revokePreview: boolean) => {
-    if (revokePreview && previewUrl) URL.revokeObjectURL(previewUrl);
-    overlay.remove();
-  };
+  const headerCloseBtn = el('button', {
+    className:
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 text-sm font-black',
+    text: '✕',
+    attrs: { type: 'button', 'aria-label': 'モーダルを閉じる' },
+  });
+  headerCloseBtn.addEventListener('click', () => dlg.close('dismiss'));
 
   const cancelBtn = el('button', {
-    className: 'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 font-bold px-4 py-2.5 text-sm transition',
+    className:
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 font-bold px-4 py-2.5 text-sm',
     text: 'キャンセル',
     attrs: { type: 'button' },
   });
-  cancelBtn.addEventListener('click', () => close(true));
+  cancelBtn.addEventListener('click', () => dlg.close('dismiss'));
 
   submitBtn.addEventListener('click', () => {
     if (!cleanFile || !previewUrl) return;
@@ -196,7 +228,7 @@ export function openImagePostModal(
     if (countChars(caption) > GAME_CONFIG.limits.captionMaxChars) return;
     const chosenFile = cleanFile;
     const chosenUrl = previewUrl;
-    close(false);
+    dlg.close('submit');
     onStartDraft({
       post_type: 'image',
       body_text: caption,
@@ -210,55 +242,80 @@ export function openImagePostModal(
     });
   });
 
-  const modal = el('div', {
-    className:
-      'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-6 flex flex-col gap-4 my-auto',
+  const panel = el('div', {
+    className: 'nashi-modal-panel',
     children: [
       el('div', {
-        className: 'flex items-center justify-between',
-        children: [
-          el('h2', { className: 'text-lg font-black text-beige-900', text: '画像を貼る（+20pt）' }),
-          el('span', { className: 'text-xs font-bold text-nashi-600', text: `現在 Lv.${userLevel}` }),
-        ],
-      }),
-      fileInput,
-      pickBtn,
-      el('div', {
-        className: 'flex flex-col gap-1.5',
+        className: 'nashi-modal-header',
         children: [
           el('div', {
-            className: 'flex items-center justify-between',
+            className: 'flex items-center gap-2 min-w-0',
             children: [
-              el('p', { className: 'text-xs font-black text-beige-700', text: 'ひとことテキスト（任意）' }),
-              captionCounter,
+              el('h2', {
+                className: 'text-base sm:text-lg font-black text-beige-900',
+                text: '画像を貼る（+20pt）',
+                attrs: { id: titleId },
+              }),
+              el('span', {
+                className:
+                  'rounded-full bg-nashi-100 border border-nashi-300 px-2 py-0.5 text-xs font-black text-nashi-800 tabular-nums shrink-0',
+                text: `Lv.${userLevel}`,
+              }),
             ],
           }),
-          captionInput,
-          emojiPicker,
+          headerCloseBtn,
         ],
       }),
       el('div', {
+        className: 'nashi-modal-body flex flex-col gap-4',
         children: [
-          el('p', { className: 'text-xs font-black text-beige-700 mb-1.5', text: 'サイズ（3段階固定）' }),
-          sizeWrap,
+          fileInput,
+          pickBtn,
+          el('div', {
+            className: 'flex flex-col gap-1.5',
+            children: [
+              el('div', {
+                className: 'flex items-center justify-between gap-2',
+                children: [
+                  el('label', {
+                    className: 'text-xs font-black text-beige-800',
+                    text: 'ひとことテキスト（任意）',
+                    attrs: { for: captionId },
+                  }),
+                  captionCounter,
+                ],
+              }),
+              captionInput,
+              emojiPicker,
+            ],
+          }),
+          el('div', {
+            children: [
+              el('p', {
+                className: 'text-xs font-black text-beige-800 mb-2',
+                text: 'サイズ（3段階固定）',
+              }),
+              sizeWrap,
+            ],
+          }),
+          el('div', {
+            children: [
+              el('p', {
+                className: 'text-xs font-black text-beige-800 mb-2',
+                text: 'フレーム・デコ',
+              }),
+              frameWrap,
+            ],
+          }),
         ],
       }),
       el('div', {
-        children: [
-          el('p', { className: 'text-xs font-black text-beige-700 mb-1.5', text: 'フレーム・デコ' }),
-          frameWrap,
-        ],
-      }),
-      el('div', {
-        className: 'flex justify-end gap-2 pt-2',
+        className: 'nashi-modal-footer',
         children: [cancelBtn, submitBtn],
       }),
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close(true);
-  });
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
 }

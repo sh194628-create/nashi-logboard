@@ -41,6 +41,7 @@ import type {
 } from './types/models';
 import { clearChildren, el } from './utils/dom';
 import { ensureBoardFontReady } from './utils/fonts';
+import { runViewTransition } from './utils/modernUi';
 import { getTheme, initTheme, toggleTheme } from './utils/theme';
 import { renderLoginGate } from './features/auth/LoginGate';
 import { createBoardCanvas, type BoardCanvasController } from './features/board/BoardCanvas';
@@ -797,7 +798,7 @@ function ensureAuthenticatedShell(): void {
   });
 
   normalModeColumnEl = el('div', {
-    className: 'flex-1 min-h-0 w-full flex flex-col items-center justify-between gap-1',
+    className: 'flex-1 min-h-0 w-full flex flex-col items-center justify-between gap-1.5',
     children: [topicSlot, boardCanvas.stageEl, inspectSlot],
   });
 
@@ -809,15 +810,19 @@ function ensureAuthenticatedShell(): void {
     className: 'hidden flex-1 min-h-0 w-full flex flex-col overflow-hidden',
   });
 
+  const modePanelsHost = el('div', {
+    className: 'flex-1 min-h-0 w-full flex flex-col overflow-hidden',
+    children: [normalModeColumnEl, setlogModeSlot, twitterModeSlot],
+  });
+  modePanelsHost.dataset.modeStage = 'true';
+
   const boardColumn = el('section', {
     className:
       'flex-1 min-w-0 min-h-0 flex flex-col items-center gap-1 px-1 sm:px-3 py-1 overflow-hidden',
     children: [
       modeSwitcherSlot,
       storageAlertSlot,
-      normalModeColumnEl,
-      setlogModeSlot,
-      twitterModeSlot,
+      modePanelsHost,
     ],
   });
 
@@ -960,7 +965,11 @@ function renderApp(): void {
         totalCount: st.posts.length,
         setlogTodayCount,
         twitterCount,
-        onSelectMode: (nextMode) => setState({ boardViewMode: nextMode, inspectedPostId: null }),
+        onSelectMode: (nextMode) =>
+          runViewTransition(
+            () => setState({ boardViewMode: nextMode, inspectedPostId: null }),
+            document.querySelector<HTMLElement>('[data-mode-stage="true"]'),
+          ),
       }),
     );
   }

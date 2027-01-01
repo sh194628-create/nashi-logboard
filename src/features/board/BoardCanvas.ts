@@ -67,33 +67,39 @@ export function createBoardCanvas(callbacks: {
   viewportEl.appendChild(canvasEl);
   wrapperEl.appendChild(viewportEl);
 
-  // 右下の控えめな拡大・リセットUI（閲覧時のみ表示）
+  // 右下の控えめな拡大・リセットUI（閲覧時のみ表示・座標計算ロジックには無干渉）
   const zoomOutBtn = el('button', {
     className:
-      'hidden rounded-lg bg-beige-50/95 hover:bg-beige-200 border border-beige-300 px-2 py-1 text-xs font-black text-beige-900 shadow-sm',
+      'nashi-btn-transition nashi-touch-target hidden inline-flex items-center justify-center rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 px-2.5 text-sm font-black text-beige-900 shadow-sm',
     text: '−',
-    attrs: { type: 'button', title: '縮小' },
+    attrs: { type: 'button', title: '縮小', 'aria-label': 'ボードを縮小' },
   });
   const zoomPctLabel = el('span', {
-    className: 'hidden text-[11px] font-black text-beige-900 px-1 select-none',
+    className:
+      'hidden text-xs font-black text-beige-900 px-1.5 select-none tabular-nums',
     text: '100%',
+    attrs: { 'aria-live': 'polite' },
   });
   const zoomInBtn = el('button', {
     className:
-      'rounded-lg bg-beige-50/90 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 text-[11px] font-black text-beige-900 shadow-sm',
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center gap-1 rounded-xl bg-beige-50/95 hover:bg-beige-200 border border-beige-300 px-3 text-xs font-black text-beige-900 shadow-sm',
     text: '🔍 拡大',
-    attrs: { type: 'button', title: 'ボードを拡大して見る' },
+    attrs: { type: 'button', title: 'ボードを拡大して見る', 'aria-label': 'ボードを拡大' },
   });
   const zoomResetBtn = el('button', {
     className:
-      'hidden rounded-lg bg-nashi-700 hover:bg-nashi-600 text-white px-2.5 py-1 text-[11px] font-black shadow-sm',
+      'nashi-btn-transition nashi-touch-target hidden inline-flex items-center justify-center rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-3 text-xs font-black shadow-sm',
     text: '100%に戻す',
-    attrs: { type: 'button' },
+    attrs: { type: 'button', 'aria-label': '表示倍率を100%に戻す' },
   });
 
   const zoomControlsEl = el('div', {
     className:
-      'absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 rounded-xl bg-beige-100/85 backdrop-blur-sm p-1 border border-beige-300 shadow-sm',
+      'absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 rounded-2xl bg-beige-100/92 backdrop-blur-sm p-1 border border-beige-300 shadow-soft',
+    attrs: {
+      role: 'toolbar',
+      'aria-label': 'キャンバス表示倍率コントロール',
+    },
     children: [zoomOutBtn, zoomPctLabel, zoomInBtn, zoomResetBtn],
   });
   zoomControlsEl.addEventListener('pointerdown', (e) => e.stopPropagation());

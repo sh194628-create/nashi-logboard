@@ -1,16 +1,14 @@
 import { fetchArchives } from '../../api/edgeApi';
 import type { ArchiveItem } from '../../types/models';
 import { clearChildren, el } from '../../utils/dom';
+import { createNativeDialog, nextUiId, runViewTransition } from '../../utils/modernUi';
 import { formatJstDateTime } from '../../utils/time';
 import { showToast } from '../layout/ToastAndConfetti';
 
 type ArchiveViewMode = 'detail' | 'grid';
 
 export async function openArchiveModal(): Promise<void> {
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-5 overflow-y-auto',
-  });
+  const titleId = nextUiId('archive-modal-title');
 
   let timerId: number | null = null;
   const stopPlay = () => {
@@ -20,45 +18,48 @@ export async function openArchiveModal(): Promise<void> {
     }
   };
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') close();
-  };
+  const dlg = createNativeDialog({
+    className: 'max-w-4xl',
+    closedby: 'any',
+    labelledBy: titleId,
+    onClose: () => {
+      stopPlay();
+    },
+  });
 
-  const close = () => {
-    stopPlay();
-    window.removeEventListener('keydown', onKeyDown);
-    overlay.remove();
-  };
-  window.addEventListener('keydown', onKeyDown);
+  const close = () => dlg.close('dismiss');
 
-  const modeSwitchWrap = el('div', { className: 'flex items-center gap-1.5' });
+  const modeSwitchWrap = el('div', {
+    className: 'inline-flex items-center gap-1 rounded-xl bg-beige-200/90 border border-beige-300 p-0.5',
+    attrs: { role: 'tablist', 'aria-label': 'アーカイブ表示切替' },
+  });
 
   const closeBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900',
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 text-xs font-black text-beige-900 shrink-0',
     text: '✕ 閉じる',
-    attrs: { type: 'button' },
+    attrs: { type: 'button', 'aria-label': 'アーカイブを閉じる' },
   });
   closeBtn.addEventListener('click', close);
 
   const bodyArea = el('div', {
-    className: 'py-10 text-center text-sm font-bold text-beige-700',
+    className: 'nashi-modal-body py-12 text-center text-sm font-bold text-beige-700',
     text: 'アーカイブを読み込んでいます...',
   });
 
-  const modal = el('div', {
-    className:
-      'w-full max-w-4xl max-h-[92dvh] rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-4 sm:p-6 flex flex-col gap-3 my-auto',
+  const panel = el('div', {
+    className: 'nashi-modal-panel',
     children: [
       el('div', {
-        className: 'flex items-center justify-between gap-2 flex-wrap shrink-0',
+        className: 'nashi-modal-header flex-wrap',
         children: [
           el('h2', {
             className: 'text-base sm:text-lg font-black text-beige-900',
             text: '過去ボードのアーカイブ',
+            attrs: { id: titleId },
           }),
           el('div', {
-            className: 'flex items-center gap-2',
+            className: 'flex items-center gap-2 flex-wrap',
             children: [modeSwitchWrap, closeBtn],
           }),
         ],
@@ -67,11 +68,8 @@ export async function openArchiveModal(): Promise<void> {
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
 
   try {
     const res = await fetchArchives();
@@ -80,9 +78,10 @@ export async function openArchiveModal(): Promise<void> {
     clearChildren(bodyArea);
 
     if (chronological.length === 0) {
+      modeSwitchWrap.classList.add('hidden');
       bodyArea.appendChild(
         el('p', {
-          className: 'text-sm text-beige-700 py-8',
+          className: 'text-sm text-beige-700 py-8 leading-relaxed',
           text: '保存されたアーカイブはまだありません。毎日20時の定期保存が実行されるとここに追加されます。',
         }),
       );
@@ -96,23 +95,24 @@ export async function openArchiveModal(): Promise<void> {
     let panY = 0;
 
     const detailTabBtn = el('button', {
-      attrs: { type: 'button' },
-      text: '🔍 1枚ずつ細かく見る',
+      attrs: { type: 'button', role: 'tab', 'aria-selected': 'true' },
+      text: '🔍 1枚ずつ',
     });
     const gridTabBtn = el('button', {
-      attrs: { type: 'button' },
-      text: `🗂️ 一覧から選ぶ（${chronological.length}枚）`,
+      attrs: { type: 'button', role: 'tab', 'aria-selected': 'false' },
+      text: `🗂️ 一覧（${chronological.length}）`,
     });
 
     const syncModeButtons = () => {
-      detailTabBtn.className =
-        viewMode === 'detail'
-          ? 'rounded-xl bg-nashi-700 text-white px-3 py-1.5 text-xs font-black'
-          : 'rounded-xl bg-beige-200 text-beige-800 px-3 py-1.5 text-xs font-bold';
-      gridTabBtn.className =
-        viewMode === 'grid'
-          ? 'rounded-xl bg-nashi-700 text-white px-3 py-1.5 text-xs font-black'
-          : 'rounded-xl bg-beige-200 text-beige-800 px-3 py-1.5 text-xs font-bold';
+      const isDetail = viewMode === 'detail';
+      detailTabBtn.setAttribute('aria-selected', isDetail ? 'true' : 'false');
+      gridTabBtn.setAttribute('aria-selected', !isDetail ? 'true' : 'false');
+      detailTabBtn.className = isDetail
+        ? 'nashi-btn-transition min-h-[36px] rounded-lg bg-nashi-700 text-white px-3 py-1 text-xs font-black shadow-sm'
+        : 'nashi-btn-transition min-h-[36px] rounded-lg bg-transparent hover:bg-beige-50 text-beige-900 px-3 py-1 text-xs font-bold';
+      gridTabBtn.className = !isDetail
+        ? 'nashi-btn-transition min-h-[36px] rounded-lg bg-nashi-700 text-white px-3 py-1 text-xs font-black shadow-sm tabular-nums'
+        : 'nashi-btn-transition min-h-[36px] rounded-lg bg-transparent hover:bg-beige-50 text-beige-900 px-3 py-1 text-xs font-bold tabular-nums';
     };
 
     modeSwitchWrap.appendChild(detailTabBtn);
@@ -120,17 +120,17 @@ export async function openArchiveModal(): Promise<void> {
 
     // 詳細ビューア要素
     const detailContainer = el('div', {
-      className: 'flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden',
+      className: 'flex-1 min-h-0 flex flex-col gap-3 overflow-hidden',
     });
 
     const gridContainer = el('div', {
       className:
-        'hidden flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-1',
+        'hidden flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-0.5',
     });
 
     const viewport = el('div', {
       className:
-        'no-callout relative w-full h-[50dvh] sm:h-[56dvh] rounded-2xl border-2 border-beige-300 bg-black/25 overflow-hidden flex items-center justify-center touch-none select-none',
+        'no-callout relative w-full h-[46dvh] sm:h-[52dvh] rounded-2xl border-2 border-beige-300 bg-beige-900/15 overflow-hidden flex items-center justify-center touch-none select-none',
     });
 
     const previewImg = el('img', {
@@ -178,7 +178,7 @@ export async function openArchiveModal(): Promise<void> {
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
       if (zoom <= 1) return;
-      const maxOffset = ((zoom - 1) * Math.max(viewport.clientWidth, viewport.clientHeight)) * 0.65;
+      const maxOffset = (zoom - 1) * Math.max(viewport.clientWidth, viewport.clientHeight) * 0.65;
       panX = Math.max(-maxOffset, Math.min(maxOffset, originPanX + dx));
       panY = Math.max(-maxOffset, Math.min(maxOffset, originPanY + dy));
       previewImg.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
@@ -213,14 +213,16 @@ export async function openArchiveModal(): Promise<void> {
 
     // ズーム操作バー
     const zoomLabel = el('span', {
-      className: 'text-xs font-black text-beige-900 w-12 text-center',
+      className: 'text-xs font-black text-beige-900 w-12 text-center tabular-nums',
       text: '100%',
+      attrs: { 'aria-live': 'polite' },
     });
 
     const zoomOutBtn = el('button', {
-      className: 'rounded-lg bg-beige-200 hover:bg-beige-300 px-2.5 py-1 text-xs font-black text-beige-900',
+      className:
+        'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-2.5 text-sm font-black text-beige-900',
       text: '−',
-      attrs: { type: 'button', title: '縮小' },
+      attrs: { type: 'button', title: '縮小', 'aria-label': 'アーカイブ画像を縮小' },
     });
     zoomOutBtn.addEventListener('click', () => {
       zoom = Math.max(1, Math.round((zoom - 0.5) * 100) / 100);
@@ -228,9 +230,10 @@ export async function openArchiveModal(): Promise<void> {
     });
 
     const zoomInBtn = el('button', {
-      className: 'rounded-lg bg-beige-200 hover:bg-beige-300 px-2.5 py-1 text-xs font-black text-beige-900',
+      className:
+        'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 text-xs font-black text-beige-900',
       text: '＋ 拡大',
-      attrs: { type: 'button', title: '拡大' },
+      attrs: { type: 'button', title: '拡大', 'aria-label': 'アーカイブ画像を拡大' },
     });
     zoomInBtn.addEventListener('click', () => {
       zoom = Math.min(3, Math.round((zoom + 0.5) * 100) / 100);
@@ -238,9 +241,10 @@ export async function openArchiveModal(): Promise<void> {
     });
 
     const resetZoomBtn = el('button', {
-      className: 'rounded-lg bg-beige-150 border border-beige-300 px-2.5 py-1 text-[11px] font-bold text-beige-800',
-      text: '全体に戻す',
-      attrs: { type: 'button' },
+      className:
+        'nashi-btn-transition min-h-[38px] rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 text-xs font-bold text-beige-900',
+      text: '100%',
+      attrs: { type: 'button', title: '倍率を全体表示に戻す', 'aria-label': '倍率を100%に戻す' },
     });
     resetZoomBtn.addEventListener('click', () => {
       zoom = 1;
@@ -250,25 +254,29 @@ export async function openArchiveModal(): Promise<void> {
     // 前後1枚送り＆情報行
     const prevBtn = el('button', {
       className:
-        'rounded-xl bg-beige-200 hover:bg-beige-300 disabled:opacity-40 px-3 py-1.5 text-xs font-black text-beige-900 transition',
+        'nashi-btn-transition min-h-[42px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 text-xs font-black text-beige-900',
       text: '◀ 前の1枚',
       attrs: { type: 'button' },
     });
 
     const nextBtn = el('button', {
       className:
-        'rounded-xl bg-beige-200 hover:bg-beige-300 disabled:opacity-40 px-3 py-1.5 text-xs font-black text-beige-900 transition',
+        'nashi-btn-transition min-h-[42px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-1.5 text-xs font-black text-beige-900',
       text: '次の1枚 ▶',
       attrs: { type: 'button' },
     });
 
-    const infoLabel = el('div', { className: 'text-center leading-tight' });
+    const infoLabel = el('div', {
+      className:
+        'rounded-xl bg-beige-150 border border-beige-300 px-3.5 py-2 text-center leading-snug',
+    });
 
     // タイムラプスコントロール
     const slider = el('input', {
-      className: 'flex-1 accent-nashi-700',
+      className: 'flex-1 accent-nashi-700 cursor-pointer',
       attrs: {
         type: 'range',
+        'aria-label': 'アーカイブ日付スライダー',
         min: '0',
         max: String(chronological.length - 1),
         value: String(index),
@@ -277,7 +285,7 @@ export async function openArchiveModal(): Promise<void> {
 
     const playBtn = el('button', {
       className:
-        'shrink-0 rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-3.5 py-1.5 text-xs shadow-sm',
+        'nashi-btn-transition shrink-0 min-h-[42px] rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black px-4 py-1.5 text-xs shadow-sm',
       text: '▶ タイムラプス',
       attrs: { type: 'button' },
     });
@@ -295,14 +303,14 @@ export async function openArchiveModal(): Promise<void> {
       clearChildren(infoLabel);
       infoLabel.appendChild(
         el('p', {
-          className: 'text-xs sm:text-sm font-black text-beige-900',
+          className: 'text-xs sm:text-sm font-black text-beige-900 tabular-nums',
           text: `${index + 1} / ${chronological.length}枚目 — ${item.snapshot_date_jst}（投稿数: ${item.post_count}件）`,
         }),
       );
       infoLabel.appendChild(
         el('p', {
-          className: 'text-[11px] font-bold text-beige-700',
-          text: `保存日時: ${formatJstDateTime(item.created_at)} ｜ 画像タップまたは「＋拡大」で最大300%まで拡大・ドラッグ移動できます`,
+          className: 'mt-0.5 text-xs font-medium text-beige-700 tabular-nums',
+          text: `保存日時: ${formatJstDateTime(item.created_at)} ｜ 画像タップ・ホイールで最大300%拡大＆ドラッグ移動`,
         }),
       );
 
@@ -351,10 +359,12 @@ export async function openArchiveModal(): Promise<void> {
     detailContainer.appendChild(
       el('div', {
         className: 'flex items-center justify-between gap-2 flex-wrap',
+        attrs: { role: 'toolbar', 'aria-label': 'アーカイブ画像操作バー' },
         children: [
           prevBtn,
           el('div', {
             className: 'flex items-center gap-1.5',
+            attrs: { role: 'group', 'aria-label': '拡大・縮小コントロール' },
             children: [zoomOutBtn, zoomLabel, zoomInBtn, resetZoomBtn],
           }),
           nextBtn,
@@ -364,7 +374,7 @@ export async function openArchiveModal(): Promise<void> {
     detailContainer.appendChild(infoLabel);
     detailContainer.appendChild(
       el('div', {
-        className: 'flex items-center gap-3 pt-1',
+        className: 'flex items-center gap-3',
         children: [playBtn, slider],
       }),
     );
@@ -375,10 +385,10 @@ export async function openArchiveModal(): Promise<void> {
       for (let i = chronological.length - 1; i >= 0; i--) {
         const item = chronological[i];
         const cardBtn = el('button', {
-          className: `rounded-2xl border-2 p-2 flex flex-col gap-1.5 text-left transition hover:border-nashi-500 ${
+          className: `nashi-btn-transition rounded-2xl border-2 p-2.5 flex flex-col gap-2 text-left hover:border-nashi-500 ${
             i === index
               ? 'border-nashi-600 bg-nashi-50'
-              : 'border-beige-300 bg-beige-150'
+              : 'border-beige-300 bg-beige-150 hover:bg-beige-50'
           }`,
           attrs: { type: 'button' },
           children: [
@@ -399,11 +409,11 @@ export async function openArchiveModal(): Promise<void> {
               className: 'px-0.5',
               children: [
                 el('p', {
-                  className: 'text-xs font-black text-beige-900',
+                  className: 'text-xs font-black text-beige-900 tabular-nums',
                   text: item.snapshot_date_jst,
                 }),
                 el('p', {
-                  className: 'text-[10px] font-bold text-beige-700',
+                  className: 'text-[11px] font-bold text-beige-700 tabular-nums',
                   text: `${formatJstDateTime(item.created_at).slice(11)} / ${item.post_count}件`,
                 }),
               ],
@@ -421,24 +431,27 @@ export async function openArchiveModal(): Promise<void> {
     };
 
     const switchMode = (nextMode: ArchiveViewMode) => {
-      viewMode = nextMode;
-      syncModeButtons();
-      if (viewMode === 'detail') {
-        gridContainer.classList.add('hidden');
-        detailContainer.classList.remove('hidden');
-      } else {
-        stopPlay();
-        playBtn.textContent = '▶ タイムラプス';
-        buildGrid();
-        detailContainer.classList.add('hidden');
-        gridContainer.classList.remove('hidden');
-      }
+      if (viewMode === nextMode) return;
+      runViewTransition(() => {
+        viewMode = nextMode;
+        syncModeButtons();
+        if (viewMode === 'detail') {
+          gridContainer.classList.add('hidden');
+          detailContainer.classList.remove('hidden');
+        } else {
+          stopPlay();
+          playBtn.textContent = '▶ タイムラプス';
+          buildGrid();
+          detailContainer.classList.add('hidden');
+          gridContainer.classList.remove('hidden');
+        }
+      }, bodyArea);
     };
 
     detailTabBtn.addEventListener('click', () => switchMode('detail'));
     gridTabBtn.addEventListener('click', () => switchMode('grid'));
 
-    bodyArea.className = 'flex-1 min-h-0 flex flex-col overflow-hidden';
+    bodyArea.className = 'nashi-modal-body flex flex-col overflow-hidden';
     bodyArea.appendChild(detailContainer);
     bodyArea.appendChild(gridContainer);
 

@@ -17,6 +17,7 @@ import {
 } from '../../config/rewards';
 import { renderStyledDisplayName, renderUserAvatar, renderUserTitleBadge } from '../../utils/avatar';
 import { clearChildren, el } from '../../utils/dom';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 import { showToast } from '../layout/ToastAndConfetti';
 
 function rarityBadgeInfo(rarity: RewardItem['rarity']): { label: string; cls: string } {
@@ -170,11 +171,13 @@ export function openRewardsModal(params: {
   initialTrack?: RewardTrack;
   onCosmeticsUpdated: (next: EquippedCosmetics) => void;
 }): void {
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto',
+  const titleId = nextUiId('rewards-modal-title');
+  const dlg = createNativeDialog({
+    className: 'max-w-3xl',
+    closedby: 'any',
+    labelledBy: titleId,
   });
-  const close = () => overlay.remove();
+  const close = () => dlg.close('dismiss');
 
   let currentEquipped: EquippedCosmetics = { ...params.equippedCosmetics };
   let activeTab: 'logboard' | 'arcade' | 'unlocked' = params.initialTrack ?? 'logboard';
@@ -418,38 +421,35 @@ export function openRewardsModal(params: {
 
   const closeBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900',
-    text: '閉じる',
-    attrs: { type: 'button' },
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 text-xs font-black text-beige-900 shrink-0',
+    text: '✕ 閉じる',
+    attrs: { type: 'button', 'aria-label': '報酬カタログを閉じる' },
   });
   closeBtn.addEventListener('click', close);
 
-  const modal = el('div', {
-    className:
-      'w-full max-w-3xl h-[86dvh] rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-4 sm:p-6 flex flex-col gap-3 my-auto',
+  const panel = el('div', {
+    className: 'nashi-modal-panel h-[86dvh]',
     children: [
       el('div', {
-        className: 'flex items-center justify-between gap-2 shrink-0',
+        className: 'nashi-modal-header',
         children: [
           el('h2', {
             className: 'text-base sm:text-lg font-black text-beige-900',
             text: '🎁 レベル1〜100 報酬カタログ＆着せ替え',
+            attrs: { id: titleId },
           }),
           closeBtn,
         ],
       }),
-      previewHost,
-      tabsHost,
-      catHost,
-      listHost,
+      el('div', {
+        className: 'nashi-modal-body flex flex-col gap-3 overflow-hidden',
+        children: [previewHost, tabsHost, catHost, listHost],
+      }),
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
   renderAll();
 }
 
@@ -470,11 +470,13 @@ export function openLevelUpRewardsModal(params: {
   );
   if (unlockedItems.length === 0) return;
 
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto',
+  const titleId = nextUiId('levelup-modal-title');
+  const dlg = createNativeDialog({
+    className: 'max-w-md',
+    closedby: 'any',
+    labelledBy: titleId,
   });
-  const close = () => overlay.remove();
+  const close = () => dlg.close('dismiss');
 
   let currentEquipped = { ...params.equippedCosmetics };
   const cardsBox = el('div', {
@@ -547,27 +549,28 @@ export function openLevelUpRewardsModal(params: {
 
   const okBtn = el('button', {
     className:
-      'w-full rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white py-2.5 text-sm font-black shadow-soft',
+      'nashi-btn-transition min-h-[44px] w-full rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white py-2.5 text-sm font-black shadow-soft',
     text: 'やったね！閉じる',
     attrs: { type: 'button' },
   });
   okBtn.addEventListener('click', close);
 
-  overlay.appendChild(
+  dlg.dialog.appendChild(
     el('div', {
       className:
-        'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-amber-400 shadow-2xl p-5 flex flex-col gap-3.5 my-auto',
+        'nashi-modal-panel border-amber-400 p-5 flex flex-col gap-3.5',
       children: [
         el('div', {
           className: 'text-center flex flex-col gap-1',
           children: [
             el('span', {
-              className: 'text-xs font-black text-amber-700',
+              className: 'text-xs font-black text-amber-800',
               text: '🎉 LEVEL UP REWARD UNLOCKED!',
             }),
             el('h2', {
               className: 'text-xl font-black text-beige-900',
               text: `${params.track === 'logboard' ? '梨LogBoard' : '梨Arcade'} Lv.${params.newLevel} 到達！`,
+              attrs: { id: titleId },
             }),
             el('p', {
               className: 'text-xs font-bold text-beige-700',
@@ -581,8 +584,5 @@ export function openLevelUpRewardsModal(params: {
     }),
   );
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  document.body.appendChild(overlay);
+  dlg.show();
 }

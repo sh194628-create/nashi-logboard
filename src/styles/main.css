@@ -558,3 +558,274 @@ html.dark .lightbox-draw-stage {
   .pc-only { display: none !important; }
   .mobile-only { display: flex !important; }
 }
+
+/* =========================================================
+ * モダンUI基盤（ネイティブ <dialog> / Popover API / View Transitions / a11y）
+ * 1200x1200 仮想キャンバス（.board-wrapper / .board-canvas）には一切干渉しない
+ * ========================================================= */
+
+/* 高視認キーボードフォーカスリング（DESIGN.md 深緑 / ダーク時ライム） */
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2.5px solid #1B4D2E;
+  outline-offset: 2px;
+}
+
+html.dark :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: #85C850;
+}
+
+/* スマホ・タッチ操作向け 44px タップ領域の安全確保 */
+.nashi-touch-target {
+  min-inline-size: 36px;
+  min-block-size: 36px;
+}
+
+@media (max-width: 899px), (pointer: coarse) {
+  .nashi-touch-target {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
+/* ネイティブ <dialog>（モーダル・右スライドドロワー） */
+dialog.nashi-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  max-width: min(calc(100vw - 1.5rem), 56rem);
+  max-height: min(calc(100dvh - 1.5rem), 92dvh);
+  width: 100%;
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.nashi-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.nashi-dialog {
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+dialog.nashi-dialog[open]:not([data-closing]) {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.nashi-dialog[open]:not([data-closing]) {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@starting-style {
+  dialog.nashi-dialog[open]:not([data-closing]) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    dialog.nashi-dialog[open]:not([data-closing]) {
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+}
+
+dialog.nashi-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(45, 40, 32, 0);
+  backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog.nashi-dialog[open]:not([data-closing])::backdrop {
+  background-color: rgba(30, 26, 20, 0.56);
+  backdrop-filter: blur(2px);
+}
+
+@starting-style {
+  dialog.nashi-dialog[open]:not([data-closing])::backdrop {
+    background-color: rgba(45, 40, 32, 0);
+    backdrop-filter: blur(0px);
+  }
+}
+
+/* 右端スライドドロワー変種（MobileDrawer） */
+dialog.nashi-dialog--drawer {
+  margin: 0 0 0 auto;
+  width: min(88vw, 24rem);
+  max-width: 24rem;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.nashi-dialog--drawer {
+    transform: translateX(100%);
+  }
+
+  dialog.nashi-dialog--drawer[open]:not([data-closing]) {
+    transform: translateX(0);
+  }
+
+  @starting-style {
+    dialog.nashi-dialog--drawer[open]:not([data-closing]) {
+      transform: translateX(100%);
+    }
+  }
+}
+
+/* 共通モーダルパネル（DESIGN.md 紙面サーフェス統一） */
+.nashi-modal-panel {
+  width: 100%;
+  max-height: min(calc(100dvh - 1.5rem), 92dvh);
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.5rem;
+  border: 2px solid rgb(var(--c-beige-300));
+  background-color: rgb(var(--c-beige-50));
+  color: rgb(var(--c-beige-900));
+  box-shadow: 0 18px 44px -10px rgba(45, 40, 32, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
+  overflow: hidden;
+}
+
+html.dark .nashi-modal-panel {
+  box-shadow: 0 20px 48px -10px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.nashi-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid rgb(var(--c-beige-300));
+  background-color: rgb(var(--c-beige-150));
+  flex-shrink: 0;
+}
+
+.nashi-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.125rem 1.25rem;
+}
+
+.nashi-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  padding: 0.875rem 1.25rem;
+  border-top: 1px solid rgb(var(--c-beige-300));
+  background-color: rgb(var(--c-beige-150));
+  flex-shrink: 0;
+}
+
+@media (max-width: 639px) {
+  .nashi-modal-header,
+  .nashi-modal-body,
+  .nashi-modal-footer {
+    padding-inline: 1rem;
+  }
+}
+
+/* ネイティブ Popover API パネル（操作ヒント・ステータス詳細） */
+.nashi-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(calc(100vw - 1.5rem), 21rem);
+  border-radius: 1rem;
+  border: 2px solid rgb(var(--c-beige-300));
+  background-color: rgb(var(--c-beige-50));
+  color: rgb(var(--c-beige-900));
+  padding: 0.875rem 1rem;
+  box-shadow: 0 14px 36px -8px rgba(45, 40, 32, 0.22);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nashi-popover {
+    transform: translateY(-4px);
+  }
+}
+
+.nashi-popover:popover-open,
+.nashi-popover.is-fallback-open {
+  display: block;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nashi-popover:popover-open,
+  .nashi-popover.is-fallback-open {
+    transform: translateY(0);
+  }
+}
+
+@starting-style {
+  .nashi-popover:popover-open {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .nashi-popover:popover-open {
+      transform: translateY(-4px);
+    }
+  }
+}
+
+/* スマホドロワー内サイドバー操作（直近ログ / ランキング等）の44pxタップ領域確保 */
+.nashi-drawer-sidebar button {
+  min-block-size: 44px;
+}
+
+/* モダンセージ系・明示的トランジションボタン補助 */
+.nashi-btn-transition {
+  transition-property: background-color, border-color, color, transform, opacity, box-shadow;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* View Transitions（runViewTransition が単一コンテナへ遷移中のみ動的付与） */
+::view-transition-old(nashi-mode-stage),
+::view-transition-new(nashi-mode-stage) {
+  animation-duration: 170ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.nashi-dialog,
+  dialog.nashi-dialog::backdrop,
+  .nashi-popover {
+    transition-duration: 80ms;
+    transform: none !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

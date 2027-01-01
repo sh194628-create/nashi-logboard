@@ -4,6 +4,7 @@
 import { fetchChangelogs } from '../../api/edgeApi';
 import { markChangelogAsRead, setState } from '../../state/store';
 import { clearChildren, el } from '../../utils/dom';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 import { showToast } from '../layout/ToastAndConfetti';
 
 function getBadgeStyle(category: string): string {
@@ -69,39 +70,41 @@ export async function openChangelogModal(
   options?: OpenChangelogModalOptions,
 ): Promise<void> {
   const isWhatsNew = options?.mode === 'whats_new';
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto',
+  const titleId = nextUiId('changelog-modal-title');
+  const dlg = createNativeDialog({
+    className: 'max-w-2xl',
+    closedby: 'any',
+    labelledBy: titleId,
   });
 
-  const close = () => overlay.remove();
+  const close = () => dlg.close('dismiss');
 
   const closeBtn = el('button', {
     className:
-      'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900',
-    text: '閉じる',
-    attrs: { type: 'button' },
+      'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 text-xs font-black text-beige-900',
+    text: '✕ 閉じる',
+    attrs: { type: 'button', 'aria-label': '更新履歴を閉じる' },
   });
   closeBtn.addEventListener('click', close);
 
   const headingEl = el('h2', {
     className: 'text-base sm:text-lg font-black text-beige-900 leading-snug',
     text: isWhatsNew ? '🎉 アップデートのお知らせ' : '更新履歴（梨システム共通）',
+    attrs: { id: titleId },
   });
 
   const listArea = el('div', {
-    className: 'py-8 text-center text-sm font-bold text-beige-700',
+    className: 'nashi-modal-body py-10 text-center text-sm font-bold text-beige-700',
     text: '更新履歴を読み込んでいます...',
   });
 
   const footerSlot = el('div', { className: 'hidden shrink-0' });
 
-  const modal = el('div', {
-    className:
-      'w-full max-w-2xl max-h-[86dvh] rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-4 sm:p-6 flex flex-col gap-3.5 my-auto',
+  const panel = el('div', {
+    className: 'nashi-modal-panel',
     children: [
       el('div', {
-        className: 'flex items-center justify-between gap-2 shrink-0',
+        className: 'nashi-modal-header',
         children: [headingEl, closeBtn],
       }),
       listArea,
@@ -109,11 +112,8 @@ export async function openChangelogModal(
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
 
   try {
     const res = await fetchChangelogs();
@@ -125,7 +125,7 @@ export async function openChangelogModal(
       markChangelogAsRead();
       onRead();
       clearChildren(listArea);
-      listArea.className = 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-4 pr-1';
+      listArea.className = 'nashi-modal-body flex flex-col gap-4';
       listArea.appendChild(
         el('p', {
           className: 'text-sm text-beige-700 text-center py-8',
@@ -292,7 +292,7 @@ export async function openChangelogModal(
     let showAllEntries = !isWhatsNew;
     const renderList = () => {
       clearChildren(listArea);
-      listArea.className = 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-3.5 pr-1';
+      listArea.className = 'nashi-modal-body flex flex-col gap-3.5';
       const targets = showAllEntries ? res.changelogs : [res.changelogs[0]];
       for (const entry of targets) {
         listArea.appendChild(renderEntryCard(entry));
@@ -316,10 +316,10 @@ export async function openChangelogModal(
     renderList();
 
     if (isWhatsNew) {
-      footerSlot.className = 'shrink-0 flex items-center justify-end gap-2 pt-1';
+      footerSlot.className = 'nashi-modal-footer';
       const okBtn = el('button', {
         className:
-          'w-full sm:w-auto rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-6 py-2.5 text-sm shadow-soft hover:brightness-105 transition',
+          'nashi-btn-transition min-h-[44px] w-full sm:w-auto rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black px-6 py-2.5 text-sm shadow-soft',
         text: '確認してはじめる',
         attrs: { type: 'button' },
       });

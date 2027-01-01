@@ -6,9 +6,31 @@ import type {
   StorageUsageInfo,
   UserProfile,
 } from '../../types/models';
-import { el } from '../../utils/dom';
+import { el, svgEl } from '../../utils/dom';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 import type { ThemeMode } from '../../utils/theme';
 import { renderSidebarContent } from '../sidebar/SidebarContent';
+
+function makePortalGridIcon(): SVGSVGElement {
+  return svgEl('svg', {
+    className: 'w-4 h-4 shrink-0',
+    attrs: {
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2.2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    },
+    children: [
+      svgEl('rect', { attrs: { x: '3', y: '3', width: '7', height: '7', rx: '1.5' } }),
+      svgEl('rect', { attrs: { x: '14', y: '3', width: '7', height: '7', rx: '1.5' } }),
+      svgEl('rect', { attrs: { x: '3', y: '14', width: '7', height: '7', rx: '1.5' } }),
+      svgEl('rect', { attrs: { x: '14', y: '14', width: '7', height: '7', rx: '1.5' } }),
+    ],
+  });
+}
 
 export function openMobileDrawer(params: {
   me: UserProfile;
@@ -30,34 +52,54 @@ export function openMobileDrawer(params: {
   onOpenChangelog: () => void;
   onLogout: () => void;
 }): { close: () => void } {
-  const overlay = el('div', {
-    className: 'fixed inset-0 z-50 bg-black/55 flex justify-end',
+  const titleId = nextUiId('drawer-title');
+  const dlg = createNativeDialog({
+    variant: 'drawer',
+    closedby: 'any',
+    labelledBy: titleId,
   });
-  const close = () => overlay.remove();
+
+  const close = () => dlg.close('dismiss');
 
   const closeBtn = el('button', {
-    className: 'rounded-xl bg-beige-200 px-3 py-1.5 text-xs font-bold text-beige-900',
-    text: '閉じる',
-    attrs: { type: 'button' },
+    className:
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 text-xs font-bold text-beige-900',
+    text: '✕ 閉じる',
+    attrs: { type: 'button', 'aria-label': 'メニューを閉じる' },
   });
   closeBtn.addEventListener('click', close);
+
+  const portalBtn = el('button', {
+    className:
+      'nashi-btn-transition col-span-2 min-h-[44px] rounded-2xl bg-nashi-100 hover:bg-nashi-200 border-2 border-nashi-300 px-3.5 py-2.5 text-xs font-black text-nashi-800 flex items-center justify-between gap-2 text-left',
+    attrs: { type: 'button' },
+    children: [
+      el('span', {
+        className: 'inline-flex items-center gap-2',
+        children: [makePortalGridIcon(), el('span', { text: '梨Portalへ戻る（他コンテンツへ）' })],
+      }),
+      el('span', { className: 'text-sm leading-none', text: '→', attrs: { 'aria-hidden': 'true' } }),
+    ],
+  });
+  portalBtn.addEventListener('click', () => {
+    close();
+    params.onOpenPortal();
+  });
 
   const makeActionBtn = (
     label: string,
     onClick: () => void,
-    options?: { badge?: string; highlight?: boolean; fullWidth?: boolean },
+    options?: { badge?: string },
   ) => {
-    const spanCls = options?.fullWidth ? 'col-span-2 ' : '';
     const b = el('button', {
-      className: options?.highlight
-        ? `${spanCls}rounded-xl bg-nashi-100 border border-nashi-300 px-3 py-2.5 text-xs font-black text-nashi-800 flex items-center justify-center gap-1.5`
-        : `${spanCls}rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900 flex items-center justify-center gap-1.5`,
+      className:
+        'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 px-3 py-2 text-xs font-bold text-beige-900 flex items-center justify-center gap-1.5',
       attrs: { type: 'button' },
       children: [
         el('span', { text: label }),
         options?.badge
           ? el('span', {
-              className: 'rounded-full bg-nashi-600 text-white px-1.5 text-[9px] font-black',
+              className: 'rounded-full bg-nashi-700 text-white px-1.5 py-0.5 text-[10px] font-black leading-none',
               text: options.badge,
             })
           : null,
@@ -73,7 +115,7 @@ export function openMobileDrawer(params: {
   let curTheme = params.theme;
   const themeBtn = el('button', {
     className:
-      'col-span-2 rounded-xl bg-beige-50 border border-beige-300 px-3 py-2 text-xs font-black text-beige-900',
+      'nashi-btn-transition col-span-2 min-h-[44px] rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 px-3 py-2 text-xs font-bold text-beige-900',
     text: curTheme === 'dark' ? '☀️ ライトモードに切り替える' : '🌙 ダークモードに切り替える',
     attrs: { type: 'button' },
   });
@@ -85,7 +127,9 @@ export function openMobileDrawer(params: {
 
   let currentSidebarTab = params.sidebarTab;
   let currentRankingTab = params.rankingTab;
-  const contentHost = el('div', { className: 'flex-1 min-h-0 flex flex-col' });
+  const contentHost = el('div', {
+    className: 'nashi-drawer-sidebar flex-1 min-h-0 flex flex-col',
+  });
 
   const rerenderSidebar = () => {
     while (contentHost.firstChild) contentHost.removeChild(contentHost.firstChild);
@@ -118,30 +162,35 @@ export function openMobileDrawer(params: {
   };
   rerenderSidebar();
 
-  const sheet = el('aside', {
+  const sheet = el('div', {
     className:
-      'w-[88vw] max-w-sm h-full bg-beige-100 border-l-2 border-beige-300 p-4 flex flex-col gap-3 shadow-board',
+      'w-full h-full bg-beige-100 border-l-2 border-beige-300 p-4 flex flex-col gap-3.5 shadow-board overflow-hidden',
     children: [
       el('div', {
-        className: 'flex items-center justify-between',
+        className: 'flex items-center justify-between gap-2 pb-2 border-b border-beige-300 shrink-0',
         children: [
           el('div', {
             className: 'flex items-baseline gap-2',
             children: [
-              el('h2', { className: 'text-base font-black text-beige-900', text: 'メニュー' }),
-              el('span', { className: 'text-[11px] font-bold text-beige-700', text: DISPLAY_VERSION }),
+              el('h2', {
+                className: 'text-base font-black text-beige-900',
+                text: 'メニュー',
+                attrs: { id: titleId },
+              }),
+              el('span', {
+                className: 'text-xs font-bold text-beige-700 tabular-nums',
+                text: DISPLAY_VERSION,
+              }),
             ],
           }),
           closeBtn,
         ],
       }),
-      el('div', {
+      el('nav', {
         className: 'grid grid-cols-2 gap-2 shrink-0',
+        attrs: { 'aria-label': 'モバイルメニュー操作' },
         children: [
-          makeActionBtn('🍐 梨Portalへ戻る（他コンテンツへ移動）', params.onOpenPortal, {
-            highlight: true,
-            fullWidth: true,
-          }),
+          portalBtn,
           makeActionBtn('アーカイブ', params.onOpenArchive),
           makeActionBtn('更新履歴', params.onOpenChangelog, {
             badge: params.hasUnreadChangelog ? 'NEW' : undefined,
@@ -155,11 +204,8 @@ export function openMobileDrawer(params: {
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  overlay.appendChild(sheet);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(sheet);
+  dlg.show();
 
   return { close };
 }
