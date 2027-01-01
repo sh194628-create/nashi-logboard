@@ -9,10 +9,14 @@ import { createCanvas, GlobalFonts, loadImage } from '@napi-rs/canvas';
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-const DISCORD_BOT_TOKEN = (process.env.DISCORD_BOT_TOKEN || '').trim();
+// 万一 Secret に "Bot " 接頭辞込みで登録されていても安全に正規化する
+const DISCORD_BOT_TOKEN = (process.env.DISCORD_BOT_TOKEN || '').trim().replace(/^Bot\s+/i, '');
 const DISCORD_CHANNEL_ID = (process.env.DISCORD_CHANNEL_ID || '').trim();
 const DISCORD_WEBHOOK_URL = (process.env.DISCORD_WEBHOOK_URL || '').trim();
 const PUBLIC_SITE_URL = (process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+
+const DISCORD_USER_AGENT = 'DiscordBot (https://github.com/sh194628-create/nashi-logboard, 1.0)';
+const MAX_DISCORD_PNG_BYTES = 8 * 1024 * 1024; // 8MB 超時は自動で軽量WebP添付へフォールバック
 
 const hasBotConfig = Boolean(DISCORD_BOT_TOKEN && DISCORD_CHANNEL_ID);
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !PUBLIC_SITE_URL || (!hasBotConfig && !DISCORD_WEBHOOK_URL)) {
@@ -812,58 +816,60 @@ async function main() {
   }
 
   const posts = (recentDesc || []).reverse();
+  const postCount = totalPostCount ?? posts.length;
   const stamp = Date.now();
   const { webpBuffer, pngBuffer } = await compositeBoardPng(supabase, posts);
 
-  const storagePath = `snapshots/${jstDate}-${stamp}.webp`;
-  const { error: uploadErr } = await supabase.storage
-    .from('board-archives')
-    .upload(storagePath, webpBuffer, {
-      contentType: 'image/webp',
-      upsert: false,
-    });
-
-  if (uploadErr) {
-    throw new Error(`アーカイブ画像の保存に失敗しました: ${uploadErr.message}`);
-  }
-
-  const postCount = totalPostCount ?? posts.length;
-  const { error: dbErr } = await supabase.from('archives').insert({
-    snapshot_date_jst: jstDate,
-    storage_path: storagePath,
-    post_count: postCount,
-    caption: '定期スナップショット',
-  });
-
-  if (dbErr) {
-    throw new Error(`archives テーブルへの登録に失敗しました: ${dbErr.message}`);
-  }
-
-  if (posts.length >= KEEP_VISIBLE_POSTS) {
-    const oldestVisibleZ = Number(posts[0].z_index);
-    const cleanedCount = await cleanupBuriedPostMedia(supabase, oldestVisibleZ);
-    if (cleanedCount > 0) {
-      console.log(`埋もれた古い画像ファイルを ${cleanedCount} 件整理しました`);
-    }
-  }
-
   const portalUrl = `${PUBLIC_SITE_URL}/?app=portal`;
   const logboardDirectUrl = `${PUBLIC_SITE_URL}/?app=logboard`;
-  const filename = `nashi-logboard-${jstDate}.png`;
+  const useWebpForDiscord = pngBuffer.length > MAX_DISCORD_PNG_BYTES;
+  const discordImageBuf = useWebpForDiscord ? webpBuffer : pngBuffer;
+  const discordImageMime = useWebpForDiscord ? 'image/webp' : 'image/png';
+  const filename = `nashi-logboard-${jstDate}.${useWebpForDiscord ? 'webp' : 'png'}`;
 
   const messageContent =
     `🍐 **梨LogBoard 定期スナップショット（${jstDate}）**\n` +
     `累計投稿数: **${postCount}件** — 下のボタンからワンタップでサイトを開けます👇`;
+  const fallbackLinksContent =
+    `🍐 **梨LogBoard 定期スナップショット（${jstDate}）**\n` +
+    `累計投稿数: **${postCount}件**\n` +
+    `🍐 梨Portalを開く → <${portalUrl}>\n` +
+    `📌 梨LogBoardを開く → <${logboardDirectUrl}>`;
 
   const buildMultipartForm = (payload) => {
     const f = new FormData();
     f.append('payload_json', JSON.stringify(payload));
-    f.append('files[0]', new Blob([pngBuffer], { type: 'image/png' }), filename);
+    f.append('files[0]', new Blob([discordImageBuf], { type: discordImageMime }), filename);
     return f;
   };
 
+  const postWithRateLimitRetry = async (url, initFactory) => {
+    let res = await fetch(url, initFactory());
+    if (res.status === 429) {
+      const rateBody = await res.json().catch(() => ({}));
+      const waitMs = Math.min(15_000, Math.ceil((Number(rateBody.retry_after) || 2) * 1000) + 250);
+      console.warn(`[Discord RateLimit] ${waitMs}ms 待機後に再送します...`);
+      await new Promise((r) => setTimeout(r, waitMs));
+      res = await fetch(url, initFactory());
+    }
+    return res;
+  };
+
+  // =========================================================================
+  // 重要: 先に Discord 投稿を完了させてから archives テーブルへ登録する
+  // （Discord送信失敗時に archives だけ先に登録されて後続の予備枠が全スキップされるのを防ぐ）
+  // =========================================================================
+  const failureLogs = [];
+  let discordDeliveredMode = '';
+
   if (hasBotConfig) {
-    // Discord Bot アカウント経由で送信（Embed枠で縮小させず 1200x1200 画像を直接添付 ＋ 下部にリンクボタン配置）
+    const botEndpoint = `https://discord.com/api/v10/channels/${encodeURIComponent(DISCORD_CHANNEL_ID)}/messages`;
+    const botHeaders = {
+      Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
+      'User-Agent': DISCORD_USER_AGENT,
+    };
+
+    // 1) Discord Bot 直接画像添付 ＋ リンクボタン（User-Agent必須）
     const botPayload = {
       content: messageContent,
       attachments: [
@@ -897,71 +903,145 @@ async function main() {
       allowed_mentions: { parse: [] },
     };
 
-    const botEndpoint = `https://discord.com/api/v10/channels/${encodeURIComponent(DISCORD_CHANNEL_ID)}/messages`;
-    let botRes = await fetch(botEndpoint, {
+    const botRes = await postWithRateLimitRetry(botEndpoint, () => ({
       method: 'POST',
-      headers: {
-        Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
-      },
+      headers: botHeaders,
       body: buildMultipartForm(botPayload),
+    }));
+
+    if (botRes.ok) {
+      discordDeliveredMode = 'Discord Bot（1200x1200直接添付＋リンクボタン）';
+    } else {
+      const botErrText = await botRes.text().catch(() => '');
+      const summary = `Discord Bot 送信失敗 (${botRes.status}): ${botErrText.slice(0, 300)}`;
+      console.warn(`[warn] ${summary}`);
+      failureLogs.push(summary);
+
+      // 400 系（components/attachments フォーマット起因等）の場合は Bot シンプル形式で1回再試行
+      if (botRes.status === 400) {
+        const botSimplePayload = {
+          content: fallbackLinksContent,
+          allowed_mentions: { parse: [] },
+        };
+        const botSimpleRes = await postWithRateLimitRetry(botEndpoint, () => ({
+          method: 'POST',
+          headers: botHeaders,
+          body: buildMultipartForm(botSimplePayload),
+        }));
+        if (botSimpleRes.ok) {
+          discordDeliveredMode = 'Discord Bot（直接添付・通常リンク形式）';
+        } else {
+          const simpleErr = await botSimpleRes.text().catch(() => '');
+          const simpleSummary = `Discord Bot シンプル形式も失敗 (${botSimpleRes.status}): ${simpleErr.slice(0, 300)}`;
+          console.warn(`[warn] ${simpleSummary}`);
+          failureLogs.push(simpleSummary);
+        }
+      }
+    }
+  }
+
+  // Bot 未設定 または Bot 送信失敗時は、設定済みの Discord Webhook へ自動フォールバックして確実に届ける
+  if (!discordDeliveredMode && DISCORD_WEBHOOK_URL) {
+    if (hasBotConfig) {
+      console.warn('[fallback] Discord Bot 送信が失敗したため DISCORD_WEBHOOK_URL へフォールバック送信します。');
+    } else {
+      console.warn(
+        '[notice] DISCORD_BOT_TOKEN / DISCORD_CHANNEL_ID が未設定のため Webhook 経由で送信します。',
+      );
+    }
+
+    const logoPublicUrl = `${PUBLIC_SITE_URL}/assets/Gemini_Generated_Image.jpeg`;
+    const webhookDirectPayload = {
+      username: '梨LogBoard 定期便',
+      avatar_url: logoPublicUrl,
+      content: fallbackLinksContent,
+      allowed_mentions: { parse: [] },
+    };
+
+    const webhookRes = await postWithRateLimitRetry(DISCORD_WEBHOOK_URL, () => ({
+      method: 'POST',
+      headers: { 'User-Agent': DISCORD_USER_AGENT },
+      body: buildMultipartForm(webhookDirectPayload),
+    }));
+
+    if (webhookRes.ok) {
+      discordDeliveredMode = 'Discord Webhook（直接画像添付）';
+    } else {
+      const whErrText = await webhookRes.text().catch(() => '');
+      const whSummary = `Discord Webhook 直接添付失敗 (${webhookRes.status}): ${whErrText.slice(0, 300)}`;
+      console.warn(`[warn] ${whSummary}`);
+      failureLogs.push(whSummary);
+
+      // 最終フォールバック: 実績のある Embed 添付形式
+      const webhookEmbedPayload = {
+        username: '梨LogBoard 定期便',
+        avatar_url: logoPublicUrl,
+        content: fallbackLinksContent,
+        embeds: [
+          {
+            title: `🍐 梨LogBoard 定期スナップショット（${jstDate}）`,
+            description: `累計投稿数: **${postCount}件**`,
+            color: 0x2e723c,
+            image: { url: `attachment://${filename}` },
+          },
+        ],
+        allowed_mentions: { parse: [] },
+      };
+      const webhookEmbedRes = await postWithRateLimitRetry(DISCORD_WEBHOOK_URL, () => ({
+        method: 'POST',
+        headers: { 'User-Agent': DISCORD_USER_AGENT },
+        body: buildMultipartForm(webhookEmbedPayload),
+      }));
+      if (webhookEmbedRes.ok) {
+        discordDeliveredMode = 'Discord Webhook（Embedフォールバック）';
+      } else {
+        const whEmbedErr = await webhookEmbedRes.text().catch(() => '');
+        failureLogs.push(
+          `Discord Webhook Embed形式も失敗 (${webhookEmbedRes.status}): ${whEmbedErr.slice(0, 300)}`,
+        );
+      }
+    }
+  }
+
+  if (!discordDeliveredMode) {
+    throw new Error(`すべてのDiscord送信手段が失敗しました:\n${failureLogs.join('\n')}`);
+  }
+
+  // Discord 送信成功後にアーカイブ画像を Private Storage へ保存し archives へ登録する
+  const storagePath = `snapshots/${jstDate}-${stamp}.webp`;
+  const { error: uploadErr } = await supabase.storage
+    .from('board-archives')
+    .upload(storagePath, webpBuffer, {
+      contentType: 'image/webp',
+      upsert: false,
     });
 
-    // Discord API レート制限 (429) 遵守リトライ
-    if (botRes.status === 429) {
-      const rateBody = await botRes.json().catch(() => ({}));
-      const waitMs = Math.min(15_000, Math.ceil((Number(rateBody.retry_after) || 2) * 1000) + 250);
-      console.warn(`[Discord RateLimit] ${waitMs}ms 待機後に再送します...`);
-      await new Promise((r) => setTimeout(r, waitMs));
-      botRes = await fetch(botEndpoint, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bot ${DISCORD_BOT_TOKEN}`,
-        },
-        body: buildMultipartForm(botPayload),
-      });
-    }
-
-    if (!botRes.ok) {
-      const errText = await botRes.text().catch(() => '');
-      throw new Error(`Discord Bot 送信失敗 (${botRes.status}): ${errText}`);
-    }
-
-    console.log(
-      `定期アーカイブ保存＆Discord Bot投稿完了（1200x1200直接添付＋リンクボタン）: ${storagePath} (累計 ${postCount} 件)`,
-    );
-    return;
+  if (uploadErr) {
+    throw new Error(`アーカイブ画像の保存に失敗しました: ${uploadErr.message}`);
   }
 
-  // フォールバック: DISCORD_BOT_TOKEN 未設定環境でのみ Webhook 経由で直接画像添付（Embed不使用）
-  console.warn(
-    '[notice] DISCORD_BOT_TOKEN / DISCORD_CHANNEL_ID が未設定のため Webhook フォールバックで直接画像添付送信します（ボタン表示には Bot 設定を推奨）。',
-  );
-  const logoPublicUrl = `${PUBLIC_SITE_URL}/assets/Gemini_Generated_Image.jpeg`;
-  const webhookDirectPayload = {
-    username: '梨LogBoard 定期便',
-    avatar_url: logoPublicUrl,
-    content: `${messageContent}\n🍐 梨Portalを開く → <${portalUrl}>\n📌 梨LogBoardを開く → <${logboardDirectUrl}>`,
-    attachments: [
-      {
-        id: 0,
-        filename,
-        description: `梨LogBoard 1200x1200 スナップショット (${jstDate})`,
-      },
-    ],
-    allowed_mentions: { parse: [] },
-  };
-
-  const webhookRes = await fetch(DISCORD_WEBHOOK_URL, {
-    method: 'POST',
-    body: buildMultipartForm(webhookDirectPayload),
+  const { error: dbErr } = await supabase.from('archives').insert({
+    snapshot_date_jst: jstDate,
+    storage_path: storagePath,
+    post_count: postCount,
+    caption: '定期スナップショット',
   });
 
-  if (!webhookRes.ok) {
-    const errText = await webhookRes.text().catch(() => '');
-    throw new Error(`Discord Webhook 送信失敗 (${webhookRes.status}): ${errText}`);
+  if (dbErr) {
+    throw new Error(`archives テーブルへの登録に失敗しました: ${dbErr.message}`);
   }
 
-  console.log(`定期アーカイブ保存＆Discord投稿完了: ${storagePath} (累計 ${postCount} 件)`);
+  if (posts.length >= KEEP_VISIBLE_POSTS) {
+    const oldestVisibleZ = Number(posts[0].z_index);
+    const cleanedCount = await cleanupBuriedPostMedia(supabase, oldestVisibleZ);
+    if (cleanedCount > 0) {
+      console.log(`埋もれた古い画像ファイルを ${cleanedCount} 件整理しました`);
+    }
+  }
+
+  console.log(
+    `定期Discord投稿＆アーカイブ保存完了 [${discordDeliveredMode}]: ${storagePath} (累計 ${postCount} 件)`,
+  );
 }
 
 main().catch((err) => {
