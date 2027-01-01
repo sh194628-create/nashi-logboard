@@ -29,8 +29,14 @@ import {
 import { DISPLAY_VERSION } from '../../config/version';
 import { hasUnreadChangelog } from '../../state/store';
 import { renderUserAvatar, renderUserTitleBadge } from '../../utils/avatar';
-import { clearChildren, el } from '../../utils/dom';
+import { clearChildren, el, svgEl } from '../../utils/dom';
 import { countChars } from '../../utils/emoji';
+import {
+  createNativeDialog,
+  nextUiId,
+  runViewTransition,
+  wirePopoverTrigger,
+} from '../../utils/modernUi';
 import { getTheme, toggleTheme } from '../../utils/theme';
 import { formatRelativeTime } from '../../utils/time';
 import { openChangelogModal } from '../changelog/ChangelogModal';
@@ -268,26 +274,37 @@ export function mountLiveScreen(
       return;
     }
 
-    const overlay = el('div', {
-      className:
-        'fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4',
+    const titleId = nextUiId('live-start-title');
+    const dlg = createNativeDialog({
+      className: 'max-w-md',
+      closedby: 'any',
+      labelledBy: titleId,
     });
-    const close = () => overlay.remove();
+    const close = () => dlg.close('dismiss');
 
     const titleInput = el('input', {
       className:
-        'w-full rounded-xl border-2 border-beige-300 bg-white px-3 py-2 text-sm font-bold text-beige-900 focus:border-nashi-600 focus:outline-none',
+        'w-full min-h-[44px] rounded-xl border-2 border-beige-300 bg-white px-3.5 py-2 text-sm font-bold text-beige-900 focus:border-nashi-600',
       attrs: {
         type: 'text',
         maxlength: '100',
         placeholder: `${dashboard.me.display_name}さんの配信`,
         value: `${dashboard.me.display_name}さんの配信`,
+        autofocus: '',
       },
     });
 
+    const headerCloseBtn = el('button', {
+      className:
+        'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 text-sm font-black',
+      text: '✕',
+      attrs: { type: 'button', 'aria-label': 'モーダルを閉じる' },
+    });
+    headerCloseBtn.addEventListener('click', close);
+
     const cancelBtn = el('button', {
       className:
-        'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-4 py-2 text-xs font-bold transition',
+        'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 px-4 py-2 text-xs font-bold',
       text: 'キャンセル',
       attrs: { type: 'button' },
     });
@@ -295,48 +312,52 @@ export function mountLiveScreen(
 
     const startBtn = el('button', {
       className:
-        'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white px-4 py-2 text-xs font-black shadow-sm hover:brightness-105 transition',
+        'nashi-btn-transition min-h-[44px] rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white px-4 py-2 text-xs font-black shadow-soft',
       text: '🎬 自分の配信を開始して配信画面へ',
       attrs: { type: 'button' },
     });
     startBtn.addEventListener('click', () => {
       const title = titleInput.value.trim();
-      close();
+      dlg.close('submit');
       void claimAndEnterStudio(title);
     });
 
-    const dialog = el('div', {
-      className:
-        'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 flex flex-col gap-3.5',
+    const panel = el('div', {
+      className: 'nashi-modal-panel',
       children: [
         el('div', {
+          className: 'nashi-modal-header',
           children: [
             el('h2', {
               className: 'text-base font-black text-beige-900',
               text: '🎬 自分の配信セッションを開始しますか？',
+              attrs: { id: titleId },
             }),
+            headerCloseBtn,
+          ],
+        }),
+        el('div', {
+          className: 'nashi-modal-body flex flex-col gap-3.5',
+          children: [
             el('p', {
-              className: 'text-xs font-bold text-beige-700 mt-1 leading-relaxed',
+              className: 'text-xs font-bold text-beige-700 leading-relaxed',
               text: '配信準備やテスト・手動配信を開始し、あなた専用の配信画面（OBSスチームパンクオーバーレイ管理・16:10⇔16:9切替）へ移動します。配信中は他のメンバーから設定が上書きされないようロックされます。',
+            }),
+            el('label', {
+              className: 'flex flex-col gap-1.5 text-xs font-black text-beige-800',
+              children: [el('span', { text: '配信タイトル（任意・開始後も変更可能）' }), titleInput],
             }),
           ],
         }),
-        el('label', {
-          className: 'flex flex-col gap-1 text-xs font-black text-beige-800',
-          children: [el('span', { text: '配信タイトル（任意・開始後も変更可能）' }), titleInput],
-        }),
         el('div', {
-          className: 'flex items-center justify-end gap-2 pt-1',
+          className: 'nashi-modal-footer',
           children: [cancelBtn, startBtn],
         }),
       ],
     });
 
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) close();
-    });
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
+    dlg.dialog.appendChild(panel);
+    dlg.show();
     titleInput.focus();
   };
 
@@ -655,15 +676,35 @@ export function mountLiveScreen(
     const unread = hasUnreadChangelog();
 
     const logoImg = el('img', {
-      className: 'brand-logo-img w-8 h-8 sm:w-9 sm:h-9 rounded-lg shrink-0',
+      className:
+        'brand-logo-img w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#F4EAD8] ring-1 ring-beige-300 shrink-0',
       attrs: { src: ENV.logoUrl, alt: '梨Live ロゴ' },
+    });
+
+    const portalGridIcon = svgEl('svg', {
+      className: 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0',
+      attrs: {
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2.2',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+      },
+      children: [
+        svgEl('rect', { attrs: { x: '3', y: '3', width: '7', height: '7', rx: '1.5' } }),
+        svgEl('rect', { attrs: { x: '14', y: '3', width: '7', height: '7', rx: '1.5' } }),
+        svgEl('rect', { attrs: { x: '3', y: '14', width: '7', height: '7', rx: '1.5' } }),
+        svgEl('rect', { attrs: { x: '14', y: '14', width: '7', height: '7', rx: '1.5' } }),
+      ],
     });
 
     const portalBackBtn = el('button', {
       className:
-        'shrink-0 whitespace-nowrap rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black text-nashi-800 transition flex items-center gap-1',
-      text: '🍐 梨Portalへ戻る',
-      attrs: { type: 'button' },
+        'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 text-xs font-black text-nashi-800 shadow-sm inline-flex items-center justify-center gap-1.5',
+      attrs: { type: 'button', title: '梨Portalへ戻る' },
+      children: [portalGridIcon, el('span', { text: '梨Portal' })],
     });
     portalBackBtn.addEventListener('click', () => callbacks.onBackToPortal());
 
@@ -673,7 +714,7 @@ export function mountLiveScreen(
       if (viewMode === 'studio' && isSelfActiveStreamer()) {
         const toViewerBtn = el('button', {
           className:
-            'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black text-beige-900 transition',
+            'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 text-xs font-black text-beige-900',
           text: '👁️ 視聴者画面へ',
           attrs: { type: 'button' },
         });
@@ -682,7 +723,7 @@ export function mountLiveScreen(
       } else if (isSelfActiveStreamer()) {
         const resumeStudioBtn = el('button', {
           className:
-            'shrink-0 whitespace-nowrap rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black shadow-sm transition',
+            'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-3 text-xs font-black shadow-sm',
           text: startingStream ? '準備中...' : '🎬 配信画面へ戻る',
           attrs: { type: 'button' },
         });
@@ -692,7 +733,7 @@ export function mountLiveScreen(
       } else if (isOtherStreaming()) {
         const lockedBadge = el('button', {
           className:
-            'shrink-0 whitespace-nowrap rounded-xl bg-beige-200/80 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-700 cursor-not-allowed opacity-85',
+            'nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-200/80 border border-beige-300 px-3 text-xs font-bold text-beige-700 cursor-not-allowed opacity-85',
           text: `🔒 ${getActiveStreamerDisplayName()}さんが配信中`,
           attrs: {
             type: 'button',
@@ -704,7 +745,7 @@ export function mountLiveScreen(
       } else {
         const startStudioBtn = el('button', {
           className:
-            'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-nashi-100 border border-beige-300 hover:border-nashi-400 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-800 hover:text-nashi-800 transition',
+            'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-150 hover:bg-nashi-100 border border-beige-300 hover:border-nashi-400 px-3 text-xs font-bold text-beige-900 hover:text-nashi-800',
           text: startingStream ? '開始中...' : '🎬 配信する',
           attrs: {
             type: 'button',
@@ -719,7 +760,7 @@ export function mountLiveScreen(
 
     const refreshBtn = el('button', {
       className:
-        'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition',
+        'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 text-xs font-bold text-beige-900',
       text: '更新',
       attrs: { type: 'button' },
     });
@@ -727,7 +768,7 @@ export function mountLiveScreen(
 
     const themeBtn = el('button', {
       className:
-        'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition',
+        'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 text-xs font-bold text-beige-900',
       text: theme === 'dark' ? '☀️ ライト' : '🌙 ダーク',
       attrs: { type: 'button' },
     });
@@ -738,13 +779,13 @@ export function mountLiveScreen(
 
     const changelogBtn = el('button', {
       className:
-        'relative shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition inline-flex items-center gap-1',
+        'nashi-btn-transition nashi-touch-target relative shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 text-xs font-bold text-beige-900 inline-flex items-center justify-center gap-1.5',
       attrs: { type: 'button' },
       children: [
         el('span', { text: '更新履歴' }),
         unread
           ? el('span', {
-              className: 'rounded-full bg-nashi-600 text-white px-1.5 text-[9px] font-black',
+              className: 'rounded-full bg-nashi-700 text-white px-1.5 py-0.5 text-[10px] font-black leading-none',
               text: 'NEW',
             })
           : null,
@@ -754,16 +795,45 @@ export function mountLiveScreen(
 
     const logoutBtn = el('button', {
       className:
-        'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-800 transition',
+        'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 text-xs font-bold text-beige-900',
       text: 'ログアウト',
       attrs: { type: 'button' },
     });
     logoutBtn.addEventListener('click', callbacks.onLogout);
 
+    const liveSyncBtn = el('button', {
+      className:
+        'nashi-btn-transition hidden sm:inline-flex items-center gap-1.5 min-h-[32px] rounded-full bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 text-[11px] font-bold text-beige-800 shrink-0',
+      attrs: {
+        type: 'button',
+        'aria-label': realtimeConnected ? 'リアルタイム同期中（詳細を表示）' : '自動更新待機中（詳細を表示）',
+      },
+      children: [
+        el('span', {
+          className: `w-2 h-2 rounded-full ${realtimeConnected ? 'bg-nashi-500' : 'bg-beige-400'}`,
+          attrs: { 'aria-hidden': 'true' },
+        }),
+        el('span', { text: realtimeConnected ? '同期中' : '自動更新' }),
+      ],
+    });
+    const liveSyncPopover = el('div', {
+      children: [
+        el('p', {
+          className: 'text-xs font-black text-nashi-800 mb-1',
+          text: realtimeConnected ? '梨Live リアルタイム同期中' : '自動バックグラウンド同期',
+        }),
+        el('p', {
+          className: 'text-xs text-beige-800 leading-relaxed',
+          text: '配信ステータス・Discordコメント連携・梨LogBoard自動実況をリアルタイムに反映します。',
+        }),
+      ],
+    });
+    wirePopoverTrigger(liveSyncBtn, liveSyncPopover);
+
     headerSlot.appendChild(
       el('header', {
         className:
-          'sticky top-0 z-20 bg-beige-50/95 backdrop-blur border-b-2 border-beige-300 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 flex-wrap',
+          'sticky top-0 z-20 bg-beige-50/95 backdrop-blur border-b-2 border-beige-300 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2.5 flex-wrap',
         children: [
           el('div', {
             className: 'flex items-center gap-2.5 min-w-0',
@@ -776,28 +846,19 @@ export function mountLiveScreen(
                     className: 'flex items-center gap-1.5',
                     children: [
                       el('h1', {
-                        className: 'text-base sm:text-lg font-black text-beige-900 truncate',
+                        className: 'text-base sm:text-lg font-black tracking-tight text-beige-900 truncate',
                         text: '梨Live',
                       }),
                       el('span', {
-                        className: 'text-[11px] font-bold text-beige-700',
+                        className: 'text-[11px] font-bold text-beige-700 tabular-nums',
                         text: DISPLAY_VERSION,
                       }),
-                      el('span', {
-                        className: 'inline-flex items-center gap-1 text-[10px] font-bold text-beige-700',
-                        children: [
-                          el('span', {
-                            className: `w-2 h-2 rounded-full ${
-                              realtimeConnected ? 'bg-nashi-400 animate-pulse' : 'bg-beige-400'
-                            }`,
-                          }),
-                          el('span', { text: 'SYNC' }),
-                        ],
-                      }),
+                      liveSyncBtn,
+                      liveSyncPopover,
                     ],
                   }),
                   el('p', {
-                    className: 'text-[10px] font-bold text-nashi-500 truncate',
+                    className: 'text-[11px] font-bold text-nashi-700 truncate',
                     text: 'by 梨Inc. — Discord配信連動・視聴者参加ステージ',
                   }),
                 ],
@@ -806,6 +867,7 @@ export function mountLiveScreen(
           }),
           el('nav', {
             className: 'flex items-center gap-1.5 flex-wrap',
+            attrs: { 'aria-label': '梨Liveナビゲーション' },
             children: [portalBackBtn, refreshBtn, themeBtn, changelogBtn, logoutBtn, studioActionBtn],
           }),
         ],
@@ -925,9 +987,10 @@ export function mountLiveScreen(
 
     commentInputEl = el('input', {
       className:
-        'w-full min-w-0 sm:flex-1 rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2.5 text-sm font-bold text-beige-900 focus:border-nashi-600 focus:outline-none',
+        'w-full min-w-0 min-h-[44px] sm:flex-1 rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2 text-sm font-bold text-beige-900 focus:border-nashi-600',
       attrs: {
         type: 'text',
+        'aria-label': '配信へ送るコメント',
         maxlength: String(LIVE_CONFIG.maxCommentChars * 4),
         placeholder: '配信へコメントを送ろう！（最大140文字）',
       },
@@ -935,7 +998,7 @@ export function mountLiveScreen(
 
     sendBtnEl = el('button', {
       className:
-        'rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-5 py-2 sm:py-2.5 text-xs sm:text-sm shadow-sm hover:brightness-105 disabled:opacity-45 transition shrink-0 whitespace-nowrap',
+        'nashi-btn-transition min-h-[44px] rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black px-5 py-2 text-xs sm:text-sm shadow-soft disabled:opacity-45 disabled:cursor-not-allowed shrink-0 whitespace-nowrap',
       text: 'コメント送信',
       attrs: { type: 'button', disabled: 'true' },
     });
@@ -1067,7 +1130,8 @@ export function mountLiveScreen(
     const myLv = dashboard.me.live_level;
 
     const tabRow = el('div', {
-      className: 'rounded-2xl bg-beige-200 p-1 grid grid-cols-2 gap-1',
+      className: 'rounded-2xl bg-beige-200/90 border border-beige-300 p-1 grid grid-cols-2 gap-1',
+      attrs: { role: 'tablist', 'aria-label': '梨Liveサイドパネル切替' },
     });
     for (const tb of [
       { id: 'style' as const, label: '🎨 スタイル装飾' },
@@ -1076,14 +1140,17 @@ export function mountLiveScreen(
       const active = activeRightTab === tb.id;
       const b = el('button', {
         className: active
-          ? 'rounded-xl bg-nashi-700 text-white py-1.5 text-xs font-black'
-          : 'rounded-xl text-beige-900 py-1.5 text-xs font-bold',
+          ? 'nashi-btn-transition min-h-[44px] rounded-xl bg-nashi-700 text-white py-1.5 text-xs font-black shadow-sm'
+          : 'nashi-btn-transition min-h-[44px] rounded-xl bg-transparent hover:bg-beige-50/80 text-beige-900 py-1.5 text-xs font-bold',
         text: tb.label,
-        attrs: { type: 'button' },
+        attrs: { type: 'button', role: 'tab', 'aria-selected': active ? 'true' : 'false' },
       });
       b.addEventListener('click', () => {
-        activeRightTab = tb.id;
-        renderSidePanel();
+        if (activeRightTab === tb.id) return;
+        runViewTransition(() => {
+          activeRightTab = tb.id;
+          renderSidePanel();
+        }, sidePanelSlot);
       });
       tabRow.appendChild(b);
     }

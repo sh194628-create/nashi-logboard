@@ -310,13 +310,14 @@ export function mountPortalScreen(
 
     // 1. ヘッダー
     const logoImg = el('img', {
-      className: 'brand-logo-img w-9 h-9 sm:w-10 sm:h-10 rounded-xl shrink-0',
+      className:
+        'brand-logo-img w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#F4EAD8] ring-1 ring-beige-300 shrink-0',
       attrs: { src: ENV.logoUrl, alt: '梨Portal ロゴ' },
     });
 
     const rewardsHeaderBtn = el('button', {
       className:
-        'shrink-0 whitespace-nowrap rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-black text-nashi-800 transition',
+        'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 px-3 text-xs font-black text-nashi-800 shadow-sm tabular-nums',
       attrs: { type: 'button' },
       children: [
         el('span', { className: 'sm:hidden', text: `🎁 報酬 (${unlockedStats.unlocked}/${unlockedStats.total})` }),
@@ -327,7 +328,7 @@ export function mountPortalScreen(
 
     const themeBtn = el('button', {
       className:
-        'shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition',
+        'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 text-xs font-bold text-beige-900',
       text: theme === 'dark' ? '☀️ ライト' : '🌙 ダーク',
       attrs: { type: 'button', title: 'テーマ切り替え' },
     });
@@ -338,14 +339,14 @@ export function mountPortalScreen(
 
     const changelogBtn = el('button', {
       className:
-        'relative shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-900 transition inline-flex items-center gap-1.5',
+        'nashi-btn-transition nashi-touch-target relative shrink-0 whitespace-nowrap rounded-xl bg-beige-150 hover:bg-beige-200 border border-beige-300 px-3 text-xs font-bold text-beige-900 inline-flex items-center justify-center gap-1.5',
       attrs: { type: 'button' },
       children: [
         el('span', { text: '更新履歴' }),
         unread
           ? el('span', {
               className:
-                'rounded-full bg-nashi-600 text-white px-1.5 py-0.2 text-[9px] font-black',
+                'rounded-full bg-nashi-700 text-white px-1.5 py-0.5 text-[10px] font-black leading-none',
               text: 'NEW',
             })
           : null,
@@ -357,7 +358,7 @@ export function mountPortalScreen(
 
     const logoutBtn = el('button', {
       className:
-        'shrink-0 whitespace-nowrap rounded-xl bg-beige-200 hover:bg-beige-300 px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11px] sm:text-xs font-bold text-beige-800 transition',
+        'nashi-btn-transition nashi-touch-target shrink-0 whitespace-nowrap inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 px-3 text-xs font-bold text-beige-900',
       text: 'ログアウト',
       attrs: { type: 'button' },
     });
@@ -365,7 +366,7 @@ export function mountPortalScreen(
 
     const header = el('header', {
       className:
-        'sticky top-0 z-20 bg-beige-50/95 backdrop-blur border-b-2 border-beige-300 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2 flex-wrap',
+        'sticky top-0 z-20 bg-beige-50/95 backdrop-blur border-b-2 border-beige-300 px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2.5 flex-wrap',
       children: [
         el('div', {
           className: 'flex items-center gap-2.5 min-w-0',
@@ -378,17 +379,17 @@ export function mountPortalScreen(
                   className: 'flex items-center gap-1.5',
                   children: [
                     el('h1', {
-                      className: 'text-base sm:text-lg font-black text-beige-900 truncate',
+                      className: 'text-base sm:text-lg font-black tracking-tight text-beige-900 truncate',
                       text: '梨Portal',
                     }),
                     el('span', {
-                      className: 'text-[11px] font-bold text-beige-700',
+                      className: 'text-[11px] font-bold text-beige-700 tabular-nums',
                       text: DISPLAY_VERSION,
                     }),
                   ],
                 }),
                 el('p', {
-                  className: 'text-[10px] font-bold text-nashi-500',
+                  className: 'text-[11px] font-bold text-nashi-700',
                   text: 'by 梨Inc. — メンバー専用ポータルハブ',
                 }),
               ],
@@ -397,6 +398,7 @@ export function mountPortalScreen(
         }),
         el('nav', {
           className: 'flex items-center gap-1.5 sm:gap-2 flex-wrap',
+          attrs: { 'aria-label': '梨Portalナビゲーション' },
           children: [rewardsHeaderBtn, themeBtn, changelogBtn, logoutBtn],
         }),
       ],
@@ -410,7 +412,7 @@ export function mountPortalScreen(
     const myTitle = renderUserTitleBadge(equipped);
     const dressUpBtn = el('button', {
       className:
-        'w-full sm:w-auto shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 hover:brightness-105 text-white px-4 py-2 text-xs sm:text-sm font-black shadow-sm transition text-center',
+        'nashi-btn-transition min-h-[44px] w-full sm:w-auto shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white px-4 py-2.5 text-xs sm:text-sm font-black shadow-soft text-center',
       text: '🎁 報酬カタログ＆着せ替え',
       attrs: { type: 'button' },
     });
@@ -471,14 +473,12 @@ export function mountPortalScreen(
       const openBtn = isCurrentPortal
         ? el('div', {
             className:
-              'mt-1 w-full rounded-xl bg-nashi-100 border border-nashi-300 text-nashi-800 px-4 py-2.5 text-sm font-black flex items-center justify-center gap-1.5 select-none',
+              'mt-1 w-full min-h-[44px] rounded-xl bg-nashi-100 border border-nashi-300 text-nashi-800 px-4 py-2.5 text-sm font-black flex items-center justify-center gap-1.5 select-none',
             text: '🍐 現在表示中（中継ハブ）',
           })
         : el('button', {
             className:
-              app.id === 'arcade'
-                ? 'mt-1 w-full rounded-xl bg-[#1B4D2E] hover:bg-[#25663D] text-white px-4 py-2.5 text-sm font-black shadow-sm transition flex items-center justify-center gap-1.5'
-                : 'mt-1 w-full rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-4 py-2.5 text-sm font-black shadow-sm transition flex items-center justify-center gap-1.5',
+              'nashi-btn-transition mt-1 w-full min-h-[44px] rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white px-4 py-2.5 text-sm font-black shadow-soft active:scale-[0.99] flex items-center justify-center gap-1.5',
             text: `${app.name} を開く →`,
             attrs: { type: 'button' },
           });
@@ -590,7 +590,7 @@ export function mountPortalScreen(
 
         const nextPreviewBtn = el('button', {
           className:
-            'mt-1 w-full rounded-xl bg-beige-100 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-left text-[11px] font-bold text-beige-900 flex items-center justify-between gap-2 transition',
+            'nashi-btn-transition mt-1 w-full min-h-[44px] rounded-xl bg-beige-100 hover:bg-beige-200 border border-beige-300 px-3 py-2 text-left text-xs font-bold text-beige-900 flex items-center justify-between gap-2',
           attrs: { type: 'button' },
           children: [
             el('span', {
@@ -704,12 +704,13 @@ export function mountPortalScreen(
     // 6. 初期表示ページ設定（全4コンテンツ対応）
     const optionsGrid = el('div', {
       className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5',
+      attrs: { role: 'group', 'aria-label': '初期表示ページ選択' },
     });
 
     for (const app of APPS_REGISTRY.filter((a) => a.selectableAsDefault)) {
       const isSelected = currentDefault === app.id;
       const optBtn = el('button', {
-        className: 'portal-default-option flex flex-col gap-1',
+        className: 'nashi-btn-transition portal-default-option min-h-[64px] flex flex-col justify-center gap-1',
         attrs: {
           type: 'button',
           'data-selected': isSelected ? 'true' : 'false',

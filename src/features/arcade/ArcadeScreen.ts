@@ -29,7 +29,8 @@ import {
   renderUserAvatar,
   renderUserTitleBadge,
 } from '../../utils/avatar';
-import { clearChildren, el } from '../../utils/dom';
+import { clearChildren, el, svgEl } from '../../utils/dom';
+import { createNativeDialog, nextUiId, runViewTransition } from '../../utils/modernUi';
 import { formatJstDateTime, formatPlayDurationMs } from '../../utils/time';
 import { openChangelogModal } from '../changelog/ChangelogModal';
 import { showToast } from '../layout/ToastAndConfetti';
@@ -266,9 +267,14 @@ export function mountArcadeScreen(
     }
   };
 
-  const lobbySessionsSub = subscribeArcadeLobbySessions(() => {
-    void refreshLiveSessions();
-  });
+  let lobbySessionsSub: { stop: () => void } = { stop: () => {} };
+  try {
+    lobbySessionsSub = subscribeArcadeLobbySessions(() => {
+      void refreshLiveSessions();
+    });
+  } catch {
+    // Realtime未接続環境でもロビー表示を安全に維持
+  }
 
   const loadLobbyOnce = async () => {
     loading = true;
@@ -376,11 +382,13 @@ export function mountArcadeScreen(
   };
 
   const openRankingModal = (initialTab: string) => {
-    const overlay = el('div', {
-      className:
-        'fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto',
+    const titleId = nextUiId('arcade-rank-title');
+    const dlg = createNativeDialog({
+      className: 'max-w-xl',
+      closedby: 'any',
+      labelledBy: titleId,
     });
-    const close = () => overlay.remove();
+    const close = () => dlg.close('dismiss');
 
     let currentTab = initialTab; // mode.gameId or '__level__'
     let modalLoading = false;
@@ -389,15 +397,18 @@ export function mountArcadeScreen(
       cachedGameRankings.set(dashboard.game_id, dashboard.game_ranking);
     }
 
-    const tabsHost = el('div', { className: 'flex items-center gap-1.5 flex-wrap' });
+    const tabsHost = el('div', {
+      className: 'flex items-center gap-1.5 flex-wrap',
+      attrs: { role: 'tablist', 'aria-label': '梨Arcadeランキング切替' },
+    });
     const listHost = el('div', {
       className: 'flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 pr-1',
     });
 
     const closeBtn = el('button', {
-      className: 'arcade-nav-btn',
-      text: '閉じる',
-      attrs: { type: 'button' },
+      className: 'arcade-nav-btn nashi-touch-target shrink-0',
+      text: '✕ 閉じる',
+      attrs: { type: 'button', 'aria-label': 'ランキングを閉じる' },
     });
     closeBtn.addEventListener('click', close);
 
@@ -414,10 +425,10 @@ export function mountArcadeScreen(
         const active = currentTab === td.id;
         const btn = el('button', {
           className: active
-            ? 'rounded-xl bg-[#2E723C] border border-[#85C850] text-white px-3 py-1.5 text-xs font-black'
-            : 'rounded-xl bg-[#0D1A12] border border-[#294D35] text-[#B9DEC2] hover:border-[#85C850] px-3 py-1.5 text-xs font-bold',
+            ? 'nashi-btn-transition min-h-[38px] rounded-xl bg-[#2E723C] border border-[#85C850] text-white px-3 py-1.5 text-xs font-black'
+            : 'nashi-btn-transition min-h-[38px] rounded-xl bg-[#0D1A12] border border-[#294D35] text-[#B9DEC2] hover:border-[#85C850] px-3 py-1.5 text-xs font-bold',
           text: td.label,
-          attrs: { type: 'button' },
+          attrs: { type: 'button', role: 'tab', 'aria-selected': active ? 'true' : 'false' },
         });
         btn.addEventListener('click', () => {
           if (currentTab === td.id) return;
@@ -425,7 +436,7 @@ export function mountArcadeScreen(
           if (currentTab !== '__level__' && !cachedGameRankings.has(currentTab)) {
             void loadSpecificGameRanking(currentTab);
           } else {
-            renderModalBody();
+            runViewTransition(() => renderModalBody(), listHost);
           }
         });
         tabsHost.appendChild(btn);
@@ -622,9 +633,9 @@ export function mountArcadeScreen(
       }
     };
 
-    const dialog = el('div', {
+    const panel = el('div', {
       className:
-        'dark-surface-ctx w-full max-w-xl max-h-[85dvh] rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-5 flex flex-col gap-3.5 my-auto text-[#EAF7EC]',
+        'dark-surface-ctx w-full max-h-[85dvh] rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-4 sm:p-5 flex flex-col gap-3.5 text-[#EAF7EC] overflow-hidden',
       children: [
         el('div', {
           className: 'flex items-center justify-between gap-2 shrink-0',
@@ -632,6 +643,7 @@ export function mountArcadeScreen(
             el('h2', {
               className: 'text-base sm:text-lg font-black arcade-neon-sign',
               text: '🏆 梨Arcade ランキング',
+              attrs: { id: titleId },
             }),
             closeBtn,
           ],
@@ -641,11 +653,8 @@ export function mountArcadeScreen(
       ],
     });
 
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) close();
-    });
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
+    dlg.dialog.appendChild(panel);
+    dlg.show();
 
     if (currentTab !== '__level__' && !cachedGameRankings.has(currentTab)) {
       void loadSpecificGameRanking(currentTab);
@@ -697,14 +706,33 @@ export function mountArcadeScreen(
 
     // 1. ネオン看板風ヘッダー
     const logoImg = el('img', {
-      className: 'brand-logo-img w-9 h-9 rounded-lg shrink-0',
+      className: 'brand-logo-img w-9 h-9 rounded-xl bg-[#F4EAD8] ring-1 ring-[#3E7B4E] shrink-0',
       attrs: { src: ENV.logoUrl, alt: '梨Arcade ロゴ' },
     });
 
+    const portalGridIcon = svgEl('svg', {
+      className: 'w-3.5 h-3.5 shrink-0',
+      attrs: {
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        stroke: 'currentColor',
+        'stroke-width': '2.2',
+        'stroke-linecap': 'round',
+        'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+      },
+      children: [
+        svgEl('rect', { attrs: { x: '3', y: '3', width: '7', height: '7', rx: '1.5' } }),
+        svgEl('rect', { attrs: { x: '14', y: '3', width: '7', height: '7', rx: '1.5' } }),
+        svgEl('rect', { attrs: { x: '3', y: '14', width: '7', height: '7', rx: '1.5' } }),
+        svgEl('rect', { attrs: { x: '14', y: '14', width: '7', height: '7', rx: '1.5' } }),
+      ],
+    });
+
     const portalBackBtn = el('button', {
-      className: 'arcade-nav-btn',
-      text: '🍐 梨Portalへ戻る',
+      className: 'arcade-nav-btn border-[#85C850]/70 bg-[#1B4D2E]/85 text-[#F2FFE9]',
       attrs: { type: 'button', title: '梨Portal（中継ハブ）へ戻る' },
+      children: [portalGridIcon, el('span', { text: '梨Portal' })],
     });
     portalBackBtn.addEventListener('click', () => callbacks.onBackToPortal());
 
@@ -798,6 +826,7 @@ export function mountArcadeScreen(
         }),
         el('nav', {
           className: 'flex items-center gap-1.5 flex-wrap',
+          attrs: { 'aria-label': '梨Arcadeナビゲーション' },
           children: [portalBackBtn, achievementsHeaderBtn, rewardsBtn, ecoBtn, changelogBtn],
         }),
       ],

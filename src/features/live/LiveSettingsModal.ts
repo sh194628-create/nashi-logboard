@@ -12,6 +12,7 @@ import {
   type LiveStatusInfo,
 } from '../../api/liveApi';
 import { clearChildren, el } from '../../utils/dom';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 import { formatJstDateTime } from '../../utils/time';
 import { showToast } from '../layout/ToastAndConfetti';
 
@@ -35,11 +36,13 @@ export function openLiveSettingsModal(params: {
     tokenStatus?: { is_active: boolean; issued_at: string | null };
   }) => void;
 }): void {
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto',
+  const titleId = nextUiId('live-settings-title');
+  const dlg = createNativeDialog({
+    className: 'max-w-2xl',
+    closedby: 'any',
+    labelledBy: titleId,
   });
-  const close = () => overlay.remove();
+  const close = () => dlg.close('dismiss');
 
   let catalog = params.initialCatalog;
   let catalogLoading = !catalog;
@@ -169,9 +172,11 @@ export function openLiveSettingsModal(params: {
       );
 
       // コメント連携テキストチャンネル選択
+      const textSelectId = nextUiId('live-comment-ch');
       const textSelect = el('select', {
         className:
-          'w-full rounded-xl border-2 border-beige-300 bg-beige-50 px-3 py-2 text-xs font-bold text-beige-900',
+          'w-full min-h-[42px] rounded-xl border-2 border-beige-300 bg-beige-50 px-3 py-2 text-xs font-bold text-beige-900',
+        attrs: { id: textSelectId },
         children: [el('option', { text: '（未指定 — Web内コメントのみ）', attrs: { value: '' } })],
       });
       for (const tc of catalog.text_channels) {
@@ -187,9 +192,10 @@ export function openLiveSettingsModal(params: {
         el('div', {
           className: 'flex flex-col gap-1',
           children: [
-            el('span', {
+            el('label', {
               className: 'text-xs font-black text-beige-800',
               text: '💬 コメント双方向連携テキストチャンネル',
+              attrs: { for: textSelectId },
             }),
             textSelect,
           ],
@@ -296,18 +302,19 @@ export function openLiveSettingsModal(params: {
     // 2. 配信中ステータスの手動切替補助セクション
     const titleInput = el('input', {
       className:
-        'flex-1 rounded-xl border border-beige-300 bg-beige-50 px-3 py-1.5 text-xs font-bold text-beige-900',
+        'flex-1 min-h-[42px] rounded-xl border border-beige-300 bg-beige-50 px-3 py-1.5 text-xs font-bold text-beige-900',
       attrs: {
         type: 'text',
         maxlength: '80',
         placeholder: '配信タイトル（任意）',
+        'aria-label': '配信タイトル（任意）',
         value: liveStatus.stream_title || '',
       },
     });
     const toggleLiveBtn = el('button', {
       className: liveStatus.is_live
-        ? 'rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-1.5 text-xs font-black shrink-0'
-        : 'rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-3.5 py-1.5 text-xs font-black shrink-0',
+        ? 'nashi-btn-transition min-h-[42px] rounded-xl bg-red-600 hover:bg-red-500 text-white px-4 py-1.5 text-xs font-black shrink-0'
+        : 'nashi-btn-transition min-h-[42px] rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-4 py-1.5 text-xs font-black shrink-0',
       text: liveStatus.is_live ? '⏹ 配信終了にする' : '🔴 手動で配信中にする',
       attrs: { type: 'button' },
     });
@@ -384,10 +391,11 @@ export function openLiveSettingsModal(params: {
     if (newlyIssuedUrl) {
       const urlReadonly = el('input', {
         className:
-          'flex-1 rounded-xl border-2 border-nashi-500 bg-nashi-50 px-3 py-1.5 text-xs font-mono font-bold text-nashi-800',
+          'flex-1 min-h-[42px] rounded-xl border-2 border-nashi-500 bg-nashi-50 px-3 py-1.5 text-xs font-mono font-bold text-nashi-800',
         attrs: {
           type: 'text',
           readonly: 'true',
+          'aria-label': '発行されたOBS透過オーバーレイURL',
           value: newlyIssuedUrl,
         },
       });
@@ -482,35 +490,35 @@ export function openLiveSettingsModal(params: {
 
   const closeBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-3 py-1.5 text-xs font-bold',
-    text: '閉じる',
-    attrs: { type: 'button' },
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 px-3 text-xs font-black shrink-0',
+    text: '✕ 閉じる',
+    attrs: { type: 'button', 'aria-label': '梨Live設定を閉じる' },
   });
   closeBtn.addEventListener('click', close);
 
-  const dialog = el('div', {
-    className:
-      'w-full max-w-2xl max-h-[88dvh] overflow-y-auto rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 flex flex-col gap-4 my-auto',
+  const panel = el('div', {
+    className: 'nashi-modal-panel',
     children: [
       el('div', {
-        className: 'flex items-center justify-between gap-2',
+        className: 'nashi-modal-header',
         children: [
           el('h2', {
             className: 'text-base sm:text-lg font-black text-beige-900',
             text: '⚙️ 梨Live 配信連動 ＆ OBSオーバーレイ設定',
+            attrs: { id: titleId },
           }),
           closeBtn,
         ],
       }),
-      bodyHost,
+      el('div', {
+        className: 'nashi-modal-body',
+        children: [bodyHost],
+      }),
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  overlay.appendChild(dialog);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
 
   renderBody();
   void loadCatalogIfNeeded();

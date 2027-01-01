@@ -394,14 +394,28 @@ html.dark .portal-root.portal-theme-arena {
   border: 1px solid rgba(133, 200, 80, 0.34);
   background: rgba(18, 34, 24, 0.85);
   color: #E5F6E8;
-  padding: 0.42rem 0.75rem;
+  padding: 0.45rem 0.8rem;
+  min-block-size: 38px;
   font-size: 0.75rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+@media (max-width: 899px), (pointer: coarse) {
+  .arcade-nav-btn {
+    min-block-size: 44px;
+  }
+}
+
+.arcade-root :is(button, a, input, select, textarea, [tabindex]):focus-visible,
+.dark-surface-ctx :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2.5px solid #85C850;
+  outline-offset: 2px;
 }
 
 .arcade-nav-btn:hover {
@@ -637,6 +651,7 @@ html.dark .portal-root.portal-theme-arena {
 
 .arcade-play-btn {
   width: 100%;
+  min-block-size: 44px;
   border-radius: 0.8rem;
   border: 1px solid #A8E870;
   background: linear-gradient(180deg, #43964B 0%, #1F5C30 100%);
@@ -660,6 +675,7 @@ html.dark .portal-root.portal-theme-arena {
 
 .arcade-rank-btn {
   width: 100%;
+  min-block-size: 44px;
   border-radius: 0.75rem;
   border: 1px solid rgba(133, 200, 80, 0.35);
   background: rgba(10, 20, 14, 0.85);
