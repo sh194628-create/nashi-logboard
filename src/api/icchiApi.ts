@@ -5,7 +5,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { ENV } from '../config/env';
 import type { EquippedCosmetics } from '../config/rewards';
 import { ApiError } from './edgeApi';
-import { getSupabaseClient } from './supabaseClient';
+import { getSessionWithTimeout, getSupabaseClient } from './supabaseClient';
 
 export interface IcchiLobbyRoomItem {
   id: string;
@@ -77,9 +77,9 @@ export interface IcchiRoomDetailPayload {
 }
 
 async function getToken(): Promise<string> {
-  const supabase = getSupabaseClient();
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+  const { session, timedOut } = await getSessionWithTimeout(10_000);
+  if (timedOut) throw new ApiError(408, 'SESSION_TIMEOUT');
+  const token = session?.access_token;
   if (!token) throw new ApiError(401, 'NO_SESSION');
   return token;
 }
@@ -102,11 +102,24 @@ async function callIcchi<T>(
     fetchBody = JSON.stringify(options.body);
   }
 
-  const res = await fetch(`${ENV.supabaseUrl}/functions/v1/arcade-icchi${queryOrEmpty}`, {
-    method: options.method,
-    headers,
-    body: fetchBody,
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 20_000);
+  let res: Response;
+  try {
+    res = await fetch(`${ENV.supabaseUrl}/functions/v1/arcade-icchi${queryOrEmpty}`, {
+      method: options.method,
+      headers,
+      body: fetchBody,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(408, 'REQUEST_TIMEOUT');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 
   const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {

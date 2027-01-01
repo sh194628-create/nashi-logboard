@@ -717,6 +717,41 @@ html.dark .portal-root.portal-theme-arena {
   overscroll-behavior: contain;
 }
 
+/* =========================================================
+ * 3b. 一致するまで終われまテン 専用ステージ（縦スクロール・テキスト入力・高コントラスト両立）
+ * ========================================================= */
+.icchi-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background-color: #060E0A;
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(46, 114, 60, 0.24), transparent 70%),
+    linear-gradient(180deg, #07100B 0%, #09150F 100%);
+  color: #F0FFF2;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.icchi-stage input[type='text'],
+.icchi-stage textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  background-color: #091A11 !important;
+  color: #FFFFFF !important;
+  border-color: #4CA35B;
+}
+
+.icchi-stage input[type='text']::placeholder,
+.icchi-stage textarea::placeholder {
+  color: #84B896;
+  opacity: 1;
+}
+
 .slope-canvas-wrap {
   position: absolute;
   inset: 0;
