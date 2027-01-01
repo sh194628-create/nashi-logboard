@@ -179,7 +179,7 @@ export function createLiveStudioView(params: LiveStudioViewParams): {
     // 1. 配信者コンソール ヘッダー＆視聴者画面切替・終了導線
     const keepViewerBtn = el('button', {
       className:
-        'rounded-2xl bg-white/15 hover:bg-white/25 border border-white/40 text-white px-3.5 py-2 text-xs font-black transition shrink-0',
+        'nashi-btn-transition min-h-[44px] rounded-2xl bg-white/15 hover:bg-white/25 border border-white/40 text-white px-3.5 py-2 text-xs font-black shrink-0',
       text: '👁️ 配信を維持したまま視聴者画面を見る',
       attrs: { type: 'button' },
     });
@@ -187,7 +187,7 @@ export function createLiveStudioView(params: LiveStudioViewParams): {
 
     const endStreamBtn = el('button', {
       className:
-        'rounded-2xl bg-red-600 hover:bg-red-500 border-2 border-red-200 text-white px-3.5 py-2 text-xs font-black shadow-sm disabled:opacity-50 transition shrink-0',
+        'nashi-btn-transition min-h-[44px] rounded-2xl bg-red-600 hover:bg-red-500 border-2 border-red-200 text-white px-3.5 py-2 text-xs font-black shadow-sm disabled:opacity-50 shrink-0',
       text: busyEnd ? '終了中...' : '⏹ 配信を終了して視聴者画面へ戻る',
       attrs: { type: 'button' },
     });
@@ -213,9 +213,10 @@ export function createLiveStudioView(params: LiveStudioViewParams): {
 
     const titleInput = el('input', {
       className:
-        'flex-1 min-w-[200px] rounded-xl border border-white/30 bg-white/95 px-3 py-1.5 text-xs font-bold text-beige-900 focus:outline-none focus:border-nashi-300',
+        'flex-1 min-w-[200px] min-h-[42px] rounded-xl border border-white/30 bg-white/95 px-3 py-1.5 text-xs font-bold text-beige-900 focus:border-nashi-300',
       attrs: {
         type: 'text',
+        'aria-label': '配信タイトル',
         maxlength: '100',
         placeholder: '配信タイトルを入力...',
         value: titleDraft,
@@ -227,7 +228,7 @@ export function createLiveStudioView(params: LiveStudioViewParams): {
 
     const saveTitleBtn = el('button', {
       className:
-        'rounded-xl bg-beige-100 hover:bg-white text-nashi-800 px-3.5 py-1.5 text-xs font-black shadow-sm disabled:opacity-50 transition shrink-0',
+        'nashi-btn-transition min-h-[42px] rounded-xl bg-beige-100 hover:bg-white text-nashi-800 px-3.5 py-1.5 text-xs font-black shadow-sm disabled:opacity-50 shrink-0',
       text: busyTitle ? '更新中...' : 'タイトル更新',
       attrs: { type: 'button' },
     });

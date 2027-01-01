@@ -23,6 +23,7 @@ import type {
 import { renderStyledDisplayName, renderUserAvatar } from '../../utils/avatar';
 import { clearChildren, el } from '../../utils/dom';
 import { countChars } from '../../utils/emoji';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 import { formatRelativeTime } from '../../utils/time';
 import { showToast } from '../layout/ToastAndConfetti';
 import { openSetlogCameraModal } from './SetlogCameraModal';
@@ -226,11 +227,13 @@ export function createSetlogModeView(callbacks: {
     memo: SetlogSlotMemo | null;
     isFutureSlot: boolean;
   }) => {
-    const overlay = el('div', {
-      className:
-        'fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto',
+    const titleId = nextUiId('setlog-detail-title');
+    const dlg = createNativeDialog({
+      className: 'max-w-md',
+      closedby: 'any',
+      labelledBy: titleId,
     });
-    const close = () => overlay.remove();
+    const close = () => dlg.close('dismiss');
 
     const isMine = params.member.user_id === currentMe.user_id;
     const slotLabel = formatSetlogSlotLabel(params.slotHour);
@@ -544,9 +547,10 @@ export function createSetlogModeView(callbacks: {
 
         const cInput = el('input', {
           className:
-            'w-full min-w-0 rounded-xl border-2 border-beige-300 bg-white px-3 py-1.5 text-xs font-bold text-beige-900',
+            'w-full min-w-0 min-h-[42px] rounded-xl border-2 border-beige-300 bg-white px-3 py-1.5 text-xs font-bold text-beige-900',
           attrs: {
             type: 'text',
+            'aria-label': 'セットログへのリプライ本文',
             maxlength: String(GAME_CONFIG.limits.textMaxChars * 4),
             placeholder: `リプライを書く（最大${GAME_CONFIG.limits.textMaxChars}文字・通常ボードへ貼ります）`,
           },
@@ -557,7 +561,8 @@ export function createSetlogModeView(callbacks: {
 
         const sizeSel = el('select', {
           className:
-            'rounded-xl border border-beige-300 bg-white px-2 py-1 text-[11px] font-bold text-beige-900',
+            'min-h-[38px] rounded-xl border border-beige-300 bg-white px-2 py-1 text-xs font-bold text-beige-900',
+          attrs: { 'aria-label': 'リプライ付箋のサイズ' },
           children: [
             el('option', { text: 'サイズ: 小', attrs: { value: 'sm' } }),
             el('option', { text: 'サイズ: 中', attrs: { value: 'md' } }),
@@ -571,7 +576,8 @@ export function createSetlogModeView(callbacks: {
 
         const stickySel = el('select', {
           className:
-            'min-w-0 flex-1 rounded-xl border border-beige-300 bg-white px-2 py-1 text-[11px] font-bold text-beige-900',
+            'min-w-0 flex-1 min-h-[38px] rounded-xl border border-beige-300 bg-white px-2 py-1 text-xs font-bold text-beige-900',
+          attrs: { 'aria-label': 'リプライ付箋の色' },
         });
         for (const s of GAME_CONFIG.decorations.sticky) {
           if (currentMe.level < s.requiredLevel) continue;
@@ -583,7 +589,7 @@ export function createSetlogModeView(callbacks: {
 
         const cSendBtn = el('button', {
           className:
-            'shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 hover:brightness-105 text-white px-3.5 py-1.5 text-xs font-black disabled:opacity-45 transition',
+            'nashi-btn-transition min-h-[42px] shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white px-3.5 py-1.5 text-xs font-black disabled:opacity-45',
           text: cooldownSec > 0 ? `待機 ${cooldownSec}秒` : 'ボードへ配置して返信 →',
           attrs: { type: 'button' },
         });
@@ -650,18 +656,18 @@ export function createSetlogModeView(callbacks: {
     };
 
     const closeBtn = el('button', {
-      className: 'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-3 py-1.5 text-xs font-bold',
-      text: '閉じる',
-      attrs: { type: 'button' },
+      className:
+        'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 px-3 text-xs font-black shrink-0',
+      text: '✕ 閉じる',
+      attrs: { type: 'button', 'aria-label': '枠詳細を閉じる' },
     });
     closeBtn.addEventListener('click', close);
 
-    const dialog = el('div', {
-      className:
-        'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 flex flex-col gap-3 my-auto',
+    const panel = el('div', {
+      className: 'nashi-modal-panel',
       children: [
         el('div', {
-          className: 'flex items-center justify-between gap-2',
+          className: 'nashi-modal-header',
           children: [
             el('div', {
               className: 'flex items-center gap-2 min-w-0',
@@ -675,13 +681,19 @@ export function createSetlogModeView(callbacks: {
                 el('div', {
                   className: 'min-w-0',
                   children: [
-                    renderStyledDisplayName(
-                      params.member.display_name,
-                      params.member.equipped_cosmetics,
-                      'text-sm font-black text-beige-900 truncate block',
-                    ),
+                    el('h2', {
+                      className: 'text-sm font-black text-beige-900 truncate',
+                      attrs: { id: titleId },
+                      children: [
+                        renderStyledDisplayName(
+                          params.member.display_name,
+                          params.member.equipped_cosmetics,
+                          'text-sm font-black text-beige-900 truncate block',
+                        ),
+                      ],
+                    }),
                     el('p', {
-                      className: 'text-[11px] font-bold text-beige-700',
+                      className: 'text-[11px] font-bold text-beige-700 tabular-nums',
                       text: `${selectedDayJst} ／ ${slotLabel}台枠`,
                     }),
                   ],
@@ -691,15 +703,15 @@ export function createSetlogModeView(callbacks: {
             closeBtn,
           ],
         }),
-        bodyHost,
+        el('div', {
+          className: 'nashi-modal-body',
+          children: [bodyHost],
+        }),
       ],
     });
 
-    overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) close();
-    });
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
+    dlg.dialog.appendChild(panel);
+    dlg.show();
     renderDetailContent();
   };
 
@@ -764,7 +776,7 @@ export function createSetlogModeView(callbacks: {
 
     const slideshowBtn = el('button', {
       className:
-        'flex-1 sm:flex-none whitespace-nowrap rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-black text-beige-900 transition disabled:opacity-40',
+        'nashi-btn-transition min-h-[42px] flex-1 sm:flex-none whitespace-nowrap rounded-xl bg-beige-50 hover:bg-beige-200 border border-beige-300 px-3 py-1.5 text-xs font-black text-beige-900 disabled:opacity-40',
       text: `🎞️ スライドショー (${dayPosts.length})`,
       attrs: { type: 'button' },
     });
@@ -779,7 +791,7 @@ export function createSetlogModeView(callbacks: {
 
     const shootNowBtn = el('button', {
       className:
-        'flex-1 sm:flex-none whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white px-3 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-black shadow-sm hover:brightness-105 disabled:opacity-45 transition',
+        'nashi-btn-transition min-h-[42px] flex-1 sm:flex-none whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white px-3.5 py-1.5 text-xs font-black shadow-soft disabled:opacity-45',
       text: myCurrentSlotPosted
         ? `✅ ${formatSetlogSlotLabel(currentSlotHour)} 撮影済`
         : cooldownSec > 0

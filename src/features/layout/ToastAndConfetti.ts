@@ -7,6 +7,7 @@ function ensureContainer(): HTMLElement {
     container = el('div', {
       className:
         'fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2rem)] pointer-events-none',
+      attrs: { 'aria-live': 'polite', 'aria-atomic': 'false' },
     });
     document.body.appendChild(container);
   }
@@ -29,6 +30,7 @@ export function showToast(
   const toast = el('div', {
     className: `pointer-events-auto rounded-xl border px-4 py-3 text-sm font-bold shadow-soft transition-opacity duration-200 ${toneClass}`,
     text: message,
+    attrs: { role: tone === 'error' ? 'alert' : 'status' },
   });
   root.appendChild(toast);
 

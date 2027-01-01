@@ -55,7 +55,7 @@ export function renderSidebarContent(params: {
   if (params.onOpenRewards) {
     const b = el('button', {
       className:
-        'mt-2 w-full rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 py-1.5 text-xs font-black text-nashi-800 transition',
+        'nashi-btn-transition mt-2.5 w-full min-h-[40px] rounded-xl bg-nashi-100 hover:bg-nashi-200 border border-nashi-300 py-2 text-xs font-black text-nashi-800',
       text: '🎁 レベル報酬＆着せ替えを開く',
       attrs: { type: 'button' },
     });
@@ -135,10 +135,10 @@ export function renderSidebarContent(params: {
     const active = params.sidebarTab === tab;
     const btn = el('button', {
       className: active
-        ? 'flex-1 rounded-xl bg-nashi-700 text-white py-2 text-xs font-black transition'
-        : 'flex-1 rounded-xl bg-beige-200 text-beige-800 py-2 text-xs font-bold transition',
+        ? 'nashi-btn-transition flex-1 min-h-[40px] rounded-xl bg-nashi-700 text-white py-2 text-xs font-black shadow-sm'
+        : 'nashi-btn-transition flex-1 min-h-[40px] rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 py-2 text-xs font-bold',
       text: label,
-      attrs: { type: 'button' },
+      attrs: { type: 'button', role: 'tab', 'aria-selected': active ? 'true' : 'false' },
     });
     btn.addEventListener('click', () => params.onChangeSidebarTab(tab));
     return btn;
@@ -147,6 +147,7 @@ export function renderSidebarContent(params: {
   root.appendChild(
     el('div', {
       className: 'flex gap-1.5',
+      attrs: { role: 'tablist', 'aria-label': 'サイドバー表示切替' },
       children: [makeTabBtn('logs', '直近ログ'), makeTabBtn('rankings', 'ランキング')],
     }),
   );
@@ -218,15 +219,18 @@ export function renderSidebarContent(params: {
       }
     }
   } else {
-    const subTabs = el('div', { className: 'grid grid-cols-2 gap-1.5 mb-1' });
+    const subTabs = el('div', {
+      className: 'grid grid-cols-2 gap-1.5 mb-1',
+      attrs: { role: 'group', 'aria-label': 'ランキング種別切替' },
+    });
     for (const t of RANKING_TABS) {
       const active = params.rankingTab === t.id;
       const b = el('button', {
         className: active
-          ? 'rounded-lg bg-nashi-100 border border-nashi-600 text-nashi-800 py-1 text-[11px] font-black'
-          : 'rounded-lg bg-beige-150 border border-beige-300 text-beige-700 py-1 text-[11px] font-bold',
+          ? 'nashi-btn-transition min-h-[36px] rounded-lg bg-nashi-100 border border-nashi-600 text-nashi-800 py-1.5 text-xs font-black'
+          : 'nashi-btn-transition min-h-[36px] rounded-lg bg-beige-150 hover:bg-beige-200 border border-beige-300 text-beige-800 py-1.5 text-xs font-bold',
         text: t.label,
-        attrs: { type: 'button' },
+        attrs: { type: 'button', 'aria-pressed': active ? 'true' : 'false' },
       });
       b.addEventListener('click', () => params.onChangeRankingTab(t.id));
       subTabs.appendChild(b);

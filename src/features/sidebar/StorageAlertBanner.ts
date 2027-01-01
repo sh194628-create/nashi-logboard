@@ -28,8 +28,9 @@ export function renderStorageAlertBanner(usage: StorageUsageInfo | null): HTMLEl
 
   wrap.appendChild(
     el('div', {
-      className: `mt-1 rounded-2xl border-2 px-3.5 py-2 text-xs font-black shadow-sm ${toneClass}`,
+      className: `mt-1 rounded-2xl border-2 px-3.5 py-2 text-xs font-black shadow-sm tabular-nums ${toneClass}`,
       text: message,
+      attrs: { role: isCritical ? 'alert' : 'status' },
     }),
   );
 

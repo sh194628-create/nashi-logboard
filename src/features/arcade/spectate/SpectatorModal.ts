@@ -16,6 +16,7 @@ import {
 import { renderStyledDisplayName, renderUserAvatar } from '../../../utils/avatar';
 import { clearChildren, el } from '../../../utils/dom';
 import { countChars } from '../../../utils/emoji';
+import { createNativeDialog, nextUiId } from '../../../utils/modernUi';
 import { showToast } from '../../layout/ToastAndConfetti';
 import { notifyUnlockedAchievements } from '../ArcadeAchievementsModal';
 import { ARCADE_STAMP_CATALOG } from './PlayerReactionBar';
@@ -439,12 +440,21 @@ export function openArcadeSpectatorModal(params: {
   target: ActiveArcadeLiveSession;
   myUserId: string;
 }): void {
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto',
-  });
-
+  const titleId = nextUiId('spectator-modal-title');
   let closed = false;
+  let sub: { stop: () => void } = { stop: () => {} };
+  const dlg = createNativeDialog({
+    className: 'max-w-xl',
+    closedby: 'any',
+    labelledBy: titleId,
+    onClose: () => {
+      if (closed) return;
+      closed = true;
+      sub.stop();
+    },
+  });
+  const close = () => dlg.close('dismiss');
+
   let endedMessage: string | null = null;
   let latestSnapshot: ArcadeGameSpectatorSnapshot | null = null;
   let recentReactions: ArcadeReactionEvent[] = [];
@@ -645,7 +655,7 @@ export function openArcadeSpectatorModal(params: {
     }
   };
 
-  const sub = subscribeSpectatorRoom(
+  sub = subscribeSpectatorRoom(
     params.target.user_id,
     params.myUserId,
     params.target.session_token,
@@ -676,22 +686,18 @@ export function openArcadeSpectatorModal(params: {
     },
   );
 
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    sub.stop();
-    overlay.remove();
-  };
-
   // スタンプ送信ボタン群
-  const stampsRow = el('div', { className: 'grid grid-cols-3 sm:grid-cols-6 gap-1.5' });
+  const stampsRow = el('div', {
+    className: 'grid grid-cols-3 sm:grid-cols-6 gap-1.5',
+    attrs: { role: 'group', 'aria-label': '応援スタンプ送信' },
+  });
   for (const st of ARCADE_STAMP_CATALOG) {
     const b = el('button', {
       className:
-        'rounded-xl bg-[#0F2418] hover:bg-[#1B422C] border border-[#3E7B4E] hover:border-[#85C850] py-1.5 px-2 text-xs font-black text-[#EAF7EC] flex flex-col items-center gap-0.5 transition disabled:opacity-40',
+        'nashi-btn-transition min-h-[44px] rounded-xl bg-[#0F2418] hover:bg-[#1B422C] border border-[#3E7B4E] hover:border-[#85C850] py-1.5 px-2 text-xs font-black text-[#EAF7EC] flex flex-col items-center justify-center gap-0.5 disabled:opacity-40',
       attrs: { type: 'button' },
       children: [
-        el('span', { className: 'text-base leading-none', text: st.symbol }),
+        el('span', { className: 'text-base leading-none', text: st.symbol, attrs: { 'aria-hidden': 'true' } }),
         el('span', { className: 'text-[10px]', text: st.label }),
       ],
     });
@@ -727,16 +733,17 @@ export function openArcadeSpectatorModal(params: {
   // 短文応援コメント送信
   const commentInput = el('input', {
     className:
-      'min-w-0 flex-1 rounded-xl border border-[#3E7B4E] bg-[#07120C] px-3 py-1.5 text-xs font-bold text-[#EAF7EC]',
+      'min-w-0 min-h-[44px] flex-1 rounded-xl border border-[#3E7B4E] bg-[#07120C] px-3 py-1.5 text-xs font-bold text-[#EAF7EC]',
     attrs: {
       type: 'text',
+      'aria-label': '応援コメントを入力',
       maxlength: '120',
       placeholder: '短い応援コメントを送る（最大40文字）',
     },
   });
   const commentBtn = el('button', {
     className:
-      'rounded-xl bg-[#2E723C] hover:bg-[#3A8E4B] border border-[#85C850] text-white px-4 py-1.5 text-xs font-black shrink-0 disabled:opacity-40',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-[#2E723C] hover:bg-[#3A8E4B] border border-[#85C850] text-white px-4 py-1.5 text-xs font-black shrink-0 disabled:opacity-40',
     text: '応援送信',
     attrs: { type: 'button' },
   });
@@ -781,15 +788,15 @@ export function openArcadeSpectatorModal(params: {
   });
 
   const closeBtn = el('button', {
-    className: 'arcade-nav-btn',
-    text: '観戦を閉じる',
-    attrs: { type: 'button' },
+    className: 'arcade-nav-btn nashi-touch-target shrink-0',
+    text: '✕ 観戦を閉じる',
+    attrs: { type: 'button', 'aria-label': '観戦モーダルを閉じる' },
   });
   closeBtn.addEventListener('click', close);
 
-  const dialog = el('div', {
+  const panel = el('div', {
     className:
-      'dark-surface-ctx w-full max-w-xl max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-4 sm:p-5 flex flex-col gap-3 my-auto text-[#EAF7EC]',
+      'dark-surface-ctx w-full max-h-[92dvh] overflow-y-auto rounded-3xl bg-[#09130D] border-2 border-[#3E7B4E] shadow-2xl p-4 sm:p-5 flex flex-col gap-3 text-[#EAF7EC]',
     children: [
       el('div', {
         className: 'flex items-center justify-between gap-2 flex-wrap',
@@ -811,11 +818,17 @@ export function openArcadeSpectatorModal(params: {
               el('div', {
                 className: 'min-w-0',
                 children: [
-                  renderStyledDisplayName(
-                    params.target.display_name,
-                    params.target.equipped_cosmetics,
-                    'text-sm font-black text-white truncate block',
-                  ),
+                  el('h2', {
+                    className: 'text-sm font-black text-white truncate',
+                    attrs: { id: titleId },
+                    children: [
+                      renderStyledDisplayName(
+                        params.target.display_name,
+                        params.target.equipped_cosmetics,
+                        'text-sm font-black text-white truncate block',
+                      ),
+                    ],
+                  }),
                   statusTextEl,
                 ],
               }),
@@ -839,9 +852,6 @@ export function openArcadeSpectatorModal(params: {
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  overlay.appendChild(dialog);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
 }

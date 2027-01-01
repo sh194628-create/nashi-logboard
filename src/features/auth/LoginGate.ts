@@ -8,9 +8,9 @@ import { showToast } from '../layout/ToastAndConfetti';
 export function renderLoginGate(auth: AuthScreenState, onThemeChange?: () => void): HTMLElement {
   const themeBtn = el('button', {
     className:
-      'fixed top-4 right-4 rounded-xl bg-beige-50 border border-beige-300 px-3 py-1.5 text-xs font-bold text-beige-900 shadow-sm hover:bg-beige-200 transition',
+      'nashi-btn-transition nashi-touch-target fixed top-4 right-4 inline-flex items-center justify-center rounded-xl bg-beige-50 border border-beige-300 px-3 text-xs font-bold text-beige-900 shadow-sm hover:bg-beige-200',
     text: getTheme() === 'dark' ? '☀️ ライト' : '🌙 ダーク',
-    attrs: { type: 'button' },
+    attrs: { type: 'button', title: 'テーマ切り替え' },
   });
   themeBtn.addEventListener('click', () => {
     const next = toggleTheme();
@@ -92,7 +92,7 @@ export function renderLoginGate(auth: AuthScreenState, onThemeChange?: () => voi
     if (auth.allowReauth) {
       const reauthBtn = el('button', {
         className:
-          'w-full rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-bold py-3 px-4 shadow-soft hover:brightness-105 active:scale-[0.99] transition',
+          'nashi-btn-transition min-h-[44px] w-full rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-bold py-3 px-4 shadow-soft active:scale-[0.99]',
         text: 'Discord で再ログインする',
         attrs: { type: 'button' },
       });
@@ -108,7 +108,7 @@ export function renderLoginGate(auth: AuthScreenState, onThemeChange?: () => voi
 
     const logoutBtn = el('button', {
       className:
-        'w-full rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 font-bold py-2.5 px-4 text-sm transition',
+        'nashi-btn-transition min-h-[44px] w-full rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 font-bold py-2.5 px-4 text-sm',
       text: 'ログアウトして最初に戻る',
       attrs: { type: 'button' },
     });
@@ -138,7 +138,7 @@ export function renderLoginGate(auth: AuthScreenState, onThemeChange?: () => voi
 
     const loginBtn = el('button', {
       className:
-        'mt-6 w-full rounded-2xl bg-gradient-to-r from-nashi-700 via-nashi-600 to-nashi-500 text-white font-black py-3.5 px-5 text-base shadow-soft hover:brightness-105 active:scale-[0.99] transition',
+        'nashi-btn-transition min-h-[48px] mt-6 w-full rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black py-3.5 px-5 text-base shadow-soft active:scale-[0.99]',
       text: 'Discord でログイン',
       attrs: { type: 'button' },
     });

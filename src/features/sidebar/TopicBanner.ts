@@ -11,7 +11,7 @@ export function renderTopicBanner(topic: { date_jst: string; text: string } | nu
         children: [
           el('span', {
             className:
-              'shrink-0 rounded-full bg-gradient-to-r from-nashi-700 to-nashi-500 text-white text-[11px] font-black px-2.5 py-0.5',
+              'shrink-0 rounded-full bg-gradient-to-r from-nashi-700 to-nashi-600 text-white text-xs font-black px-3 py-0.5',
             text: '今日のお題',
           }),
           el('p', {

@@ -33,6 +33,7 @@ import {
   renderUserAvatar,
   renderUserTitleBadge,
 } from '../../../../utils/avatar';
+import { createNativeDialog, nextUiId } from '../../../../utils/modernUi';
 import { clearChildren, el } from '../../../../utils/dom';
 import { countChars } from '../../../../utils/emoji';
 import { launchConfetti, showToast } from '../../../layout/ToastAndConfetti';
@@ -143,16 +144,18 @@ async function compressCanvasUnder80KB(canvas: HTMLCanvasElement): Promise<File>
 }
 
 function openAnswerZoomModal(player: IcchiPlayerInfo, ans: IcchiRevealedAnswer): void {
-  const overlay = el('div', {
-    className:
-      'dark-surface-ctx fixed inset-0 z-[80] bg-black/82 backdrop-blur-sm flex items-center justify-center p-4',
+  const titleId = nextUiId('icchi-answer-zoom-title');
+  const dlg = createNativeDialog({
+    className: 'max-w-lg',
+    closedby: 'any',
+    labelledBy: titleId,
   });
-  const close = () => overlay.remove();
+  const close = () => dlg.close('dismiss');
 
   const closeBtn = el('button', {
-    className: 'arcade-nav-btn',
+    className: 'arcade-nav-btn nashi-touch-target shrink-0',
     text: '✕ 閉じる',
-    attrs: { type: 'button' },
+    attrs: { type: 'button', 'aria-label': '回答拡大モーダルを閉じる' },
   });
   closeBtn.addEventListener('click', close);
 
@@ -169,9 +172,9 @@ function openAnswerZoomModal(player: IcchiPlayerInfo, ans: IcchiRevealedAnswer):
           text: ans.answer_text || '（未回答）',
         });
 
-  overlay.appendChild(
+  dlg.dialog.appendChild(
     el('div', {
-      className: 'slope-dialog max-w-lg',
+      className: 'dark-surface-ctx slope-dialog max-w-lg',
       children: [
         el('div', {
           className: 'flex items-center justify-between gap-2',
@@ -185,11 +188,17 @@ function openAnswerZoomModal(player: IcchiPlayerInfo, ans: IcchiRevealedAnswer):
                   'w-8 h-8 text-xs',
                   player.equipped_cosmetics,
                 ),
-                renderStyledDisplayName(
-                  player.display_name,
-                  player.equipped_cosmetics,
-                  'text-sm sm:text-base font-black text-white truncate',
-                ),
+                el('h2', {
+                  className: 'text-sm sm:text-base font-black text-white truncate',
+                  attrs: { id: titleId },
+                  children: [
+                    renderStyledDisplayName(
+                      player.display_name,
+                      player.equipped_cosmetics,
+                      'text-sm sm:text-base font-black text-white truncate',
+                    ),
+                  ],
+                }),
               ],
             }),
             closeBtn,
@@ -199,10 +208,7 @@ function openAnswerZoomModal(player: IcchiPlayerInfo, ans: IcchiRevealedAnswer):
       ],
     }),
   );
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
-  });
-  document.body.appendChild(overlay);
+  dlg.show();
 }
 
 export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
@@ -301,11 +307,15 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
 
   const startLobbyRealtime = () => {
     if (lobbySub || destroyed || roomDetail) return;
-    lobbySub = subscribeIcchiLobby(() => {
-      if (!destroyed && !roomDetail) {
-        void loadLobby(true);
-      }
-    });
+    try {
+      lobbySub = subscribeIcchiLobby(() => {
+        if (!destroyed && !roomDetail) {
+          void loadLobby(true);
+        }
+      });
+    } catch {
+      // Realtime未接続環境でもロビー表示を維持
+    }
   };
 
   // 制限時間カウントダウン用タイマー（500ms更新）

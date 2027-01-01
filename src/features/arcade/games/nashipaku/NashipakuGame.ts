@@ -230,11 +230,19 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   exitBtn.addEventListener('click', () => ctx.onExitToLobby());
 
   const reactionBar = createPlayerReactionBar();
-  const watchBroadcaster = createPlayerWatchBroadcaster({
-    myUserId: ctx.myUserId ?? '',
-    onReaction: (ev) => reactionBar.pushReaction(ev),
-    onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
-  });
+  let watchBroadcaster: { publishState: (...args: Parameters<ReturnType<typeof createPlayerWatchBroadcaster>['publishState']>) => void; stop: () => void } = {
+    publishState: () => {},
+    stop: () => {},
+  };
+  try {
+    watchBroadcaster = createPlayerWatchBroadcaster({
+      myUserId: ctx.myUserId ?? '',
+      onReaction: (ev) => reactionBar.pushReaction(ev),
+      onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
+    });
+  } catch {
+    // 観戦配信未接続時でもゲーム本体を安全に起動
+  }
 
   const topBar = el('div', {
     className: 'w-full max-w-2xl flex items-center justify-between gap-2 flex-wrap z-10 shrink-0',
@@ -245,6 +253,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }),
       el('div', {
         className: 'flex items-center gap-1.5 flex-wrap justify-end',
+        attrs: { role: 'toolbar', 'aria-label': 'ナシパク操作コントロール' },
         children: [reactionBar.toggleBtnEl, dpadToggleBtn, muteBtn, pauseBtn, exitBtn],
       }),
     ],
@@ -276,11 +285,17 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
     });
   };
 
+  const DIR_ARIA: Record<Exclude<Dir, 'none'>, string> = {
+    up: '上へ移動',
+    down: '下へ移動',
+    left: '左へ移動',
+    right: '右へ移動',
+  };
   const makeDirPadBtn = (label: string, d: Exclude<Dir, 'none'>, gridPos: string) => {
     const b = el('button', {
       className: `${gridPos} w-16 h-14 rounded-xl bg-[#13291C] border-2 border-[#58A869] text-lg font-black text-[#E8FFAE] flex items-center justify-center shadow-md touch-none select-none transition-colors`,
       text: label,
-      attrs: { type: 'button', 'data-dir': d },
+      attrs: { type: 'button', 'data-dir': d, 'aria-label': DIR_ARIA[d] },
     });
     dpadBtns[d] = b;
     return b;
@@ -1264,9 +1279,9 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       const active = mode === m;
       const b = el('button', {
         className: active
-          ? 'rounded-xl bg-[#183D26] border-2 border-[#85C850] p-2.5 text-left flex flex-col gap-0.5'
-          : 'rounded-xl bg-[#0B1610] border border-[#284D35] p-2.5 text-left flex flex-col gap-0.5 opacity-80 hover:opacity-100',
-        attrs: { type: 'button' },
+          ? 'nashi-btn-transition min-h-[56px] rounded-xl bg-[#183D26] border-2 border-[#85C850] p-3 text-left flex flex-col gap-0.5'
+          : 'nashi-btn-transition min-h-[56px] rounded-xl bg-[#0B1610] border border-[#284D35] p-3 text-left flex flex-col gap-0.5 opacity-85 hover:opacity-100',
+        attrs: { type: 'button', 'aria-pressed': active ? 'true' : 'false' },
         children: [
           el('span', {
             className: 'text-xs font-black text-[#E8FFAE]',

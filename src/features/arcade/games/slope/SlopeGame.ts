@@ -199,11 +199,19 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
   exitBtn.addEventListener('click', () => ctx.onExitToLobby());
 
   const reactionBar = createPlayerReactionBar();
-  const watchBroadcaster = createPlayerWatchBroadcaster({
-    myUserId: ctx.myUserId ?? '',
-    onReaction: (ev) => reactionBar.pushReaction(ev),
-    onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
-  });
+  let watchBroadcaster: { publishState: (...args: Parameters<ReturnType<typeof createPlayerWatchBroadcaster>['publishState']>) => void; stop: () => void } = {
+    publishState: () => {},
+    stop: () => {},
+  };
+  try {
+    watchBroadcaster = createPlayerWatchBroadcaster({
+      myUserId: ctx.myUserId ?? '',
+      onReaction: (ev) => reactionBar.pushReaction(ev),
+      onSpectatorCountChange: (cnt) => reactionBar.setSpectatorCount(cnt),
+    });
+  } catch {
+    // 観戦配信未接続時でもゲーム本体を安全に起動
+  }
 
   const hudEl = el('div', {
     className: 'slope-hud flex-col gap-1',
@@ -230,6 +238,7 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
           }),
           el('div', {
             className: 'flex items-center gap-1.5 flex-wrap justify-end',
+            attrs: { role: 'toolbar', 'aria-label': 'タマコロ操作コントロール' },
             children: [reactionBar.toggleBtnEl, sensBtn, muteBtn, pauseBtn, exitBtn],
           }),
         ],
@@ -1482,7 +1491,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
         }),
       );
       const retrySendBtn = el('button', {
-        className: 'mt-1.5 rounded-lg bg-[#2E723C] hover:bg-[#3A8C4A] text-white px-3 py-1.5 text-xs font-black',
+        className:
+          'nashi-btn-transition min-h-[40px] mt-1.5 rounded-xl bg-[#2E723C] hover:bg-[#3A8C4A] text-white px-3.5 py-1.5 text-xs font-black',
         text: '↻ 記録を再送信する',
         attrs: { type: 'button' },
       });
@@ -1667,7 +1677,8 @@ export function mountGame(ctx: ArcadeGameMountContext): ArcadeGameInstance {
       }
 
       const retrySendBtn = el('button', {
-        className: 'mt-1.5 rounded-lg bg-[#2E723C] hover:bg-[#3A8C4A] text-white px-3 py-1.5 text-xs font-black',
+        className:
+          'nashi-btn-transition min-h-[40px] mt-1.5 rounded-xl bg-[#2E723C] hover:bg-[#3A8C4A] text-white px-3.5 py-1.5 text-xs font-black',
         text: '↻ 記録を再送信する',
         attrs: { type: 'button' },
       });

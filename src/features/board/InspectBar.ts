@@ -31,7 +31,7 @@ export function renderInspectBar(
   const zoomBtn = canZoom
     ? el('button', {
         className:
-          'shrink-0 rounded-lg px-3 py-1 text-xs font-black bg-gradient-to-r from-nashi-700 to-nashi-500 text-white shadow-sm hover:brightness-105 transition',
+          'nashi-btn-transition nashi-touch-target shrink-0 inline-flex items-center justify-center rounded-xl px-3.5 text-xs font-black bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white shadow-sm',
         text: '🔍 拡大して見る',
         attrs: { type: 'button' },
       })
@@ -43,9 +43,9 @@ export function renderInspectBar(
 
   const closeBtn = el('button', {
     className:
-      'shrink-0 rounded-lg px-2.5 py-1 text-xs font-bold bg-beige-200 hover:bg-beige-300 text-beige-800 transition',
-    text: '閉じる',
-    attrs: { type: 'button' },
+      'nashi-btn-transition nashi-touch-target shrink-0 inline-flex items-center justify-center rounded-xl px-3 text-xs font-bold bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900',
+    text: '✕ 閉じる',
+    attrs: { type: 'button', 'aria-label': '投稿詳細バーを閉じる' },
   });
   closeBtn.addEventListener('click', onClose);
 

@@ -113,9 +113,10 @@ export function createTwitterModeView(callbacks: {
 
   const textarea = el('textarea', {
     className:
-      'w-full rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2.5 text-sm font-medium text-beige-900 focus:border-nashi-600 focus:outline-none resize-none',
+      'w-full rounded-2xl border-2 border-beige-300 bg-white px-3.5 py-2.5 text-sm font-medium text-beige-900 focus:border-nashi-600 resize-none leading-relaxed',
     attrs: {
       rows: '3',
+      'aria-label': 'Twitterモードの投稿本文',
       maxlength: String(maxTwitterChars * 3),
       placeholder:
         'いまのひとことや YouTube・WebのURL を貼ろう（確定時に通常ボードへ手動配置します）',
@@ -131,19 +132,27 @@ export function createTwitterModeView(callbacks: {
 
   const fileInput = el('input', {
     className: 'hidden',
-    attrs: { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif' },
+    attrs: {
+      type: 'file',
+      accept: 'image/png,image/jpeg,image/webp,image/gif',
+      'aria-label': '添付する画像を選択',
+      'aria-hidden': 'true',
+      tabindex: '-1',
+    },
   });
 
   const mediaPreviewHost = el('div');
 
   const decoSelect = el('select', {
     className:
-      'min-w-0 max-w-full rounded-xl border border-beige-300 bg-white px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-beige-900',
+      'min-w-0 max-w-full min-h-[40px] rounded-xl border border-beige-300 bg-white px-2.5 py-1.5 text-xs font-bold text-beige-900',
+    attrs: { 'aria-label': '付箋カラーまたは写真フレームを選択' },
   });
 
   const sizeSelect = el('select', {
     className:
-      'shrink-0 rounded-xl border border-beige-300 bg-white px-2 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-bold text-beige-900',
+      'shrink-0 min-h-[40px] rounded-xl border border-beige-300 bg-white px-2.5 py-1.5 text-xs font-bold text-beige-900',
+    attrs: { 'aria-label': '配置サイズを選択' },
     children: [
       el('option', { text: 'サイズ: 小', attrs: { value: 'sm' } }),
       el('option', { text: 'サイズ: 中', attrs: { value: 'md' } }),
@@ -157,7 +166,7 @@ export function createTwitterModeView(callbacks: {
 
   const submitToBoardBtn = el('button', {
     className:
-      'shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-3.5 sm:px-4 py-2 text-xs sm:text-sm shadow-sm hover:brightness-105 disabled:opacity-45 transition',
+      'nashi-btn-transition min-h-[44px] shrink-0 whitespace-nowrap rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black px-4 py-2 text-xs sm:text-sm shadow-soft disabled:opacity-45',
     text: 'ボードへ配置 →',
     attrs: { type: 'button', disabled: 'true' },
   });

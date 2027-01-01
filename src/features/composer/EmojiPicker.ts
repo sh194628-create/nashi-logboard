@@ -14,10 +14,10 @@ export function createEmojiPicker(
 
   const toggleBtn = el('button', {
     className:
-      'shrink-0 whitespace-nowrap rounded-lg border border-beige-300 bg-beige-150 hover:bg-beige-200 px-2.5 py-1 text-xs font-bold text-beige-900 transition flex items-center gap-1',
-    attrs: { type: 'button' },
+      'nashi-btn-transition shrink-0 min-h-[38px] whitespace-nowrap rounded-xl border border-beige-300 bg-beige-150 hover:bg-beige-200 px-3 py-1.5 text-xs font-bold text-beige-900 flex items-center gap-1',
+    attrs: { type: 'button', 'aria-expanded': 'false' },
     children: [
-      el('span', { text: '😊' }),
+      el('span', { text: '😊', attrs: { 'aria-hidden': 'true' } }),
       el('span', { text: options?.compact ? '絵文字' : '絵文字パレット' }),
     ],
   });
@@ -28,9 +28,9 @@ export function createEmojiPicker(
     for (const em of quickEmojis) {
       const qBtn = el('button', {
         className:
-          'w-7 h-7 rounded-lg hover:bg-beige-200 text-base flex items-center justify-center transition',
+          'nashi-btn-transition w-9 h-9 rounded-lg hover:bg-beige-200 text-base flex items-center justify-center',
         text: em,
-        attrs: { type: 'button', title: `${em} を入力` },
+        attrs: { type: 'button', title: `${em} を入力`, 'aria-label': `絵文字 ${em} を入力` },
       });
       qBtn.addEventListener('click', () => insertTextAtCursor(targetInput, em));
       barRow.appendChild(qBtn);
@@ -105,6 +105,7 @@ export function createEmojiPicker(
 
   toggleBtn.addEventListener('click', () => {
     isOpen = !isOpen;
+    toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     if (isOpen) {
       renderPanelContent();
       panel.classList.remove('hidden');

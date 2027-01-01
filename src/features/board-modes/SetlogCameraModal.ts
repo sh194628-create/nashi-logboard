@@ -10,6 +10,7 @@ import { GAME_CONFIG, type SizeTier } from '../../config/gameConfig';
 import type { DraftPost } from '../../types/models';
 import { clearChildren, el } from '../../utils/dom';
 import { countChars } from '../../utils/emoji';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 import { createEmojiPicker } from '../composer/EmojiPicker';
 import { showToast } from '../layout/ToastAndConfetti';
 
@@ -28,10 +29,9 @@ export function openSetlogCameraModal(params: {
   userLevel: number;
   onStartBoardPlacement: (draft: DraftPost) => void;
 }): void {
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto',
-  });
+  const titleId = nextUiId('setlog-camera-title');
+  const captionId = nextUiId('setlog-camera-caption');
+  const frameId = nextUiId('setlog-camera-frame');
 
   let activeStream: MediaStream | null = null;
   let facingMode: 'environment' | 'user' = 'environment';
@@ -53,13 +53,21 @@ export function openSetlogCameraModal(params: {
     }
   };
 
+  const dlg = createNativeDialog({
+    className: 'max-w-md',
+    closedby: 'any',
+    labelledBy: titleId,
+    onClose: (reason) => {
+      stopCameraStream();
+      if (reason !== 'submit' && capturedPreviewUrl) {
+        URL.revokeObjectURL(capturedPreviewUrl);
+        capturedPreviewUrl = null;
+      }
+    },
+  });
+
   const closeModal = (revokeUrl: boolean) => {
-    stopCameraStream();
-    if (revokeUrl && capturedPreviewUrl) {
-      URL.revokeObjectURL(capturedPreviewUrl);
-      capturedPreviewUrl = null;
-    }
-    overlay.remove();
+    dlg.close(revokeUrl ? 'dismiss' : 'submit');
   };
 
   const videoEl = el('video', {
@@ -96,21 +104,21 @@ export function openSetlogCameraModal(params: {
 
   const switchCamBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-3 py-2 text-xs font-black transition disabled:opacity-40',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 px-3 py-2 text-xs font-black disabled:opacity-40',
     text: '🔄 イン／アウト切替',
     attrs: { type: 'button' },
   });
 
   const shutterBtn = el('button', {
     className:
-      'flex-1 rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black py-2.5 px-4 text-sm shadow-soft hover:brightness-105 disabled:opacity-40 transition',
+      'nashi-btn-transition min-h-[44px] flex-1 rounded-2xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black py-2.5 px-4 text-sm shadow-soft disabled:opacity-40',
     text: '📸 シャッターを切る',
     attrs: { type: 'button', disabled: 'true' },
   });
 
   const retakeBtn = el('button', {
     className:
-      'hidden flex-1 rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 font-black py-2.5 px-4 text-xs transition',
+      'nashi-btn-transition hidden min-h-[44px] flex-1 rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 font-black py-2.5 px-4 text-xs',
     text: '🔄 撮り直す',
     attrs: { type: 'button' },
   });
@@ -206,8 +214,9 @@ export function openSetlogCameraModal(params: {
 
   const captionInput = el('input', {
     className:
-      'w-full rounded-xl border-2 border-beige-300 bg-white px-3 py-2 text-sm text-beige-900 focus:border-nashi-600 focus:outline-none',
+      'w-full min-h-[44px] rounded-xl border-2 border-beige-300 bg-white px-3.5 py-2 text-sm text-beige-900 focus:border-nashi-600',
     attrs: {
+      id: captionId,
       type: 'text',
       maxlength: String(GAME_CONFIG.limits.captionMaxChars * 4),
       placeholder: 'いま何してる？（任意・最大80文字）',
@@ -215,13 +224,13 @@ export function openSetlogCameraModal(params: {
   });
 
   const captionCounter = el('span', {
-    className: 'text-xs font-bold text-beige-700',
+    className: 'text-xs font-bold text-beige-700 tabular-nums',
     text: `0 / ${GAME_CONFIG.limits.captionMaxChars}文字`,
   });
 
   const nextPlacementBtn = el('button', {
     className:
-      'rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-500 text-white font-black px-5 py-2.5 text-sm shadow-soft disabled:opacity-40 transition',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-gradient-to-r from-nashi-700 to-nashi-600 hover:from-nashi-800 hover:to-nashi-700 text-white font-black px-5 py-2.5 text-sm shadow-soft disabled:opacity-40',
     text: '通常ボードへ手動配置する →',
     attrs: { type: 'button', disabled: 'true' },
   });
@@ -352,7 +361,8 @@ export function openSetlogCameraModal(params: {
 
   const frameSelect = el('select', {
     className:
-      'w-full rounded-xl border-2 border-beige-300 bg-white px-3 py-2 text-xs font-bold text-beige-900',
+      'w-full min-h-[40px] rounded-xl border-2 border-beige-300 bg-white px-3 py-2 text-xs font-bold text-beige-900',
+    attrs: { id: frameId },
   });
   for (const frame of GAME_CONFIG.decorations.frame) {
     if (params.userLevel < frame.requiredLevel) continue;
@@ -362,9 +372,17 @@ export function openSetlogCameraModal(params: {
     selectedFrame = frameSelect.value;
   });
 
+  const headerCloseBtn = el('button', {
+    className:
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-2.5 text-sm font-black shrink-0',
+    text: '✕',
+    attrs: { type: 'button', 'aria-label': 'カメラ撮影モーダルを閉じる' },
+  });
+  headerCloseBtn.addEventListener('click', () => closeModal(true));
+
   const cancelBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 font-bold px-4 py-2.5 text-sm transition',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 font-bold px-4 py-2.5 text-sm',
     text: 'キャンセル',
     attrs: { type: 'button' },
   });
@@ -398,18 +416,19 @@ export function openSetlogCameraModal(params: {
     });
   });
 
-  const modal = el('div', {
-    className:
-      'w-full max-w-md rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 flex flex-col gap-3.5 my-auto',
+  const panel = el('div', {
+    className: 'nashi-modal-panel',
     children: [
       el('div', {
-        className: 'flex items-center justify-between gap-2',
+        className: 'nashi-modal-header',
         children: [
           el('div', {
+            className: 'min-w-0',
             children: [
               el('h2', {
                 className: 'text-base sm:text-lg font-black text-beige-900',
                 text: '📷 セットログ撮影（カメラ限定）',
+                attrs: { id: titleId },
               }),
               el('p', {
                 className: 'text-[11px] font-bold text-beige-700',
@@ -417,55 +436,66 @@ export function openSetlogCameraModal(params: {
               }),
             ],
           }),
+          headerCloseBtn,
         ],
       }),
-      viewfinderWrap,
       el('div', {
-        className: 'flex items-center gap-2',
-        children: [switchCamBtn, shutterBtn, retakeBtn],
-      }),
-      el('div', {
-        className: 'flex flex-col gap-1',
+        className: 'nashi-modal-body flex flex-col gap-3.5',
         children: [
+          viewfinderWrap,
           el('div', {
-            className: 'flex items-center justify-between',
+            className: 'flex items-center gap-2',
+            children: [switchCamBtn, shutterBtn, retakeBtn],
+          }),
+          el('div', {
+            className: 'flex flex-col gap-1',
             children: [
-              el('span', { className: 'text-xs font-black text-beige-700', text: 'ひとことキャプション' }),
-              captionCounter,
+              el('div', {
+                className: 'flex items-center justify-between',
+                children: [
+                  el('label', {
+                    className: 'text-xs font-black text-beige-800',
+                    text: 'ひとことキャプション',
+                    attrs: { for: captionId },
+                  }),
+                  captionCounter,
+                ],
+              }),
+              captionInput,
+              createEmojiPicker(captionInput, { compact: true }),
             ],
           }),
-          captionInput,
-          createEmojiPicker(captionInput, { compact: true }),
+          el('div', {
+            className: 'grid grid-cols-1 sm:grid-cols-2 gap-2.5',
+            children: [
+              el('div', {
+                children: [
+                  el('p', { className: 'text-[11px] font-black text-beige-700 mb-1', text: 'ボード貼り付けサイズ' }),
+                  sizeWrap,
+                ],
+              }),
+              el('div', {
+                children: [
+                  el('label', {
+                    className: 'block text-[11px] font-black text-beige-700 mb-1',
+                    text: 'フレーム',
+                    attrs: { for: frameId },
+                  }),
+                  frameSelect,
+                ],
+              }),
+            ],
+          }),
         ],
       }),
       el('div', {
-        className: 'grid grid-cols-1 sm:grid-cols-2 gap-2.5',
-        children: [
-          el('div', {
-            children: [
-              el('p', { className: 'text-[11px] font-black text-beige-700 mb-1', text: 'ボード貼り付けサイズ' }),
-              sizeWrap,
-            ],
-          }),
-          el('div', {
-            children: [
-              el('p', { className: 'text-[11px] font-black text-beige-700 mb-1', text: 'フレーム' }),
-              frameSelect,
-            ],
-          }),
-        ],
-      }),
-      el('div', {
-        className: 'flex items-center justify-end gap-2 pt-1',
+        className: 'nashi-modal-footer',
         children: [cancelBtn, nextPlacementBtn],
       }),
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) closeModal(true);
-  });
-  overlay.appendChild(modal);
-  document.body.appendChild(overlay);
+  dlg.dialog.appendChild(panel);
+  dlg.show();
   void startCamera();
 }

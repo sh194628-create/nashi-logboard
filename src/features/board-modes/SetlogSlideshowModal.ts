@@ -5,6 +5,7 @@ import { formatSetlogSlotLabel } from '../../api/setlogApi';
 import type { BoardPost, SetlogInteractionItem } from '../../types/models';
 import { renderStyledDisplayName, renderUserAvatar } from '../../utils/avatar';
 import { clearChildren, el } from '../../utils/dom';
+import { createNativeDialog, nextUiId } from '../../utils/modernUi';
 
 const STAMP_SYMBOLS: Record<string, string> = {
   clap: '👏',
@@ -31,11 +32,7 @@ export function openSetlogSlideshowModal(params: {
 
   if (sorted.length === 0) return;
 
-  const overlay = el('div', {
-    className:
-      'fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5',
-  });
-
+  const titleId = nextUiId('setlog-slideshow-title');
   let currentIdx = 0;
   let playing = true;
   let timerId: number | null = null;
@@ -47,10 +44,15 @@ export function openSetlogSlideshowModal(params: {
     }
   };
 
-  const close = () => {
-    stopTimer();
-    overlay.remove();
-  };
+  const dlg = createNativeDialog({
+    className: 'max-w-lg',
+    closedby: 'any',
+    labelledBy: titleId,
+    onClose: () => {
+      stopTimer();
+    },
+  });
+  const close = () => dlg.close('dismiss');
 
   const stageHost = el('div', { className: 'flex flex-col gap-3' });
   const progressBar = el('div', {
@@ -59,7 +61,7 @@ export function openSetlogSlideshowModal(params: {
 
   const playPauseBtn = el('button', {
     className:
-      'rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-4 py-1.5 text-xs font-black transition',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-nashi-700 hover:bg-nashi-600 text-white px-4 py-2 text-xs font-black shadow-sm',
     text: '⏸ 一時停止',
     attrs: { type: 'button' },
   });
@@ -176,7 +178,7 @@ export function openSetlogSlideshowModal(params: {
 
   const prevBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-3 py-1.5 text-xs font-black',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 px-3.5 py-2 text-xs font-black',
     text: '◀ 前へ',
     attrs: { type: 'button' },
   });
@@ -188,7 +190,7 @@ export function openSetlogSlideshowModal(params: {
 
   const nextBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-3 py-1.5 text-xs font-black',
+      'nashi-btn-transition min-h-[44px] rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 px-3.5 py-2 text-xs font-black',
     text: '次へ ▶',
     attrs: { type: 'button' },
   });
@@ -200,43 +202,51 @@ export function openSetlogSlideshowModal(params: {
 
   const closeBtn = el('button', {
     className:
-      'rounded-xl bg-beige-200 hover:bg-beige-300 text-beige-900 px-3 py-1.5 text-xs font-bold',
-    text: '閉じる',
-    attrs: { type: 'button' },
+      'nashi-btn-transition nashi-touch-target inline-flex items-center justify-center rounded-xl bg-beige-200 hover:bg-beige-300 border border-beige-300 text-beige-900 px-3 text-xs font-black shrink-0',
+    text: '✕ 閉じる',
+    attrs: { type: 'button', 'aria-label': 'スライドショーを閉じる' },
   });
   closeBtn.addEventListener('click', close);
 
-  const dialog = el('div', {
-    className:
-      'w-full max-w-lg rounded-3xl bg-beige-50 border-2 border-beige-300 shadow-board p-5 flex flex-col gap-3',
+  const panel = el('div', {
+    className: 'nashi-modal-panel',
     children: [
       el('div', {
-        className: 'flex items-center justify-between gap-2',
+        className: 'nashi-modal-header',
         children: [
           el('h2', {
             className: 'text-sm sm:text-base font-black text-beige-900',
             text: `🎞️ ${params.dayJst} セットログ振り返りスライドショー`,
+            attrs: { id: titleId },
           }),
           closeBtn,
         ],
       }),
       el('div', {
-        className: 'w-full h-1.5 rounded-full bg-beige-200 overflow-hidden',
-        children: [progressBar],
+        className: 'nashi-modal-body flex flex-col gap-3',
+        children: [
+          el('div', {
+            className: 'w-full h-1.5 rounded-full bg-beige-200 overflow-hidden',
+            children: [progressBar],
+          }),
+          stageHost,
+        ],
       }),
-      stageHost,
       el('div', {
-        className: 'flex items-center justify-between gap-2 pt-1',
+        className: 'nashi-modal-footer justify-between',
+        attrs: { role: 'toolbar', 'aria-label': 'スライドショー操作' },
         children: [prevBtn, playPauseBtn, nextBtn],
       }),
     ],
   });
 
-  overlay.addEventListener('click', (e) => {
-    if (e.target === overlay) close();
+  dlg.dialog.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') prevBtn.click();
+    else if (e.key === 'ArrowRight') nextBtn.click();
   });
-  overlay.appendChild(dialog);
-  document.body.appendChild(overlay);
+
+  dlg.dialog.appendChild(panel);
+  dlg.show();
 
   renderSlide();
   restartAutoTimer();
